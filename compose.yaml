@@ -1,0 +1,46 @@
+# Grand Hotel booking platform - local stack (deployment option A, docs/architecture/deployment.md).
+# F-03 adds the database; migrate, booking-api and frontend join with F-10 / F-34 / F-40.
+#
+#   cp .env.example .env      # optional: every variable has a dev-only default
+#   docker compose up -d --wait db
+#
+# Credentials below are DEV-ONLY defaults, never used outside a local machine.
+name: grand-hotel
+
+services:
+  db:
+    # Minor version pinned here; the digest is pinned in CI with F-40.
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      # Read by db/init/01-create-databases.sh (least-privilege roles, ADR 0018).
+      BOOKING_MIGRATOR_PASSWORD: ${BOOKING_MIGRATOR_PASSWORD:-dev-only-booking-migrator}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:-dev-only-booking}
+    ports:
+      # Loopback only: reachable from this machine (psql, IDE, tests), never from the network.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - pgdata:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d booking"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    networks: [internal]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1G }
+    restart: unless-stopped
+
+networks:
+  # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
+  internal: {}
+
+volumes:
+  # `docker compose down -v` resets the demo data.
+  pgdata: {}
