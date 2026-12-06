@@ -1,0 +1,75 @@
+# Project-Level Rules
+
+> Project-specific specialisation and corrections. Loaded after `org.md` and
+> `team.md` as strict-additive guidance (AI-DLC memory layer).
+> Seeded at project setup (2026-12-06); Practices Discovery affirms or amends.
+
+## Way of Working
+
+- GitHub Flow: short-lived `feature/F-xx-short-name` (or `fix/`, `chore/`,
+  `docs/`) branches from `main`; every change lands through a pull request.
+- PRs are small, link their issue (`Closes #n`), and are **squash-merged**.
+- Conventional Commits (`feat(booking): ...`, `fix(api): ...`, `docs: ...`).
+- Every unit of work is an issue `[F-xx]` in a GitHub milestone (`M0`..`M6`);
+  `ROADMAP.md` is the human-readable tracker and is updated on merge.
+- **Integration branch**: main
+
+## Walking Skeleton
+
+Milestone M0 delivers a walking skeleton: .NET solution + React app + PostgreSQL
+in docker-compose + CI building and testing both, with one end-to-end call
+(`GET /api/rooms/availability`) wired before feature work starts.
+
+## Testing Posture
+
+Test pyramid: domain/application unit tests (xUnit) first; API integration tests
+on real PostgreSQL (Testcontainers) for every endpoint incl. negative paths;
+Playwright E2E for the three critical journeys. Coverage report on every CI run.
+
+## Guard Policy
+
+strict
+
+## Deployment
+
+Local `docker compose up` is the deployment target for the assessment. Images
+are published to GHCR on `v*` tags. No paid cloud resources without a human
+decision.
+
+## Code Style
+
+- .NET: `.editorconfig` + analyzers, warnings as errors, file-scoped namespaces,
+  `async` + `CancellationToken` end to end, records for DTOs.
+- TypeScript: strict mode, ESLint + Prettier, function components + hooks.
+
+## Tech Stack
+
+See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
+.NET 10 + EF Core 10 + PostgreSQL 18; React 19 + TypeScript + Vite.
+
+## Decided
+
+- DECIDED: Database is PostgreSQL (assignment allows SQL Server/PostgreSQL) (Stage intent-capture, 2026-12-06)
+- DECIDED: Mandatory scope (M1-M3) ships before any bonus milestone (Stage scope-definition, 2026-12-06)
+- DECIDED: Team structure = Product, Development, DevOps, DBA, Security + AI-DLC steward (Stage team-formation, 2026-12-06)
+
+## Forbidden
+
+- NEVER commit secrets, real `.env` files or connection strings with passwords (seeded 2026-12-06 - affirm at Practices Discovery)
+- NEVER edit a migration that has been merged to `main` (seeded 2026-12-06 - affirm at Practices Discovery)
+- NEVER use the EF Core InMemory provider for integration tests (seeded 2026-12-06 - affirm at Practices Discovery)
+
+## Mandated
+
+- ALWAYS commit EF Core migrations and regenerate `db/scripts/booking.sql` with them (seeded 2026-12-06 - affirm at Practices Discovery)
+- ALWAYS return RFC 7807 ProblemDetails for errors (seeded 2026-12-06 - affirm at Practices Discovery)
+- ALWAYS link a PR to an `[F-xx]` issue and keep the OpenAPI contract in sync (seeded 2026-12-06 - affirm at Practices Discovery)
+
+## Corrections
+
+<!-- Project-specific corrections from human feedback. -->
+<!-- Format: NEVER/ALWAYS [behavior] (learned [date]) -->
+
+## Scope Overrides
+
+<!-- Custom scope rules for this project. -->

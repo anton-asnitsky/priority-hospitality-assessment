@@ -1,0 +1,20 @@
+name: Bug
+description: Something does not work as specified
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: input
+    id: feature
+    attributes:
+      label: Related feature ([F-xx] / issue #)

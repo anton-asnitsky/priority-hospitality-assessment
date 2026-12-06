@@ -1,0 +1,82 @@
+# Technical environment - Priority Hospitality hotel booking platform
+
+> AI-DLC team knowledge: every stage reads this file. Owned by the Dev Tech
+> Leader; changes go through an ADR in `docs/architecture/adr/`.
+> Status: **proposed baseline** (Inception), pending human approval at the
+> Requirements Analysis gate.
+
+## 1. Languages and versions
+| Area | Choice | Notes |
+|------|--------|-------|
+| Backend | C# on **.NET 10 (LTS)**, ASP.NET Core Web API | `Nullable` + `TreatWarningsAsErrors` on |
+| ORM | **Entity Framework Core 10** + Npgsql provider | Code-first migrations, committed |
+| Database | **PostgreSQL 18** (Docker) | Assignment allows SQL Server or PostgreSQL; PostgreSQL chosen for range types / exclusion constraints and a free cross-platform container |
+| Frontend | **TypeScript (strict)** + **React 19**, **Vite** | SPA |
+| Node | **Node.js 24 LTS**, npm | lock file committed |
+
+## 2. Package managers
+NuGet with Central Package Management (`Directory.Packages.props`); npm.
+
+## 3. Frameworks and libraries (allow list)
+- API: ASP.NET Core (controllers), Swashbuckle or `Microsoft.AspNetCore.OpenApi` + Swagger UI / Scalar.
+- Validation: FluentValidation. Errors: RFC 7807 `ProblemDetails`.
+- Logging: Serilog (JSON console sink, enrichers for `CorrelationId`).
+- Auth: `Microsoft.AspNetCore.Authentication.JwtBearer` (mock issuer, demo users).
+- Health: `Microsoft.Extensions.Diagnostics.HealthChecks` (+ `AspNetCore.HealthChecks.NpgSql`).
+- Rate limiting: built-in `Microsoft.AspNetCore.RateLimiting`.
+- Gateway (bonus): **YARP**. Cache (bonus): **Redis** via `IDistributedCache`/`HybridCache`.
+  Messaging (bonus): **RabbitMQ** (MassTransit). Mock SMTP (bonus): **Mailpit**.
+- Frontend: React Router, TanStack Query, React Hook Form + Zod, i18next (bonus RTL).
+
+## 4. Deployment model
+**Local only** for the assessment: `docker compose up` runs the full stack.
+CI/CD on GitHub Actions; images published to GHCR on version tags. No paid
+cloud resources unless the human decides otherwise.
+
+## 5. Test frameworks
+- Backend: xUnit, FluentAssertions (or Shouldly), NSubstitute,
+  `WebApplicationFactory` + **Testcontainers** (PostgreSQL) for integration tests,
+  coverlet + ReportGenerator for coverage.
+- Frontend: Vitest, React Testing Library, MSW; Playwright for E2E.
+- Load: k6.
+- Coverage target: domain + application layers >= 80 % lines; overall reported.
+
+## 6. Prohibited
+| Prohibited | Reason | Use instead |
+|------------|--------|-------------|
+| EF Core InMemory provider for integration tests | Doesn't enforce constraints/transactions -> false confidence on double-booking | Testcontainers PostgreSQL |
+| Committing secrets / real `.env` | Public repository | `.env.example` + user-secrets / env vars |
+| JWT in `localStorage` | XSS token theft | In-memory token (demo) |
+| Returning exception details / stack traces | Information disclosure | ProblemDetails with `traceId` |
+| AutoMapper-style reflection mappers in domain | Hidden coupling, hard to review | Explicit mapping extensions |
+| Editing a merged migration | Breaks deployed databases | New migration |
+| `float`/`double` for money | Rounding errors | `decimal` / `numeric(10,2)` |
+
+## 7. Security basics
+- Users sign in via `POST /api/auth/token` with hard-coded demo users (assignment
+  A-05); JWT bearer validated (issuer, audience, lifetime, signing key from config).
+- Roles: Guest, Staff, Admin (bonus B-16); guests can only see their own data.
+- Input validated at the API edge (FluentValidation) and mirrored client-side (Zod).
+- Secrets via environment variables; dev defaults are clearly non-production.
+
+## 8. Example shape
+```csharp
+// Endpoint (thin) -> Application use case -> Domain rule -> Repository
+[HttpPost("api/bookings")]
+[ProducesResponseType<BookingDto>(StatusCodes.Status201Created)]
+[ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+public async Task<IActionResult> Create(CreateBookingRequest request, CancellationToken ct)
+{
+    var booking = await _createBooking.HandleAsync(request, User.GetUserId(), ct);
+    return CreatedAtAction(nameof(GetById), new { id = booking.Id }, booking);
+}
+```
+```csharp
+[Fact]
+public void Nights_times_rate_is_total_amount()
+{
+    var stay = StayPeriod.Create(new(2027, 1, 10), new(2027, 1, 13));
+    Pricing.Total(stay).Should().Be(300m);
+}
+```
