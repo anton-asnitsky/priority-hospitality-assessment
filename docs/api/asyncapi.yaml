@@ -1,0 +1,1264 @@
+# AsyncAPI contract of the integration events (M5+).
+# Status: Proposed - awaiting gate G2. Decision: ADR 0019 (docs/architecture/adr/0019-asyncapi-event-contracts.md).
+# Payload truth: the JSON Schemas in docs/architecture/events/*.schema.json are referenced,
+# never copied. This file adds the transport view: broker, exchanges, routing keys,
+# queues, who sends and who receives, AMQP properties and headers.
+# Topology rules: ADR 0006 and docs/architecture/events/README.md section 5.
+asyncapi: 3.0.0
+id: 'urn:hotel-booking:integration-events'
+info:
+  title: Hotel Booking Platform - integration events
+  version: 0.1.0
+  description: |
+    Published language between the platform's services (B-23). Introduced in M5;
+    the mandatory scope (M0-M3) publishes nothing.
+
+    * **Producers:** `booking-api` (exchange `booking.events`) and `loyalty-api`
+      (exchange `loyalty.events`), both through a transactional outbox relayed with
+      publisher confirms (ADR 0006).
+    * **Consumers:** `notification-worker`, `analytics-api`, `loyalty-api`,
+      `pricing-api` and `booking-api` itself (SignalR realtime push). One quorum
+      queue per consumer service and event type; at-least-once delivery;
+      consumers are idempotent (inbox keyed by `eventId`, `streamVersion` guard).
+    * **Retry and dead-lettering:** in-process retries, then per-consumer TTL
+      delay queues (10 s, 1 min, 5 min), then `{consumer}.dlx` -> `{consumer}.dead-letter`.
+
+    This one document describes every application on the bus so reviewers see the
+    whole flow in one place; operations are tagged with the owning service.
+    Splitting it into one document per application is a mechanical change if a
+    service gets its own repository.
+
+    Body = the JSON envelope (`envelope.v1.schema.json`); breaking changes get a new
+    major routing key (`...v2`) published side by side (events/README.md section 3).
+  tags:
+    - name: booking
+      description: booking-api (producer of booking facts; realtime push consumer)
+    - name: loyalty
+      description: loyalty-api (producer of LoyaltyTierChanged; consumer of booking facts)
+    - name: notification
+      description: notification-worker
+    - name: analytics
+      description: analytics-api read side
+    - name: pricing
+      description: pricing-api
+
+defaultContentType: application/json
+
+servers:
+  local:
+    host: 'rabbitmq:5672'
+    protocol: amqp
+    protocolVersion: 0.9.1
+    title: Local RabbitMQ 4 (docker compose, M5 profile)
+    description: |
+      RabbitMQ 4 in docker compose, reachable on the internal network as `rabbitmq:5672`.
+      Virtual host `/hotel` (one per environment). Every service connects with its
+      own least-privilege broker user (configure/write/read limited to its own
+      exchanges and queues - threat model T-38). Credentials come from environment
+      variables; none are stored in the repository.
+    security:
+      - $ref: '#/components/securitySchemes/brokerUser'
+    bindings:
+      amqp: {}
+
+channels:
+  # ---------------------------------------------------------------------------
+  # Producer side: topic exchange + routing key (one channel per event and major)
+  # ---------------------------------------------------------------------------
+  bookingCreatedV1:
+    address: booking-created.v1
+    title: booking.events / booking-created.v1
+    description: Routing key for BookingCreated v1 on the booking.events topic exchange.
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+    bindings:
+      $ref: '#/components/channelBindings/bookingEventsExchange'
+  bookingDatesChangedV1:
+    address: booking-dates-changed.v1
+    title: booking.events / booking-dates-changed.v1
+    description: Routing key for BookingDatesChanged v1 on the booking.events topic exchange.
+    messages:
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+    bindings:
+      $ref: '#/components/channelBindings/bookingEventsExchange'
+  bookingCancelledV1:
+    address: booking-cancelled.v1
+    title: booking.events / booking-cancelled.v1
+    description: Routing key for BookingCancelled v1 on the booking.events topic exchange.
+    messages:
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+    bindings:
+      $ref: '#/components/channelBindings/bookingEventsExchange'
+  guestErasedV1:
+    address: guest-erased.v1
+    title: booking.events / guest-erased.v1
+    description: Routing key for GuestErased v1 (GDPR erasure fan-out, F-62) on the booking.events topic exchange.
+    messages:
+      GuestErasedV1:
+        $ref: '#/components/messages/GuestErasedV1'
+    bindings:
+      $ref: '#/components/channelBindings/bookingEventsExchange'
+  roomInventoryChangedV1:
+    address: room-inventory-changed.v1
+    title: booking.events / room-inventory-changed.v1
+    description: Routing key for RoomInventoryChanged v1 on the booking.events topic exchange.
+    messages:
+      RoomInventoryChangedV1:
+        $ref: '#/components/messages/RoomInventoryChangedV1'
+    bindings:
+      $ref: '#/components/channelBindings/bookingEventsExchange'
+  loyaltyTierChangedV1:
+    address: loyalty-tier-changed.v1
+    title: loyalty.events / loyalty-tier-changed.v1
+    description: Routing key for LoyaltyTierChanged v1 on the loyalty.events topic exchange.
+    messages:
+      LoyaltyTierChangedV1:
+        $ref: '#/components/messages/LoyaltyTierChangedV1'
+    bindings:
+      $ref: '#/components/channelBindings/loyaltyEventsExchange'
+
+  # ---------------------------------------------------------------------------
+  # Consumer side: one durable quorum queue per consumer service and event type.
+  # x-bound-to and x-queue-arguments are specification extensions: the AMQP
+  # binding object has no fields for queue bindings or queue arguments.
+  # ---------------------------------------------------------------------------
+  notificationBookingCreatedV1:
+    address: notification.booking-created.v1
+    title: Queue notification.booking-created.v1
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-created.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: notification.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification.booking-created.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  notificationBookingDatesChangedV1:
+    address: notification.booking-dates-changed.v1
+    title: Queue notification.booking-dates-changed.v1
+    messages:
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-dates-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: notification.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification.booking-dates-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  notificationBookingCancelledV1:
+    address: notification.booking-cancelled.v1
+    title: Queue notification.booking-cancelled.v1
+    messages:
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-cancelled.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: notification.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification.booking-cancelled.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  notificationGuestErasedV1:
+    address: notification.guest-erased.v1
+    title: Queue notification.guest-erased.v1
+    messages:
+      GuestErasedV1:
+        $ref: '#/components/messages/GuestErasedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: guest-erased.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: notification.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification.guest-erased.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  notificationLoyaltyTierChangedV1:
+    address: notification.loyalty-tier-changed.v1
+    title: Queue notification.loyalty-tier-changed.v1
+    messages:
+      LoyaltyTierChangedV1:
+        $ref: '#/components/messages/LoyaltyTierChangedV1'
+    x-bound-to:
+      - exchange: loyalty.events
+        routingKey: loyalty-tier-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: notification.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification.loyalty-tier-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+  analyticsBookingCreatedV1:
+    address: analytics.booking-created.v1
+    title: Queue analytics.booking-created.v1
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-created.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: analytics.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: analytics.booking-created.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  analyticsBookingDatesChangedV1:
+    address: analytics.booking-dates-changed.v1
+    title: Queue analytics.booking-dates-changed.v1
+    messages:
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-dates-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: analytics.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: analytics.booking-dates-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  analyticsBookingCancelledV1:
+    address: analytics.booking-cancelled.v1
+    title: Queue analytics.booking-cancelled.v1
+    messages:
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-cancelled.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: analytics.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: analytics.booking-cancelled.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  analyticsRoomInventoryChangedV1:
+    address: analytics.room-inventory-changed.v1
+    title: Queue analytics.room-inventory-changed.v1
+    messages:
+      RoomInventoryChangedV1:
+        $ref: '#/components/messages/RoomInventoryChangedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: room-inventory-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: analytics.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: analytics.room-inventory-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+  loyaltyBookingCreatedV1:
+    address: loyalty.booking-created.v1
+    title: Queue loyalty.booking-created.v1
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-created.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: loyalty.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: loyalty.booking-created.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  loyaltyBookingDatesChangedV1:
+    address: loyalty.booking-dates-changed.v1
+    title: Queue loyalty.booking-dates-changed.v1
+    messages:
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-dates-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: loyalty.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: loyalty.booking-dates-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  loyaltyBookingCancelledV1:
+    address: loyalty.booking-cancelled.v1
+    title: Queue loyalty.booking-cancelled.v1
+    messages:
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-cancelled.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: loyalty.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: loyalty.booking-cancelled.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  loyaltyGuestErasedV1:
+    address: loyalty.guest-erased.v1
+    title: Queue loyalty.guest-erased.v1
+    messages:
+      GuestErasedV1:
+        $ref: '#/components/messages/GuestErasedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: guest-erased.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: loyalty.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: loyalty.guest-erased.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+  pricingBookingCreatedV1:
+    address: pricing.booking-created.v1
+    title: Queue pricing.booking-created.v1
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-created.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: pricing.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: pricing.booking-created.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  pricingBookingDatesChangedV1:
+    address: pricing.booking-dates-changed.v1
+    title: Queue pricing.booking-dates-changed.v1
+    messages:
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-dates-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: pricing.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: pricing.booking-dates-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  pricingBookingCancelledV1:
+    address: pricing.booking-cancelled.v1
+    title: Queue pricing.booking-cancelled.v1
+    messages:
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-cancelled.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: pricing.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: pricing.booking-cancelled.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  pricingGuestErasedV1:
+    address: pricing.guest-erased.v1
+    title: Queue pricing.guest-erased.v1
+    messages:
+      GuestErasedV1:
+        $ref: '#/components/messages/GuestErasedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: guest-erased.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: pricing.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: pricing.guest-erased.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  pricingRoomInventoryChangedV1:
+    address: pricing.room-inventory-changed.v1
+    title: Queue pricing.room-inventory-changed.v1
+    messages:
+      RoomInventoryChangedV1:
+        $ref: '#/components/messages/RoomInventoryChangedV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: room-inventory-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: pricing.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: pricing.room-inventory-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  pricingLoyaltyTierChangedV1:
+    address: pricing.loyalty-tier-changed.v1
+    title: Queue pricing.loyalty-tier-changed.v1
+    messages:
+      LoyaltyTierChangedV1:
+        $ref: '#/components/messages/LoyaltyTierChangedV1'
+    x-bound-to:
+      - exchange: loyalty.events
+        routingKey: loyalty-tier-changed.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: pricing.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: pricing.loyalty-tier-changed.v1
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+  bookingRealtimePush:
+    address: booking.realtime-push
+    title: Queue booking.realtime-push
+    description: |
+      Single competing-consumer queue inside booking-api (M6, F-66). The instance
+      that receives an event pushes `BookingStatusChanged` to the SignalR hub; the
+      SignalR Redis backplane fans it out to every instance. Server push only
+      invalidates client caches (ADR 0009).
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+    x-bound-to:
+      - exchange: booking.events
+        routingKey: booking-created.v1
+      - exchange: booking.events
+        routingKey: booking-dates-changed.v1
+      - exchange: booking.events
+        routingKey: booking-cancelled.v1
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-dead-letter-exchange: booking.dlx
+      x-delivery-limit: 5
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: booking.realtime-push
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+  # ---------------------------------------------------------------------------
+  # Per-consumer retry and dead-letter infrastructure (no operations: these are
+  # internal to BuildingBlocks.Messaging and to operators, not part of any
+  # producer/consumer contract). Messages keep their original body and headers.
+  # ---------------------------------------------------------------------------
+  consumerDelay:
+    address: '{consumer}.delay.{tier}'
+    title: Retry delay queue (per consumer service and tier)
+    description: |
+      A fanout exchange and a durable queue of the same name per tier, with
+      `x-message-ttl` = 10 000, 60 000 or 300 000 ms and
+      `x-dead-letter-exchange = {consumer}.requeue`. The consumer republishes a
+      failed message here with `routingKey = original queue name` and
+      `x-retry-count` incremented, then acks the original. On TTL expiry the broker
+      dead-letters it to the `{consumer}.requeue` direct exchange, which routes it
+      back to the original work queue by name (ADR 0006).
+    parameters:
+      consumer:
+        $ref: '#/components/parameters/consumer'
+      tier:
+        description: Delay tier.
+        enum: ['10s', '1m', '5m']
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+      GuestErasedV1:
+        $ref: '#/components/messages/GuestErasedV1'
+      RoomInventoryChangedV1:
+        $ref: '#/components/messages/RoomInventoryChangedV1'
+      LoyaltyTierChangedV1:
+        $ref: '#/components/messages/LoyaltyTierChangedV1'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: '{consumer}.delay.{tier}'
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+  consumerDeadLetter:
+    address: '{consumer}.dead-letter'
+    title: Dead-letter queue (per consumer service)
+    description: |
+      Fed by the `{consumer}.dlx` fanout exchange: after the last delay tier, on a
+      schema or deserialisation failure, for an unknown `eventType`, or when the
+      quorum `x-delivery-limit` (5) is exceeded. Quorum queue, 7-day message TTL
+      (threat T-40). Alert when depth > 0. Replay to the work queue is a documented
+      operator action. The broker adds `x-death`; the consumer adds
+      `x-failure-reason` when it dead-letters a message itself.
+    parameters:
+      consumer:
+        $ref: '#/components/parameters/consumer'
+    x-queue-arguments:
+      x-queue-type: quorum
+      x-message-ttl: 604800000
+    messages:
+      BookingCreatedV1:
+        $ref: '#/components/messages/BookingCreatedV1'
+      BookingDatesChangedV1:
+        $ref: '#/components/messages/BookingDatesChangedV1'
+      BookingCancelledV1:
+        $ref: '#/components/messages/BookingCancelledV1'
+      GuestErasedV1:
+        $ref: '#/components/messages/GuestErasedV1'
+      RoomInventoryChangedV1:
+        $ref: '#/components/messages/RoomInventoryChangedV1'
+      LoyaltyTierChangedV1:
+        $ref: '#/components/messages/LoyaltyTierChangedV1'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: '{consumer}.dead-letter'
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+operations:
+  # ---------------------------------------------------------------------------
+  # send - producers (via OutboxPublisher, publisher confirms, mandatory flag)
+  # ---------------------------------------------------------------------------
+  sendBookingCreatedV1:
+    action: send
+    channel:
+      $ref: '#/channels/bookingCreatedV1'
+    title: booking-api publishes BookingCreated v1
+    summary: After POST /api/bookings commits (outbox row in the same transaction).
+    tags:
+      - $ref: '#/components/tags/booking'
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    messages:
+      - $ref: '#/channels/bookingCreatedV1/messages/BookingCreatedV1'
+  sendBookingDatesChangedV1:
+    action: send
+    channel:
+      $ref: '#/channels/bookingDatesChangedV1'
+    title: booking-api publishes BookingDatesChanged v1
+    summary: After PUT /api/bookings/{id} changed dates and/or room.
+    tags:
+      - $ref: '#/components/tags/booking'
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    messages:
+      - $ref: '#/channels/bookingDatesChangedV1/messages/BookingDatesChangedV1'
+  sendBookingCancelledV1:
+    action: send
+    channel:
+      $ref: '#/channels/bookingCancelledV1'
+    title: booking-api publishes BookingCancelled v1
+    summary: After DELETE /api/bookings/{id} on a non-cancelled booking (once per booking).
+    tags:
+      - $ref: '#/components/tags/booking'
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    messages:
+      - $ref: '#/channels/bookingCancelledV1/messages/BookingCancelledV1'
+  sendGuestErasedV1:
+    action: send
+    channel:
+      $ref: '#/channels/guestErasedV1'
+    title: booking-api publishes GuestErased v1
+    summary: After DELETE /api/guests/{id} anonymised the guest (GDPR, F-62).
+    tags:
+      - $ref: '#/components/tags/booking'
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    messages:
+      - $ref: '#/channels/guestErasedV1/messages/GuestErasedV1'
+  sendRoomInventoryChangedV1:
+    action: send
+    channel:
+      $ref: '#/channels/roomInventoryChangedV1'
+    title: booking-api publishes RoomInventoryChanged v1
+    summary: Room added, re-typed or status changed (seed, staff, M7 second hotel).
+    tags:
+      - $ref: '#/components/tags/booking'
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    messages:
+      - $ref: '#/channels/roomInventoryChangedV1/messages/RoomInventoryChangedV1'
+  sendLoyaltyTierChangedV1:
+    action: send
+    channel:
+      $ref: '#/channels/loyaltyTierChangedV1'
+    title: loyalty-api publishes LoyaltyTierChanged v1
+    summary: A member's tier was promoted or demoted; causationId = the booking event that crossed the threshold.
+    tags:
+      - $ref: '#/components/tags/loyalty'
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    messages:
+      - $ref: '#/channels/loyaltyTierChangedV1/messages/LoyaltyTierChangedV1'
+
+  # ---------------------------------------------------------------------------
+  # receive - consumers (manual ack after the inbox row and effects commit)
+  # ---------------------------------------------------------------------------
+  notificationReceiveBookingCreatedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationBookingCreatedV1'
+    title: notification-worker sends the confirmation e-mail
+    summary: Looks up contact details via GET /internal/guests/{id}/contact (service token); no PII on the wire.
+    tags:
+      - $ref: '#/components/tags/notification'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/notificationBookingCreatedV1/messages/BookingCreatedV1'
+  notificationReceiveBookingDatesChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationBookingDatesChangedV1'
+    title: notification-worker sends the change e-mail
+    tags:
+      - $ref: '#/components/tags/notification'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/notificationBookingDatesChangedV1/messages/BookingDatesChangedV1'
+  notificationReceiveBookingCancelledV1:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationBookingCancelledV1'
+    title: notification-worker sends the cancellation e-mail
+    tags:
+      - $ref: '#/components/tags/notification'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/notificationBookingCancelledV1/messages/BookingCancelledV1'
+  notificationReceiveGuestErasedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationGuestErasedV1'
+    title: notification-worker deletes or pseudonymises data held for the guest (ADR 0015)
+    tags:
+      - $ref: '#/components/tags/notification'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/notificationGuestErasedV1/messages/GuestErasedV1'
+  notificationReceiveLoyaltyTierChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationLoyaltyTierChangedV1'
+    title: notification-worker sends the tier upgrade e-mail
+    tags:
+      - $ref: '#/components/tags/notification'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/notificationLoyaltyTierChangedV1/messages/LoyaltyTierChangedV1'
+
+  analyticsReceiveBookingCreatedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/analyticsBookingCreatedV1'
+    title: analytics-api upserts its booking fact
+    tags:
+      - $ref: '#/components/tags/analytics'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/analyticsBookingCreatedV1/messages/BookingCreatedV1'
+  analyticsReceiveBookingDatesChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/analyticsBookingDatesChangedV1'
+    title: analytics-api moves the booking's nights and revenue
+    tags:
+      - $ref: '#/components/tags/analytics'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/analyticsBookingDatesChangedV1/messages/BookingDatesChangedV1'
+  analyticsReceiveBookingCancelledV1:
+    action: receive
+    channel:
+      $ref: '#/channels/analyticsBookingCancelledV1'
+    title: analytics-api marks the booking fact cancelled
+    tags:
+      - $ref: '#/components/tags/analytics'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/analyticsBookingCancelledV1/messages/BookingCancelledV1'
+  analyticsReceiveRoomInventoryChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/analyticsRoomInventoryChangedV1'
+    title: analytics-api updates room counts for occupancy
+    tags:
+      - $ref: '#/components/tags/analytics'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/analyticsRoomInventoryChangedV1/messages/RoomInventoryChangedV1'
+
+  loyaltyReceiveBookingCreatedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/loyaltyBookingCreatedV1'
+    title: loyalty-api credits points (ledger keyed by SourceEventId)
+    tags:
+      - $ref: '#/components/tags/loyalty'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/loyaltyBookingCreatedV1/messages/BookingCreatedV1'
+  loyaltyReceiveBookingDatesChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/loyaltyBookingDatesChangedV1'
+    title: loyalty-api adjusts points for the changed stay
+    tags:
+      - $ref: '#/components/tags/loyalty'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/loyaltyBookingDatesChangedV1/messages/BookingDatesChangedV1'
+  loyaltyReceiveBookingCancelledV1:
+    action: receive
+    channel:
+      $ref: '#/channels/loyaltyBookingCancelledV1'
+    title: loyalty-api reverses points
+    tags:
+      - $ref: '#/components/tags/loyalty'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/loyaltyBookingCancelledV1/messages/BookingCancelledV1'
+  loyaltyReceiveGuestErasedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/loyaltyGuestErasedV1'
+    title: loyalty-api erases or pseudonymises the member
+    tags:
+      - $ref: '#/components/tags/loyalty'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/loyaltyGuestErasedV1/messages/GuestErasedV1'
+
+  pricingReceiveBookingCreatedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/pricingBookingCreatedV1'
+    title: pricing-api updates occupancy
+    tags:
+      - $ref: '#/components/tags/pricing'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/pricingBookingCreatedV1/messages/BookingCreatedV1'
+  pricingReceiveBookingDatesChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/pricingBookingDatesChangedV1'
+    title: pricing-api moves occupancy between nights
+    tags:
+      - $ref: '#/components/tags/pricing'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/pricingBookingDatesChangedV1/messages/BookingDatesChangedV1'
+  pricingReceiveBookingCancelledV1:
+    action: receive
+    channel:
+      $ref: '#/channels/pricingBookingCancelledV1'
+    title: pricing-api releases occupancy
+    tags:
+      - $ref: '#/components/tags/pricing'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/pricingBookingCancelledV1/messages/BookingCancelledV1'
+  pricingReceiveGuestErasedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/pricingGuestErasedV1'
+    title: pricing-api deletes or pseudonymises data held for the guest (ADR 0015)
+    tags:
+      - $ref: '#/components/tags/pricing'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/pricingGuestErasedV1/messages/GuestErasedV1'
+  pricingReceiveRoomInventoryChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/pricingRoomInventoryChangedV1'
+    title: pricing-api updates room counts for occupancy rules
+    tags:
+      - $ref: '#/components/tags/pricing'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/pricingRoomInventoryChangedV1/messages/RoomInventoryChangedV1'
+  pricingReceiveLoyaltyTierChangedV1:
+    action: receive
+    channel:
+      $ref: '#/channels/pricingLoyaltyTierChangedV1'
+    title: pricing-api stores the member tier for discounts (MemberTiers table)
+    tags:
+      - $ref: '#/components/tags/pricing'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/pricingLoyaltyTierChangedV1/messages/LoyaltyTierChangedV1'
+
+  bookingReceiveRealtimePush:
+    action: receive
+    channel:
+      $ref: '#/channels/bookingRealtimePush'
+    title: booking-api pushes booking status to SignalR clients (M6)
+    tags:
+      - $ref: '#/components/tags/booking'
+    bindings:
+      $ref: '#/components/operationBindings/consume'
+    messages:
+      - $ref: '#/channels/bookingRealtimePush/messages/BookingCreatedV1'
+      - $ref: '#/channels/bookingRealtimePush/messages/BookingDatesChangedV1'
+      - $ref: '#/channels/bookingRealtimePush/messages/BookingCancelledV1'
+
+components:
+  securitySchemes:
+    brokerUser:
+      type: userPassword
+      description: |
+        One RabbitMQ user per service with least-privilege permissions on its own
+        exchange/queue prefixes (threat model T-38). Credentials from environment
+        variables / secret store only.
+
+  parameters:
+    consumer:
+      description: Logical consumer service name (queue prefix).
+      enum:
+        - notification
+        - analytics
+        - loyalty
+        - pricing
+        - booking
+
+  tags:
+    booking:
+      name: booking
+      description: booking-api
+    loyalty:
+      name: loyalty
+      description: loyalty-api
+    notification:
+      name: notification
+      description: notification-worker
+    analytics:
+      name: analytics
+      description: analytics-api
+    pricing:
+      name: pricing
+      description: pricing-api
+
+  channelBindings:
+    bookingEventsExchange:
+      amqp:
+        is: routingKey
+        exchange:
+          name: booking.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+    loyaltyEventsExchange:
+      amqp:
+        is: routingKey
+        exchange:
+          name: loyalty.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /hotel
+        bindingVersion: '0.3.0'
+
+  operationBindings:
+    publish:
+      amqp:
+        deliveryMode: 2
+        bindingVersion: '0.3.0'
+    consume:
+      amqp:
+        ack: true
+        bindingVersion: '0.3.0'
+
+  correlationIds:
+    correlationId:
+      description: |
+        `X-Correlation-ID` of the originating HTTP request (B-05), propagated
+        unchanged through every hop. Also in the AMQP `correlation-id` property and
+        in the envelope field `correlationId` (all three are equal).
+      location: '$message.header#/X-Correlation-ID'
+
+  schemas:
+    AmqpHeaders:
+      type: object
+      description: |
+        AMQP application headers. The AMQP basic properties are set as well, but
+        AsyncAPI has no field for them: `message-id` = envelope `eventId` (the
+        idempotency key), `type` = `eventType`, `correlation-id` = `correlationId`,
+        `content-type` = `application/json`, `delivery-mode` = 2 (persistent).
+        Consumers must ignore unknown headers.
+      required:
+        - X-Correlation-ID
+        - x-event-version
+      properties:
+        X-Correlation-ID:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Same value as the envelope correlationId.
+        traceparent:
+          type: string
+          pattern: '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+          description: W3C Trace Context, captured at outbox enqueue time so the async hop continues the request trace (ADR 0012). Absent only when tracing is disabled.
+        tracestate:
+          type: string
+          description: W3C Trace Context vendor state, if any.
+        x-event-version:
+          type: integer
+          minimum: 1
+          description: Major version of the payload; equals envelope `version` and the `.v{major}` routing-key suffix.
+        x-retry-count:
+          type: integer
+          minimum: 0
+          description: Set by the consumer's messaging layer when it republishes to a delay tier; absent on first delivery.
+        x-failure-reason:
+          type: string
+          maxLength: 512
+          description: Set only on messages a consumer dead-letters explicitly (schema failure, unknown eventType, retries exhausted). No PII, no stack traces.
+        x-death:
+          type: array
+          items:
+            type: object
+          description: Added by RabbitMQ when a message is dead-lettered (TTL expiry, reject, delivery limit). Read-only for applications.
+
+  messageTraits:
+    integrationEvent:
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/AmqpHeaders'
+      correlationId:
+        $ref: '#/components/correlationIds/correlationId'
+
+  messages:
+    BookingCreatedV1:
+      name: BookingCreated
+      title: BookingCreated v1
+      summary: A booking was created and is Confirmed.
+      traits:
+        - $ref: '#/components/messageTraits/integrationEvent'
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-2020-12'
+        schema:
+          $ref: '../architecture/events/booking-created.v1.schema.json'
+      bindings:
+        amqp:
+          messageType: BookingCreated
+          bindingVersion: '0.3.0'
+      examples:
+        - name: guestBooksDeluxe
+          summary: Guest books room 204 for three nights, priced by pricing-api.
+          headers:
+            X-Correlation-ID: 4f1c2a9e8b7d4c3a
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            x-event-version: 1
+          payload:
+            eventId: 01938f6e-7c4a-7d2e-9b1f-3a2c5e8d9f10
+            eventType: BookingCreated
+            version: 1
+            occurredAt: '2027-01-02T09:15:22.481Z'
+            correlationId: 4f1c2a9e8b7d4c3a
+            causationId: null
+            producer: booking
+            streamId: booking-0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+            streamVersion: 1
+            data:
+              bookingId: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+              hotelId: 1
+              guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+              roomId: 6
+              roomNumber: '204'
+              roomType: Deluxe
+              checkIn: '2027-01-10'
+              checkOut: '2027-01-13'
+              nights: 3
+              status: Confirmed
+              totalAmount: 300.0
+              currency: USD
+              priceSource: PricingService
+              createdByRole: Guest
+    BookingDatesChangedV1:
+      name: BookingDatesChanged
+      title: BookingDatesChanged v1
+      summary: The stay of a Confirmed booking changed (dates and/or room); previous values included.
+      traits:
+        - $ref: '#/components/messageTraits/integrationEvent'
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-2020-12'
+        schema:
+          $ref: '../architecture/events/booking-dates-changed.v1.schema.json'
+      bindings:
+        amqp:
+          messageType: BookingDatesChanged
+          bindingVersion: '0.3.0'
+    BookingCancelledV1:
+      name: BookingCancelled
+      title: BookingCancelled v1
+      summary: A booking moved to Cancelled (published once per booking).
+      traits:
+        - $ref: '#/components/messageTraits/integrationEvent'
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-2020-12'
+        schema:
+          $ref: '../architecture/events/booking-cancelled.v1.schema.json'
+      bindings:
+        amqp:
+          messageType: BookingCancelled
+          bindingVersion: '0.3.0'
+    GuestErasedV1:
+      name: GuestErased
+      title: GuestErased v1
+      summary: GDPR erasure - every consumer deletes or pseudonymises data held for guestId.
+      traits:
+        - $ref: '#/components/messageTraits/integrationEvent'
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-2020-12'
+        schema:
+          $ref: '../architecture/events/guest-erased.v1.schema.json'
+      bindings:
+        amqp:
+          messageType: GuestErased
+          bindingVersion: '0.3.0'
+    RoomInventoryChangedV1:
+      name: RoomInventoryChanged
+      title: RoomInventoryChanged v1
+      summary: Event-carried state transfer of one room's inventory record.
+      traits:
+        - $ref: '#/components/messageTraits/integrationEvent'
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-2020-12'
+        schema:
+          $ref: '../architecture/events/room-inventory-changed.v1.schema.json'
+      bindings:
+        amqp:
+          messageType: RoomInventoryChanged
+          bindingVersion: '0.3.0'
+    LoyaltyTierChangedV1:
+      name: LoyaltyTierChanged
+      title: LoyaltyTierChanged v1
+      summary: A loyalty member's tier was promoted or demoted.
+      traits:
+        - $ref: '#/components/messageTraits/integrationEvent'
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-2020-12'
+        schema:
+          $ref: '../architecture/events/loyalty-tier-changed.v1.schema.json'
+      bindings:
+        amqp:
+          messageType: LoyaltyTierChanged
+          bindingVersion: '0.3.0'
+      examples:
+        - name: promotedToGold
+          summary: Points from a booking push the member from Silver to Gold.
+          headers:
+            X-Correlation-ID: 4f1c2a9e8b7d4c3a
+            x-event-version: 1
+          payload:
+            eventId: 01938fa0-2222-7333-8444-555566667777
+            eventType: LoyaltyTierChanged
+            version: 1
+            occurredAt: '2027-01-16T00:05:00.000Z'
+            correlationId: 4f1c2a9e8b7d4c3a
+            causationId: 01938f6e-7c4a-7d2e-9b1f-3a2c5e8d9f10
+            producer: loyalty
+            streamId: member-0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+            streamVersion: 4
+            data:
+              guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+              previousTier: Silver
+              tier: Gold
+              pointsBalance: 10250
+              effectiveAt: '2027-01-16T00:05:00.000Z'

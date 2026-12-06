@@ -64,6 +64,12 @@ ALTER TABLE "Bookings" ADD CONSTRAINT "CK_Bookings_Dates" CHECK ("CheckOut" > "C
 
 Each command is a single short transaction (default `READ COMMITTED`): load ->
 domain checks -> `SaveChanges` (booking + audit, later + event store + outbox).
+Booking writes stay EF Core `SaveChanges`, not a stored procedure: the constraint
+already guards every writer, so a write routine would add no correctness and would
+duplicate domain rules ([ADR 0018](0018-database-access-via-routines.md), proposed).
+If writes are ever sealed through EF Core stored-procedure mapping, the routine
+must let `23P01` propagate and report `xmin` and rows affected through `INOUT`
+parameters so this table still holds.
 
 **Proof (F-13, F-44):** integration test on Testcontainers PostgreSQL launches
 N (e.g. 20) parallel `POST /api/bookings` for the same room and dates and
@@ -80,7 +86,8 @@ the **database constraint is the guarantee**.
 - Good: correctness does not depend on the number of replicas, caching, or on
   every future code path remembering a lock.
 - Good: the GiST index backing the constraint serves the availability query
-  (`NOT EXISTS ... && daterange(...)`).
+  (`NOT EXISTS ... && daterange(...)`), implemented as the DBA-owned SQL function
+  `available_rooms(...)` ([ADR 0018](0018-database-access-via-routines.md)).
 - Bad: ties the invariant to PostgreSQL. A move to SQL Server would require
   option 6 or 4; recorded here as the exit path.
 - Bad: provider-specific exception mapping lives in Infrastructure (one place,
@@ -92,4 +99,4 @@ the **database constraint is the guarantee**.
 
 - [`../services.md`](../services.md) section 8.1
 - PostgreSQL docs: exclusion constraints, range types, `btree_gist`
-- [ADR 0002](0002-postgresql-as-database.md) (why PostgreSQL), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0013](0013-availability-caching-redis.md) (cache never on the write path), [`../../api/openapi.yaml`](../../api/openapi.yaml) (409 codes)
+- [ADR 0002](0002-postgresql-as-database.md) (why PostgreSQL), [ADR 0018](0018-database-access-via-routines.md) (data access via routines - proposed), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0013](0013-availability-caching-redis.md) (cache never on the write path), [`../../api/openapi.yaml`](../../api/openapi.yaml) (409 codes)

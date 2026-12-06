@@ -78,7 +78,11 @@ flowchart LR
   SC --> T5[("OutboxMessage - integration event")]
 ```
 
-All five writes commit or roll back together.
+All five writes commit or roll back together. They stay EF Core `SaveChanges`
+inserts from the interceptor; per [ADR 0018](0018-database-access-via-routines.md)
+(proposed) no write routine is introduced, and any future stored-procedure
+mapping must cover every table in this transaction and contain no transaction
+control (a procedure called inside a transaction block cannot `COMMIT`).
 
 ### AuditLog as a projection (R-14 preserved)
 
@@ -148,4 +152,4 @@ the security architect in [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
 ## Links
 
 - [`../services.md`](../services.md) sections 5, 8.4; [`../events/README.md`](../events/README.md)
-- [ADR 0003](0003-clean-architecture-in-services.md), [ADR 0005](0005-double-booking-prevention.md), [ADR 0006](0006-async-messaging-with-outbox.md); caching [ADR 0013](0013-availability-caching-redis.md); GDPR [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
+- [ADR 0003](0003-clean-architecture-in-services.md), [ADR 0005](0005-double-booking-prevention.md), [ADR 0006](0006-async-messaging-with-outbox.md), [ADR 0018](0018-database-access-via-routines.md) (data access and grant model); caching [ADR 0013](0013-availability-caching-redis.md); GDPR [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)

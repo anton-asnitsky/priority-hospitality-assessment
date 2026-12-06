@@ -68,11 +68,50 @@ because AntD styles components with CSS-in-JS.
 | Runtime CSS-in-JS + per-response nonce (`ConfigProvider csp={{ nonce }}`) | Supported by AntD | A static SPA has no per-request HTML: needs nginx to inject a fresh nonce into `index.html` and emit the matching CSP header for `/`; S3/CloudFront hosting would need edge compute |
 | Runtime CSS-in-JS + `style-src 'unsafe-inline'` | Zero effort | Weakens CSP (CSS injection / exfiltration); contradicts ADR 0016 and threat T-27 - **rejected** |
 
-API client, server state and token storage options are unchanged from the
-first draft: Orval vs `openapi-typescript` vs hand-written (Orval chosen);
+**API client generation** (Kiota row added 2026-12-06 after Anton's question - open decision **D-15**)
+
+| Option | Pros | Cons |
+|--------|------|------|
+| **Orval 8** (chosen) | One config generates the typed `fetch` client, **TanStack Query hooks**, **Zod schemas** and **MSW handlers + faker data** from `openapi.yaml` - exactly our stack; v8 defaults to `fetch` (no axios) so it adds no runtime library beyond TanStack Query and Zod, which we use anyway; targets OpenAPI 3.1 | Community project (MIT), not vendor-backed; v8 needs Node >= 22.18 for generation; generated hook style must be wrapped (features use wrapped hooks) |
+| `openapi-typescript` + `openapi-fetch` | Types only, tiny runtime | Hooks, Zod schemas and MSW handlers hand-written |
+| Hand-written client | Full control | DTO drift - violates the type-safety driver |
+| **Kiota (TypeScript)** - Microsoft, MIT | Vendor-maintained, one generator for many languages (same tool could produce the .NET clients - see below); fluent request builders that mirror the URL (`client.api.bookings.byBookingId(id).put(body)`); reads OpenAPI 3.1 (v1.35.0, Sep 2026, handles ASP.NET Core's 3.1 output); middleware pipeline (retry, redirect, headers inspection) | **TypeScript generation, abstractions and HTTP library are still Preview** (C# is Stable); runtime `@microsoft/kiota-bundle` is still `1.0.0-preview.100` with 6 `@microsoft/kiota-*` packages, about **20 kB gzip** - on a `/search` budget already at risk (rule 7); generates **no TanStack Query hooks, no Zod schemas (no runtime validation) and no MSW mocks** - we would hand-write all three, losing the "frontend before the API exists" workflow; its built-in retry handler (429/503) would overlap TanStack Query retries |
+
+Server state and token storage options are unchanged from the first draft:
 TanStack Query vs router loaders vs RTK Query (TanStack chosen); in-memory vs
 web storage (prohibited) vs `HttpOnly` cookie + BFF (rejected for now in
 [ADR 0014](0014-identity-and-access.md), RR-05).
+
+### Kiota evaluation (open decision D-15)
+
+Anton asked (2026-12-06): *"OpenAPI: won't Kiota be a better choice for
+generating the API client?"* Facts checked 2026-12-06 (sources in Links):
+
+| Question | Kiota | Orval |
+|----------|-------|-------|
+| Maturity | C# Stable; **TypeScript Preview** (generation, abstractions, HTTP); latest Kiota v1.35.0 (4 Sep 2026) | v8 (fetch default, OpenAPI 3.1); widely used with TanStack Query |
+| Runtime in the browser | `@microsoft/kiota-bundle` 1.0.0-preview.100, 6 deps, ~86.7 kB min / ~20.4 kB gzip | None beyond `fetch` + TanStack Query + Zod (already in the stack) |
+| Output style | Fluent request builders per path segment, models + serializer functions, request adapter | Plain functions + `useXxx` query/mutation hooks |
+| TanStack Query hooks / Zod / MSW | No / No / No | Yes / Yes / Yes |
+| OpenAPI 3.1 | Yes | Yes (v8 targets 3.1) |
+| .NET clients | **Yes, Stable** - integrates with `IHttpClientFactory` (`AddKiotaHandlers` / `AttachKiotaHandlers`) | No |
+
+**Recommendation.** For the **React SPA keep Orval**: Kiota TypeScript is
+Preview, adds ~20 kB gzip of runtime to a tight budget and generates none of the
+TanStack Query hooks, Zod schemas and MSW handlers that our M2 plan (frontend
+first, against mocks) depends on. Kiota's strength is elsewhere: a **Stable C#
+generator** for typed **service-to-service clients** - booking-api -> pricing-api
+(`GET /api/prices/quote`, behind `IPricingProvider`, [ADR 0008](0008-pricing-integration.md))
+and notification-worker -> booking `/internal/guests/{id}/contact`. We recommend
+Kiota C# for those from M5, under three rules: (1) each provider publishes its
+OpenAPI document (pricing-api needs one; booking's `/internal/*` paths go into a
+separate internal document, not the public `openapi.yaml`); (2) the generated
+client sits in the consumer's Infrastructure behind the existing port, so
+handlers never see Kiota types; (3) resilience stays with
+`Microsoft.Extensions.Http.Resilience` (ADR 0008) - Kiota's default retry and
+redirect handlers are **not** attached, otherwise retries multiply and break the
+1 s budget. Fallback: a hand-written typed `HttpClient` (only 2-4 endpoints), which
+is what ADR 0008 assumes today. This ADR does not change until Anton decides D-15.
 
 ## Decision outcome
 
@@ -190,4 +229,5 @@ Full design: [`../frontend.md`](../frontend.md).
 
 - [`../frontend.md`](../frontend.md), [`../../api/openapi.yaml`](../../api/openapi.yaml), [`../../product/ux/README.md`](../../product/ux/README.md)
 - [ADR 0005](0005-double-booking-prevention.md) (409 handling), [ADR 0006](0006-async-messaging-with-outbox.md) (realtime fan-out), [ADR 0014](0014-identity-and-access.md) (token, hub groups), [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (CSP)
+- API client (checked 2026-12-06, D-15): [Kiota repository and language support table](https://github.com/microsoft/kiota), [Kiota releases](https://github.com/microsoft/kiota/releases) (v1.35.0), [Kiota runtime dependencies](https://learn.microsoft.com/hu-hu/openapi/kiota/dependencies), [`@microsoft/kiota-bundle` size](https://depscope.dev/pkg/npm/@microsoft/kiota-bundle), [Kiota middleware](https://learn.microsoft.com/openapi/kiota/middleware), [Kiota .NET dependency injection](https://learn.microsoft.com/en-us/openapi/kiota/tutorials/dotnet-dependency-injection), [Orval README](https://cdn.jsdelivr.net/gh/orval-labs/orval@master/README.md), [Orval v8 upgrade guide](https://www.orval.dev/versions/v8)
 - Ant Design: [migration to v6](https://ant.design/docs/react/migration-v6), [ConfigProvider](https://ant.design/components/config-provider), [customize theme](https://ant.design/docs/react/customize-theme), [server-side rendering / static extraction](https://ant.design/docs/react/server-side-rendering), [style compatibility](https://ant.design/docs/react/compatible-style), [changelog](https://ant.design/changelog)

@@ -92,6 +92,17 @@ is enforced, not just documented. DDL runs under a separate owner role
 (EF Core bundle) before the API starts; services never migrate on startup
 ([ADR 0011](adr/0011-deployment-topology-and-cloud-target.md); `dba-tech-leader` consulted, threat T-31).
 
+**Data access style (proposed, [ADR 0018](adr/0018-database-access-via-routines.md)).**
+Anton asked (2026-12-06) to consider sealing all data access behind stored
+procedures/functions. Proposed answer: aggregates are read with LINQ and written
+with `SaveChanges` (so the exclusion constraint, `xmin`, the audit interceptor and
+the same-transaction outbox stay EF-native); PostgreSQL routines only where SQL
+is the right tool - the availability query as an inlinable `SECURITY INVOKER`
+SQL function `available_rooms(...)` (M1) and the outbox claim (M5); runtime grants
+per table as in ADR 0018, tested in CI by running integration tests as
+`booking_app`. Sealing writes via EF Core stored-procedure mapping is documented
+there as an Infrastructure-only upgrade path, not planned.
+
 | Service | Store | Database / schema | Tables it owns (writes) | Others may read it? |
 |---------|-------|-------------------|--------------------------|---------------------|
 | Booking | PostgreSQL | `booking` / `public` | `Rooms`, `Guests`, `Bookings`, `AuditLog` (R-11..R-14); `Hotels`, `GuestPreferences` (M7); `IdempotencyKeys`, `BookingEvents`, `OutboxMessage`, `ProcessedMessage` (inbox for `booking.realtime-push`) (M5, [ADR 0006](adr/0006-async-messaging-with-outbox.md)) | No - only via API / events |
@@ -206,6 +217,8 @@ erDiagram
 | Lost-update protection on `PUT` / `DELETE` | `xmin` concurrency token |
 | Audit is append-only | `booking_app` has `INSERT, SELECT` only on `AuditLog` and `BookingEvents` (no `UPDATE`/`DELETE` grants) plus a trigger rejecting `UPDATE`/`DELETE` (T-32) |
 | Schema changes | Only `booking_migrator` (DDL owner) via the one-shot `migrate` container; `booking_app` has DML only (T-31) |
+| Runtime least privilege | Per-table grants for `booking_app` (no `DELETE` on `Bookings`/`Guests`, `SELECT` only on `Rooms`), `EXECUTE` only on named routines, `SECURITY INVOKER` by default; grant matrix asserted by an integration test ([ADR 0018](adr/0018-database-access-via-routines.md)) |
+| Availability query | `available_rooms(hotelId, checkIn, checkOut)` SQL function, `NOT EXISTS` with `daterange &&`, served by the exclusion constraint's GiST index; plan verified by the DBA (F-12, ADR 0018) |
 | Event stream ordering | unique `(StreamId, StreamVersion)` |
 
 ## 6. Service details
@@ -471,7 +484,8 @@ confirms, retry with backoff) publishes them to RabbitMQ afterwards - no
 MassTransit (Anton, 2026-12-06). Result: no event
 without a committed booking, no committed booking without an event, delivery
 **at least once** - so every consumer is idempotent. Details: [ADR 0006](adr/0006-async-messaging-with-outbox.md),
-event contracts: [`events/README.md`](events/README.md).
+event contracts: [`events/README.md`](events/README.md), described for the transport in
+[`../api/asyncapi.yaml`](../api/asyncapi.yaml) ([ADR 0019](adr/0019-asyncapi-event-contracts.md)).
 
 ### 8.4 Consistency boundaries
 

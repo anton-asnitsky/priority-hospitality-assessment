@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hotel-booking.example/schemas/events/booking-dates-changed.v1.schema.json",
   "title": "BookingDatesChanged v1",
-  "description": "The stay of a Confirmed booking changed: dates and/or room (PUT /api/bookings/{id}). Carries current and previous values so consumers can compute deltas without state. Producer: booking. Exchange: booking.booking-dates-changed.v1. Status: Proposed (gate G2).",
+  "description": "The stay of a Confirmed booking changed: dates and/or room (PUT /api/bookings/{id}). Carries current and previous values so consumers can compute deltas without state. Producer: booking. Exchange: booking.events, routing key booking-dates-changed.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
   "allOf": [
     { "$ref": "envelope.v1.schema.json" },
     {

@@ -21,7 +21,7 @@ microservice** (mandatory scope M0-M3) to the full bonus topology (M4-M7)
 2. **Correctness lives in the database.** Double booking is impossible at the PostgreSQL level, not only in code ([ADR 0005](adr/0005-double-booking-prevention.md)).
 3. **Clean Architecture inside services**, dependency rule enforced by architecture tests ([ADR 0003](adr/0003-clean-architecture-in-services.md)).
 4. **Each service owns its data**; facts cross boundaries as versioned events or published APIs, never shared tables.
-5. **Explicit contracts:** OpenAPI for HTTP, JSON Schema for events; contract drift fails CI.
+5. **Explicit contracts:** OpenAPI for HTTP; AsyncAPI for event channels and roles with JSON Schema payloads ([ADR 0019](adr/0019-asyncapi-event-contracts.md)); contract drift fails CI.
 6. **Degrade, don't fail:** only PostgreSQL is a hard dependency of booking; cache, broker, pricing and SMTP outages degrade features.
 7. **Security and observability designed in:** layered authorisation, PII-free events, correlation ids end to end ([ADR 0012](adr/0012-observability-opentelemetry.md), [ADR 0014](adr/0014-identity-and-access.md)).
 8. **Configuration, not code, switches capabilities on** - the same images run locally, in CI and in a cloud ([ADR 0011](adr/0011-deployment-topology-and-cloud-target.md)).
@@ -42,7 +42,7 @@ Targets come from the vision, the [deployment view](deployment.md) budgets and t
 | Resilience | Redis, RabbitMQ, Pricing or SMTP down -> bookings still succeed | Degradation matrix ([deployment 5.3](deployment.md#53-graceful-degradation-per-dependency)); stop-container integration tests |
 | Security | OWASP **ASVS 5.0 L2** + API Security Top 10 2023 mapped; no PII in events, logs or cache | [ASVS mapping](../security/asvs-mapping.md); route x role matrix test; event-payload PII scan |
 | Maintainability | Domain + application **>= 80 %** line coverage; warnings as errors; layering rules | Coverage report in CI; NetArchTest / ArchUnitNET |
-| Contract stability | No breaking change to the mandatory API or a published event version | OpenAPI diff + Orval regeneration in CI; event schema contract tests |
+| Contract stability | No breaking change to the mandatory API or a published event version | OpenAPI + AsyncAPI lint, OpenAPI diff + Orval regeneration in CI; event schema contract tests; RabbitMQ topology == `asyncapi.yaml` |
 | Deployability | Clean clone to running core stack: **1 command, < 5 min**; core < 2 GiB RAM, full ~5.5 GiB | CI `compose-smoke` job |
 | Frontend | Lighthouse mobile a11y **>= 90**; usable at 360 px; `/search` initial JS **<= 150 kB** gzip | Lighthouse CI, bundle budget |
 | Cost | **$0** (local); reference AWS ~$265/month documented only | [deployment 9.3](deployment.md#93-rough-monthly-cost-small-demo-footprint) |
@@ -211,7 +211,7 @@ only adapters are added. Full target flow:
 | **M2** Frontend core | Three pages; Ant Design 6 components + theme tokens (static CSS, strict CSP); Orval client from OpenAPI; TanStack Query; React Hook Form + Zod; in-memory token; logical CSS; all strings via `t()` | [0009](adr/0009-frontend-architecture.md) | Relative `/api` base URL - works behind nginx or gateway |
 | **M3** Docs | README, OpenAPI, this overview, coverage, SQL script | [0001](adr/0001-record-architecture-decisions.md) | - |
 | **M4** Platform and quality | Full containerisation (core profile), health checks, Serilog + correlation ids, RBAC policies + matrix test, service-level rate limits, CI security scans, integration/E2E suites | [0011](adr/0011-deployment-topology-and-cloud-target.md), [0012](adr/0012-observability-opentelemetry.md), [0014](adr/0014-identity-and-access.md), [0016](adr/0016-edge-protection-rate-limiting-and-headers.md) | No new deployable; middleware and configuration only |
-| **M5** Distributed | YARP gateway; HybridCache + Redis; RabbitMQ (`RabbitMQ.Client` 7) + in-house outbox/inbox (`BuildingBlocks.Messaging`, ~+1-1.5 h on F-52); notification-worker + Mailpit; pricing-api; event store with AuditLog projection; CQRS read models; ES256 + JWKS; service tokens; `Idempotency-Key` | [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0010](adr/0010-api-gateway-yarp.md), [0013](adr/0013-availability-caching-redis.md) | Use cases and mandatory API: adapters plug into M1 ports; `Bookings` stays the state table so ADR 0005 still guards writes |
+| **M5** Distributed | YARP gateway; HybridCache + Redis; RabbitMQ (`RabbitMQ.Client` 7) + in-house outbox/inbox (`BuildingBlocks.Messaging`, ~+1-1.5 h on F-52); notification-worker + Mailpit; pricing-api; event store with AuditLog projection; CQRS read models; ES256 + JWKS; service tokens; `Idempotency-Key` | [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0010](adr/0010-api-gateway-yarp.md), [0013](adr/0013-availability-caching-redis.md), [0019](adr/0019-asyncapi-event-contracts.md) | Use cases and mandatory API: adapters plug into M1 ports; `Bookings` stays the state table so ADR 0005 still guards writes |
 | **M6** Experience and compliance | analytics-api; SignalR hub in booking-api; PWA; EN/HE + RTL; GDPR export/erasure; advanced filters; OTel + LGTM; k6 | [0004](adr/0004-service-decomposition-and-evolution.md), [0009](adr/0009-frontend-architecture.md), [0012](adr/0012-observability-opentelemetry.md), [0015](adr/0015-gdpr-erasure-with-event-sourcing.md) | Analytics is a new subscriber (no producer change); SPA adds providers, not page rewrites |
 | **M7** Business extensions | loyalty-api; preferences and multi-property as **modules** in Booking (`Hotels`, `HotelId` default 1) | [0004](adr/0004-service-decomposition-and-evolution.md), [0008](adr/0008-pricing-integration.md), [0014](adr/0014-identity-and-access.md) | `hotelId` is in every event from v1; Hotel 1 keeps all mandatory behaviour |
 
@@ -222,10 +222,11 @@ only adapters are added. Full target flow:
 | Layering / dependency rule | Architecture test: Domain references nothing; Application has no EF Core, ASP.NET Core or `RabbitMQ.Client` | M0 |
 | Strict CSP holds with Ant Design | Playwright E2E fails on any `securitypolicyviolation` event; no runtime `<style>` injected (ADR 0009 / 0016) | M2 |
 | Double-booking guarantee | Parallel-create integration test on real PostgreSQL | M1 |
+| AsyncAPI + OpenAPI lint in CI | `contracts-lint` job: `asyncapi validate docs/api/asyncapi.yaml` (pinned `@asyncapi/cli`) and OpenAPI lint of `docs/api/openapi.yaml`; PR fails on any error ([ADR 0019](adr/0019-asyncapi-event-contracts.md)) | M0 |
 | HTTP contract compatibility | Generated OpenAPI == `docs/api/openapi.yaml`; breaking-change diff; Orval regeneration has no diff | M1 / M2 |
 | Authorisation coverage | Route x role matrix test fails on any un-policied endpoint | M4 |
 | Edge allow-list | Gateway routes == OpenAPI paths; `/internal/*` unreachable through the gateway | M5 |
-| Event contracts and privacy | Serialised samples validate against schemas; payload scan finds no e-mail / phone | M5 |
+| Event contracts and privacy | Serialised samples validate against schemas; outbox routing keys and headers match the AsyncAPI `send` operations; declared RabbitMQ topology == `asyncapi.yaml` channels (Testcontainers); payload scan finds no e-mail / phone | M5 |
 | Replay equals state | Folding a booking stream equals the `Bookings` row | M5 |
 | NFR budgets | k6 thresholds from the quality attributes table | M6 |
 
@@ -235,7 +236,8 @@ only adapters are added. Full target flow:
 |------|----------|-------|
 | Overview (this page) | [`README.md`](README.md) | arch-architecture-lead |
 | Service map, data ownership, ER model, flows, consistency | [`services.md`](services.md) | arch-software-architect |
-| Integration events (catalogue, envelope, versioning, routing) | [`events/README.md`](events/README.md) + [JSON Schemas](events/) | arch-software-architect |
+| Integration events (catalogue, envelope, versioning, routing) | [`events/README.md`](events/README.md) + [JSON Schemas](events/) (payload source of truth) | arch-software-architect |
+| Event contract (AsyncAPI 3.0: broker, exchanges, routing keys, queues, send/receive per service, headers) | [`../api/asyncapi.yaml`](../api/asyncapi.yaml), [ADR 0019](adr/0019-asyncapi-event-contracts.md) | arch-software-architect, dev-tech-leader |
 | Frontend architecture | [`frontend.md`](frontend.md) | arch-software-architect |
 | HTTP contract | [`../api/openapi.yaml`](../api/openapi.yaml), [`../api/README.md`](../api/README.md) | arch-software-architect, dev-tech-leader |
 | Deployment, resilience, caching, observability, performance, AWS reference | [`deployment.md`](deployment.md) | arch-cloud-architect |
@@ -267,6 +269,8 @@ All ADRs except 0001 and 0002 are **Proposed** until gate G2.
 | [0015](adr/0015-gdpr-erasure-with-event-sourcing.md) | GDPR erasure with event sourcing | Proposed | arch-security-architect | PII-free events, PII only in `Guests`; erasure anonymises the row, events and audit retained |
 | [0016](adr/0016-edge-protection-rate-limiting-and-headers.md) | Edge protection | Proposed | arch-security-architect | Rate limits at gateway and service, strict CSP (`style-src 'self'` kept with Ant Design zero-runtime CSS) and headers, same-origin (no CORS), request limits |
 | [0017](adr/0017-public-identifiers-uuidv7.md) | Public identifiers | Proposed | arch-architecture-lead | `Guests.Id` and `Bookings.Id` are UUIDv7; rooms and hotels keep integers |
+| [0018](adr/0018-database-access-via-routines.md) | Database access via stored procedures and functions | Proposed (human direction, Anton 2026-12-06, D-17) | dba-tech-leader | EF Core LINQ + SaveChanges for aggregates with a tested per-table grant matrix; PostgreSQL routines only for availability (M1) and outbox claim (M5), `SECURITY INVOKER`; full sealing evaluated and not recommended, write sealing via EF SP mapping kept as upgrade path |
+| [0019](adr/0019-asyncapi-event-contracts.md) | AsyncAPI 3.0 event contracts | Proposed (per Anton's direction D-16, 2026-12-06) | arch-software-architect | `docs/api/asyncapi.yaml` (AsyncAPI 3.0.0) describes exchanges, routing keys, queues, send/receive and AMQP bindings; payloads `$ref` the JSON Schemas; CloudEvents mapped, not adopted; lint + contract + topology tests in CI |
 
 ## Consolidation rulings (2026-12-06)
 
@@ -282,6 +286,9 @@ All ADRs except 0001 and 0002 are **Proposed** until gate G2.
 | 8 | Security review of ADR 0003-0013 and OpenAPI | Lightweight cross-check done; 9 contradictions fixed (notably: no PII in notification messages, `/internal/*` service tokens, quote `guestId` leak, 429s and token lifetime in OpenAPI) | [threat model section 7](../security/threat-model.md#7-security-review-status-of-architecture-artifacts) |
 | 9 | MassTransit and MediatR licensing | Flagged as **D-01** and **D-02** below; **D-01 decided by Anton 2026-12-06: no MassTransit** - ADR 0006 rewritten around `RabbitMQ.Client` + in-house outbox/inbox | ADR 0003, 0004, 0006, 0011, 0012, services.md Q6/Q7, events/README.md, deployment.md, technical-environment.md |
 | 10 | UI component library (human decision 2026-12-06, **D-13**) | **Ant Design 6** with theme tokens via `ConfigProvider`; RHF + Zod keep form state and validation; zero-runtime static CSS so ADR 0016's strict `style-src 'self'` is unchanged | ADR 0009, frontend.md, ADR 0016, threat model T-27, technical-environment.md |
+| 11 | Event contract standard (human direction 2026-12-06, **D-16**) | **AsyncAPI 3.0** document for the event transport, payloads by `$ref` to the existing JSON Schemas; DLQ reason header made explicit (`x-failure-reason`, consumer republishes to its DLX - a plain reject cannot add headers) | new ADR 0019, `api/asyncapi.yaml`, ADR 0006, events/README.md and schema descriptions, api/README.md |
+| 12 | API client generator (human question 2026-12-06, **D-15**) | Evaluated, **not changed**: Orval stays in ADR 0009 for the SPA; Kiota C# recommended for .NET service-to-service clients - Anton decides | ADR 0009 (Kiota row and evaluation), api/README.md |
+| 13 | Anton's direction to consider routine-only data access | ADR 0018 proposes EF Core + grant matrix with targeted routines, D-17 | services.md, ADR 0002/0005/0007 links, threat model T-16/T-31/T-52, technical-environment.md, project.md (PROPOSED) |
 
 ## Decisions requiring Anton at G2
 
@@ -301,9 +308,12 @@ threat model. Residual risks are referenced, not repeated.
 | D-09 | "Today" for `checkIn >= today` evaluated in the hotel's time zone | services Q5 | **Hotel time zone** (config for Hotel 1, `Hotels.TimeZone` from M7) |
 | D-10 | Two additional deployables: `analytics-api` (M6), `loyalty-api` (M7) | [ADR 0004](adr/0004-service-decomposition-and-evolution.md) | **Approve** - meets the extraction criteria; each is a profile, core stays 3 containers |
 | D-11 | Accept residual risks **RR-01..RR-14** | [threat model section 6](../security/threat-model.md#6-residual-risks-requiring-antons-acceptance) | **Accept** for the local-only assessment with the stated revisit triggers; for RR-14 store dietary data as coded values, no free text |
-| D-12 | Approve ADRs 0003-0017 as a set, with the outcomes of D-01..D-11, D-13 and D-14 | this page | **Approve** - see sign-off below |
+| D-12 | Approve ADRs 0003-0019 as a set, with the outcomes of D-01..D-11 and D-13..D-17 | this page | **Approve** - see sign-off below |
 | D-13 | ~~UI component library~~ | [ADR 0009](adr/0009-frontend-architecture.md), [`frontend.md`](frontend.md) | **Decided by Anton 2026-12-06: Ant Design (AntD).** Outcome: AntD 6, tokens via `ConfigProvider`, RTL via `direction` + `he_IL`, React Hook Form + Zod for form state (AntD `Form.Item` for layout only), dayjs date pickers, zero-runtime static CSS |
 | D-14 | Contingency only - if the M2 spike shows AntD still injecting runtime `<style>` tags under zero-runtime mode | [ADR 0016](adr/0016-edge-protection-rate-limiting-and-headers.md) section 2, [ADR 0009](adr/0009-frontend-architecture.md) | **Pre-approve** a per-response style nonce emitted by the frontend nginx (`ConfigProvider csp={{ nonce }}`); `'unsafe-inline'` for styles is **not** proposed |
+| D-15 | API client generator - Anton asked 2026-12-06 whether Kiota is a better choice than Orval | [ADR 0009](adr/0009-frontend-architecture.md) section "Kiota evaluation", [ADR 0008](adr/0008-pricing-integration.md) | **SPA: keep Orval** - Kiota TypeScript is still Preview, adds ~20 kB gzip runtime to a budget at risk and generates no TanStack Query hooks, Zod schemas or MSW mocks (Orval generates all three). **.NET service-to-service: adopt Kiota C# (Stable) from M5** for booking-api -> pricing-api and notification-worker -> booking `/internal/*`, generated from provider-owned OpenAPI documents, behind the existing ports, Kiota retry/redirect handlers not attached (resilience stays in ADR 0008). Fallback: hand-written typed `HttpClient` |
+| D-16 | ~~Event contract standard~~ | [ADR 0019](adr/0019-asyncapi-event-contracts.md) | **Directed by Anton 2026-12-06: "Event-Driven: Consider to use AsyncAPI contracts standard."** Outcome: `docs/api/asyncapi.yaml` (AsyncAPI 3.0.0) with payloads `$ref`-ing the JSON Schemas; CloudEvents mapped, not adopted; AsyncAPI + OpenAPI lint in CI from M0, contract and topology tests in M5. ADR 0019 confirms at G2 |
+| D-17 | Seal all data access behind stored procedures/functions (Anton's direction, 2026-12-06: "consider") | [ADR 0018](adr/0018-database-access-via-routines.md), threat model T-16/T-31/T-52 | **Do not seal everything.** EF Core 10 + Npgsql support it (SP mapping since EF7, output parameters only, PostgreSQL 14+), but it costs ~+1.5-2.5 h of the 5 h mandatory budget, adds no injection protection and moves risk into `SECURITY DEFINER` code. Adopt: EF Core + per-table grants tested as `booking_app`; `available_rooms` SQL function (M1) and `outbox_claim` (M5), `SECURITY INVOKER`; write sealing via EF SP mapping as an Infrastructure-only upgrade path on stated triggers |
 
 ## Follow-ups for the product owner
 
@@ -347,3 +357,5 @@ Architecture Lead verdict at consolidation. All ADRs other than 0001/0002 remain
 | 0015 | Endorsed with changes | Rule 2 amended (no PII in notification messages) - security architect to re-confirm |
 | 0016 | Endorsed with changes | `internal` rate-limit policy added; CSP unchanged for Ant Design (zero-runtime CSS), nonce contingency D-14 |
 | 0017 | Needs decision by Anton | D-03 (contract change); authored at consolidation |
+| 0018 | Needs decision by Anton | D-17 (human direction to consider routine-only access); DBA recommends EF Core + grants with targeted routines; security architect to re-confirm T-52 |
+| 0019 | Pending Architecture Lead review | Authored 2026-12-06 after Anton's direction (D-16); not yet reviewed at consolidation |

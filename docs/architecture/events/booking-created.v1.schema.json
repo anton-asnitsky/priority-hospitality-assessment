@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hotel-booking.example/schemas/events/booking-created.v1.schema.json",
   "title": "BookingCreated v1",
-  "description": "A booking was created and is Confirmed. Producer: booking. Exchange: booking.booking-created.v1. Status: Proposed (gate G2).",
+  "description": "A booking was created and is Confirmed. Producer: booking. Exchange: booking.events, routing key booking-created.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
   "allOf": [
     { "$ref": "envelope.v1.schema.json" },
     {

@@ -9,7 +9,7 @@
 | Area | Choice | Notes |
 |------|--------|-------|
 | Backend | C# on **.NET 10 (LTS)**, ASP.NET Core Web API | `Nullable` + `TreatWarningsAsErrors` on |
-| ORM | **Entity Framework Core 10** + Npgsql provider | Code-first migrations, committed |
+| ORM | **Entity Framework Core 10** + Npgsql provider | Code-first migrations, committed. Data access (proposed, ADR 0018): LINQ + `SaveChanges` for aggregates; PostgreSQL routines only for set-based reads / infrastructure (`available_rooms` M1, outbox claim M5), `SECURITY INVOKER`, DDL via `migrationBuilder.Sql`; runtime role `booking_app` with a tested per-table grant matrix |
 | Database | **PostgreSQL 18** (Docker) | Assignment allows SQL Server or PostgreSQL; PostgreSQL chosen for range types / exclusion constraints and a free cross-platform container |
 | Frontend | **TypeScript (strict)** + **React 19**, **Vite** | SPA |
 | Node | **Node.js 24 LTS**, npm | lock file committed |
@@ -29,6 +29,9 @@ NuGet with Central Package Management (`Directory.Packages.props`); npm.
   (Apache-2.0 / MPL-2.0) with an in-house transactional outbox / inbox
   (`BuildingBlocks.Messaging`, ADR 0006). **No MassTransit** (human decision,
   2026-12-06). Mock SMTP (bonus): **Mailpit**.
+  Contracts: **OpenAPI 3.1** (`docs/api/openapi.yaml`) for HTTP and **AsyncAPI 3.0**
+  (`docs/api/asyncapi.yaml`, ADR 0019) for events, payloads as JSON Schema; both linted in CI
+  (`@asyncapi/cli` pinned, CI only).
 - Frontend: **Ant Design 6** (`antd`, `@ant-design/icons`; component library,
   human decision 2026-12-06) themed by design tokens via `ConfigProvider` in
   zero-runtime mode with build-time CSS (`@ant-design/static-style-extract`);
@@ -61,6 +64,11 @@ cloud resources unless the human decides otherwise.
 | `float`/`double` for money | Rounding errors | `decimal` / `numeric(10,2)` |
 | MassTransit | Human decision 2026-12-06 (v9+ is commercially licensed; v8 support window ends 2026) | `RabbitMQ.Client` + in-house outbox/inbox (ADR 0006) |
 | Runtime CSS-in-JS that injects `<style>` (AntD runtime mode, `antd-style`, styled-components) | Breaks the strict CSP `style-src 'self'` (ADR 0016) | AntD `zeroRuntime` + extracted CSS, CSS Modules |
+| `FromSqlRaw` / `ExecuteSqlRaw` / `SqlQueryRaw`, or any SQL built by string concatenation / interpolation outside the parameterising APIs (proposed, ADR 0018) | SQL injection (T-16) | LINQ; `FromSql` / `SqlQuery` / `ExecuteSql` with interpolated parameters; `migrationBuilder.Sql` for DDL |
+| Dynamic SQL in PL/pgSQL built by concatenation (`EXECUTE '...' \|\| p`) (proposed, ADR 0018) | Injection inside the database | Static SQL; `format('%I', ...)` + `EXECUTE ... USING` if unavoidable |
+| `SECURITY DEFINER` routine without pinned `search_path`, granted to `PUBLIC`, or owned by `booking_migrator` / a superuser (proposed, ADR 0018) | Privilege escalation (T-52) | `SECURITY INVOKER`; reviewed definer routine with a `NOLOGIN` minimal owner, `SET search_path = pg_catalog, public, pg_temp`, `REVOKE ... FROM PUBLIC` |
+| Business rules (pricing, stay validation, status transitions) in stored procedures / triggers (proposed, ADR 0018) | Splits the aggregate; untestable by unit tests (ADR 0003) | Domain layer; the database keeps declarative integrity (constraints, exclusion, checks, append-only triggers) |
+| Migrations that read routine SQL from a mutable file at apply time (proposed, ADR 0018) | Silently changes a merged migration | Full `CREATE OR REPLACE` text embedded in each new migration |
 
 ## 7. Security basics
 - Users sign in via `POST /api/auth/token` with hard-coded demo users (assignment

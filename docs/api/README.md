@@ -5,9 +5,20 @@
 | Artifact | Scope |
 |----------|-------|
 | [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 **draft** of the Booking service mandatory API (R-05..R-10 + `POST /api/auth/token`). Contract-first: F-31 makes `/swagger` match it; every API PR keeps it in sync. |
-| [`../architecture/events/`](../architecture/events/README.md) | Integration event JSON Schemas (M5+) |
+| [`asyncapi.yaml`](asyncapi.yaml) | AsyncAPI 3.0 **draft** of the integration events (M5+): RabbitMQ server, topic exchanges and routing keys, consumer quorum queues, retry and dead-letter queues, `send` / `receive` operations per service, AMQP bindings, headers (`X-Correlation-ID`, `traceparent`, `x-event-version`, ...) and `correlationId`. Payloads are `$ref`s to the JSON Schemas below ([ADR 0019](../architecture/adr/0019-asyncapi-event-contracts.md)). |
+| [`../architecture/events/`](../architecture/events/README.md) | Integration event JSON Schemas (M5+) - single source of payload truth; catalogue, envelope, versioning |
+
+## Tooling (CI)
+- `contracts-lint` job: OpenAPI lint of `openapi.yaml` and `asyncapi validate asyncapi.yaml`
+  (pinned `@asyncapi/cli`); fails the PR. From M5, contract tests validate producer
+  samples against the schemas and a topology test compares RabbitMQ with `asyncapi.yaml`.
+- HTTP client generation: Orval for the React SPA ([ADR 0009](../architecture/adr/0009-frontend-architecture.md));
+  Kiota for typed .NET service-to-service clients is an open decision (**D-15** in the
+  [architecture overview](../architecture/README.md#decisions-requiring-anton-at-g2)).
 
 ## Contract rules
+Event compatibility rules: [`events/README.md` section 3](../architecture/events/README.md#3-versioning-and-compatibility).
+The rules below are for HTTP.
 - **Backwards compatible by default:** new optional fields, new endpoints and new optional
   query parameters are fine. Removing/renaming fields, tightening validation or changing
   status-code semantics is breaking and needs an ADR plus a versioned path (`/api/v2/...`).

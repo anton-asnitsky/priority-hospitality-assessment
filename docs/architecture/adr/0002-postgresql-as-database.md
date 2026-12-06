@@ -56,6 +56,6 @@ CI, RDS for PostgreSQL in the reference cloud design.
 
 ## Links
 
-- [ADR 0005](0005-double-booking-prevention.md), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0011](0011-deployment-topology-and-cloud-target.md), [ADR 0017](0017-public-identifiers-uuidv7.md)
+- [ADR 0005](0005-double-booking-prevention.md), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0011](0011-deployment-topology-and-cloud-target.md), [ADR 0017](0017-public-identifiers-uuidv7.md), [ADR 0018](0018-database-access-via-routines.md)
 - Technical environment: `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`
 - PostgreSQL docs: range types, exclusion constraints, `btree_gist`

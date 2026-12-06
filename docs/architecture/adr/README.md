@@ -83,6 +83,8 @@ No agent message counts as human approval; approvals are recorded at the AI-DLC 
 | [0015](0015-gdpr-erasure-with-event-sourcing.md) | GDPR export and erasure with event sourcing | Proposed | arch-security-architect |
 | [0016](0016-edge-protection-rate-limiting-and-headers.md) | Edge protection: rate limits, headers, CORS, request limits | Proposed | arch-security-architect |
 | [0017](0017-public-identifiers-uuidv7.md) | Public identifiers: UUIDv7 for bookings and guests | Proposed | arch-architecture-lead |
+| [0018](0018-database-access-via-routines.md) | Database access via stored procedures and functions | Proposed (human direction, Anton 2026-12-06, D-17) | dba-tech-leader |
+| [0019](0019-asyncapi-event-contracts.md) | AsyncAPI 3.0 contracts for integration events | Proposed (per Anton's direction 2026-12-06, D-16) | arch-software-architect |
 
 One-line decisions and the Architecture Lead verdict per ADR are in the
 [architecture overview](../README.md#adr-index).

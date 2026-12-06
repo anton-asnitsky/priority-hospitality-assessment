@@ -134,8 +134,10 @@ service is registered - the mandatory scope runs without a broker.
 - **DLX / DLQ:** every work queue has `x-dead-letter-exchange = {consumer}.dlx`
   (fanout) -> `{consumer}.dead-letter` (quorum, 7-day TTL, threat T-40). After
   the last delay tier, on a schema/deserialisation error, or for an unknown
-  `eventType`, the consumer rejects without requeue with a reason header;
-  quorum `x-delivery-limit` (5) catches poison messages that crash the process.
+  `eventType`, the consumer publishes the message to `{consumer}.dlx` with an
+  `x-failure-reason` header and then acks it (a plain reject cannot add headers;
+  the broker only adds `x-death`); quorum `x-delivery-limit` (5) catches poison
+  messages that crash the process, which reach the DLQ with `x-death` only.
   Replay from the DLQ is a documented operator action (shovel or small CLI).
 - Topology is declared by each service for **its own** exchanges/queues at
   startup; broker users are least-privilege per service (configure/write/read
@@ -178,9 +180,12 @@ flowchart LR
   row -> AMQP headers -> consumer (B-05, B-25). `RabbitMQ.Client` 7 emits
   `RabbitMQ.Client.*` activities; our layer adds `outbox.publish` and
   `message.handle` spans and the metrics above ([ADR 0012](0012-observability-opentelemetry.md)).
-- **Contracts:** JSON Schemas are the source of truth; compatibility rules and
-  routing in [`events/README.md`](../events/README.md). Breaking change = new
-  major routing key (`...v2`) published side by side + ADR.
+- **Contracts:** JSON Schemas are the source of truth for payloads; compatibility
+  rules and routing in [`events/README.md`](../events/README.md). The topology,
+  senders, receivers, headers and AMQP bindings above are described
+  machine-readably in [`asyncapi.yaml`](../../api/asyncapi.yaml) (AsyncAPI 3.0,
+  payloads by `$ref` to the schemas - [ADR 0019](0019-asyncapi-event-contracts.md)).
+  Breaking change = new major routing key (`...v2`) published side by side + ADR.
 
 ### Consequences
 
@@ -220,6 +225,6 @@ flowchart LR
 
 ## Links
 
-- [`../events/README.md`](../events/README.md), [`../services.md`](../services.md) sections 7.1, 8.2, 8.3, 8.4
+- [`../events/README.md`](../events/README.md), [`../../api/asyncapi.yaml`](../../api/asyncapi.yaml) ([ADR 0019](0019-asyncapi-event-contracts.md)), [`../services.md`](../services.md) sections 7.1, 8.2, 8.3, 8.4
 - [ADR 0003](0003-clean-architecture-in-services.md) (handlers, layering test), [ADR 0004](0004-service-decomposition-and-evolution.md) (`BuildingBlocks`), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0011](0011-deployment-topology-and-cloud-target.md) (broker topology), [ADR 0012](0012-observability-opentelemetry.md) (trace propagation)
 - Sources (checked 2026-12-06): [RabbitMQ.Client on NuGet](https://www.nuget.org/packages/RabbitMQ.Client/) (7.3.0, Apache-2.0 / MPL-2.0), [RabbitMQ .NET client releases](https://www.github.com/rabbitmq/rabbitmq-dotnet-client/releases), [RabbitMQ .NET client guide](https://www.rabbitmq.com/client-libraries/dotnet), [Wolverine](https://github.com/JasperFx/wolverine) (MIT), [Brighter PostgreSQL outbox](https://packages.nuget.org/packages/Paramore.Brighter.Outbox.PostgreSql) (v10)

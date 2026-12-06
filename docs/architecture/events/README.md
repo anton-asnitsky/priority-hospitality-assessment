@@ -4,13 +4,22 @@
 > **AI-DLC:** Inception 2.8 Contract Design - **Issue:** F-32
 > **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
 > Decisions: [ADR 0006](../adr/0006-async-messaging-with-outbox.md) (messaging),
-> [ADR 0007](../adr/0007-event-sourced-audit-and-cqrs.md) (event store).
+> [ADR 0007](../adr/0007-event-sourced-audit-and-cqrs.md) (event store),
+> [ADR 0019](../adr/0019-asyncapi-event-contracts.md) (AsyncAPI contract).
 
 Integration events are the **published language** between services (B-23).
 They are introduced in M5; the mandatory scope (M0-M3) publishes nothing. The
-JSON Schemas in this folder are the source of truth; the C# records in
-`src/Booking.Contracts` must match them (a contract test validates serialised
-samples against these schemas in CI).
+JSON Schemas in this folder are the source of truth **for payloads**; the C#
+records in `src/Booking.Contracts` must match them (a contract test validates
+serialised samples against these schemas in CI).
+
+**Transport contract:** [`docs/api/asyncapi.yaml`](../../api/asyncapi.yaml)
+(AsyncAPI 3.0) describes the broker, exchanges, routing keys, consumer queues,
+who sends and who receives, AMQP bindings and headers. Its message payloads are
+`$ref`s to the schemas here - never copies. Change both in the same PR as the
+code; CI lints the AsyncAPI file and a topology test compares it with the
+declared RabbitMQ topology ([ADR 0019](../adr/0019-asyncapi-event-contracts.md)).
+Sections 1 and 5 below are the human-readable summary of that file.
 
 ## 1. Catalogue
 
@@ -98,7 +107,16 @@ notification path too: there is **no** PII-carrying exception
 | New event type | Yes | New routing key on the producer's exchange; nobody is affected until they bind a queue |
 
 Producers validate outgoing samples against the schema in CI (contract tests);
-consumers keep a sample-based test for each version they consume.
+consumers keep a sample-based test for each version they consume. A new event
+type, consumer or major version is also a change to
+[`asyncapi.yaml`](../../api/asyncapi.yaml) (new channels and operations; `...v2`
+channels sit next to `...v1`).
+
+**CloudEvents.** The envelope is not CloudEvents, but maps onto it without new
+data (`eventId` -> `id`, `producer` -> `source`, `eventType`/`version` -> `type`,
+`occurredAt` -> `time`, `streamId` -> `subject`, the rest as extension
+attributes); see [ADR 0019](../adr/0019-asyncapi-event-contracts.md). Switching
+the wire format would be envelope v2 with its own ADR.
 
 ## 4. Delivery semantics and idempotency
 
@@ -121,7 +139,8 @@ consumers keep a sample-based test for each version they consume.
   delayed redelivery through per-consumer **TTL delay queues** (10 s, 1 min,
   5 min; no broker plugin needed), then the consumer's dead-letter queue.
   Unrecognised message types and schema failures go straight to the
-  dead-letter queue with a reason header.
+  dead-letter queue with an `x-failure-reason` header (the consumer publishes
+  to its DLX, then acks).
 - **Replay / rebuild:** downstream read models can be rebuilt from Booking's
   catch-up feed `GET /internal/events?afterPosition=&limit=` (same envelope),
   which serves the event store (ADR 0007).
@@ -130,6 +149,10 @@ consumers keep a sample-based test for each version they consume.
 
 Topology is declared idempotently at startup by each service for its own
 exchanges and queues ([ADR 0006](../adr/0006-async-messaging-with-outbox.md)).
+Machine-readable form: [`asyncapi.yaml`](../../api/asyncapi.yaml) - producer
+channels (routing key on the topic exchange), consumer channels (quorum queues
+with `x-bound-to` and `x-queue-arguments` extensions), `send` / `receive`
+operations per service.
 
 | Element | Convention | Example |
 |---------|------------|---------|
@@ -139,7 +162,7 @@ exchanges and queues ([ADR 0006](../adr/0006-async-messaging-with-outbox.md)).
 | Queue (quorum, durable), one per consumer service and event type | `{consumer}.{event-kebab}.v{major}` | `notification.booking-created.v1` |
 | Retry (TTL delay) | fanout exchange + queue per tier, dead-lettered back via `{consumer}.requeue` | `notification.delay.10s`, `.1m`, `.5m` |
 | Dead-letter | `{consumer}.dlx` (fanout) -> `{consumer}.dead-letter` (7-day TTL) | `notification.dead-letter` |
-| Message properties / headers | `message-id` = `eventId`, `type` = `eventType`, `content-type` = `application/json`, `correlation-id` = `correlationId`; headers `X-Correlation-ID`, `traceparent`, `tracestate`, `x-event-version`, `x-retry-count` | - |
+| Message properties / headers | `message-id` = `eventId`, `type` = `eventType`, `content-type` = `application/json`, `correlation-id` = `correlationId`; headers `X-Correlation-ID`, `traceparent`, `tracestate`, `x-event-version`, `x-retry-count`, `x-failure-reason` (DLQ only) | - |
 
 Bindings (M5-M7):
 

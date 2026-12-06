@@ -57,6 +57,10 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: No MassTransit; messaging uses RabbitMQ with the official RabbitMQ.Client and an in-house transactional outbox/inbox behind IMessagePublisher / IIntegrationEventHandler (ADR 0006, D-01) (Human decision, 2026-12-06)
 - DECIDED: Ant Design (AntD) is the React component library (ADR 0009, D-13) (Human decision, 2026-12-06)
 
+## Proposed (not decided)
+
+- PROPOSED: Data access stays EF Core LINQ + SaveChanges for aggregates with a tested per-table grant matrix for `booking_app`; PostgreSQL routines only for set-based reads and infrastructure (availability function M1, outbox claim M5), `SECURITY INVOKER` by default; sealing all access behind routines is not recommended, sealing writes via EF Core stored-procedure mapping kept as an upgrade path (ADR 0018, in answer to Anton's "consider" direction) (dba-tech-leader, 2026-12-06 - awaiting Anton at G2, D-17)
+
 ## Forbidden
 
 - NEVER commit secrets, real `.env` files or connection strings with passwords (seeded 2026-12-06 - affirm at Practices Discovery)

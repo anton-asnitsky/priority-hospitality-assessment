@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hotel-booking.example/schemas/events/booking-cancelled.v1.schema.json",
   "title": "BookingCancelled v1",
-  "description": "A booking moved to Cancelled (soft delete via DELETE /api/bookings/{id}). Published once per booking; repeated DELETE calls publish nothing. Producer: booking. Exchange: booking.booking-cancelled.v1. Status: Proposed (gate G2).",
+  "description": "A booking moved to Cancelled (soft delete via DELETE /api/bookings/{id}). Published once per booking; repeated DELETE calls publish nothing. Producer: booking. Exchange: booking.events, routing key booking-cancelled.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
   "allOf": [
     { "$ref": "envelope.v1.schema.json" },
     {

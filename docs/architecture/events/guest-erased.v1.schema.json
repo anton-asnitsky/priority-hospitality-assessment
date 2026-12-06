@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hotel-booking.example/schemas/events/guest-erased.v1.schema.json",
   "title": "GuestErased v1",
-  "description": "GDPR erasure (F-62, B-17): Booking anonymised the guest's PII (bookings and audit kept). Every service must delete or pseudonymise data it holds for guestId. Contains no PII by design. Producer: booking. Exchange: booking.guest-erased.v1. Status: Proposed (gate G2).",
+  "description": "GDPR erasure (F-62, B-17): Booking anonymised the guest's PII (bookings and audit kept). Every service must delete or pseudonymise data it holds for guestId. Contains no PII by design. Producer: booking. Exchange: booking.events, routing key guest-erased.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
   "allOf": [
     { "$ref": "envelope.v1.schema.json" },
     {
