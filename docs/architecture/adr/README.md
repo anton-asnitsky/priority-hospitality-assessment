@@ -76,7 +76,7 @@ No agent message counts as human approval; approvals are recorded at the AI-DLC 
 | [0008](0008-pricing-integration.md) | Pricing integration | Proposed | arch-software-architect |
 | [0009](0009-frontend-architecture.md) | Frontend architecture | Proposed (revised 2026-12-06 after Anton's decision: Ant Design) | arch-software-architect |
 | [0010](0010-api-gateway-yarp.md) | API gateway with YARP | Proposed | arch-cloud-architect |
-| [0011](0011-deployment-topology-and-cloud-target.md) | Deployment topology and reference cloud target | Proposed | arch-cloud-architect |
+| [0011](0011-deployment-topology-and-cloud-target.md) | Deployment topology and reference cloud target | Proposed (decision 4 amended 2026-12-06 for option B, D-20) | arch-cloud-architect |
 | [0012](0012-observability-opentelemetry.md) | Observability with OpenTelemetry: file exporter first, Datadog supported but not configured | Proposed (revised 2026-12-06 after Anton's decision D-07) | arch-cloud-architect |
 | [0013](0013-availability-caching-redis.md) | Availability caching with HybridCache and Redis | Proposed | arch-cloud-architect |
 | [0014](0014-identity-and-access.md) | Identity and access architecture | Proposed | arch-security-architect |
@@ -85,6 +85,7 @@ No agent message counts as human approval; approvals are recorded at the AI-DLC 
 | [0017](0017-public-identifiers-uuidv7.md) | Public identifiers: UUIDv7 for bookings and guests | Proposed | arch-architecture-lead |
 | [0018](0018-database-access-via-routines.md) | Database access via stored procedures and functions | Proposed (human direction, Anton 2026-12-06, D-17) | dba-tech-leader |
 | [0019](0019-asyncapi-event-contracts.md) | AsyncAPI 3.0 contracts for integration events | Proposed (per Anton's direction 2026-12-06, D-16) | arch-software-architect |
+| [0020](0020-local-kubernetes-with-terragrunt.md) | Local Kubernetes deployment option with Terragrunt and OpenTofu/Terraform | Proposed (option decided by Anton 2026-12-06, D-20; D-21..D-24 open) | arch-cloud-architect |
 
 One-line decisions and the Architecture Lead verdict per ADR are in the
 [architecture overview](../README.md#adr-index).

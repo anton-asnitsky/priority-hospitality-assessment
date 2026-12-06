@@ -39,6 +39,12 @@ CORS are set **at the gateway** for everything it serves; services add
 Partition key: authenticated `sub` when a valid token is present, otherwise client
 IP. Client IP is taken from `X-Forwarded-For` **only** when the request comes from
 the gateway (`ForwardedHeaders` with `KnownProxies`); the gateway overwrites the header.
+In deployment option B (local Kubernetes, [ADR 0020](0020-local-kubernetes-with-terragrunt.md))
+the gateway is reached through a NodePort, so it still trusts no inbound forwarding
+header; only when the optional Envoy Gateway edge unit is enabled is the Envoy pod
+CIDR added to the gateway's `ForwardedHeaders__KnownNetworks` (configuration only,
+same pattern as the ALB in the cloud). In-cluster pod IPs are shared NAT-like
+sources locally, so per-IP limits there are demonstrative (RR-10 unchanged).
 
 | Policy | Applies to | Limit (proposed) | Algorithm | Layer |
 |--------|------------|------------------|-----------|-------|
@@ -122,4 +128,4 @@ would need a third-party `connect-src`, is not used ([ADR 0012](0012-observabili
 - Features: F-11, F-46, F-50, F-53, F-62, F-63, F-64, F-66
 - [Threat model](../../security/threat-model.md) T-04, T-06..T-09, T-14, T-15, T-22, T-25..T-27; RR-03, RR-10
 - [ASVS mapping](../../security/asvs-mapping.md) V3, V4, V12, V13; API4, API6, API8
-- Related: [ADR 0014](0014-identity-and-access.md) (identity); [ADR 0010](0010-api-gateway-yarp.md) (gateway, which applies these policies), [ADR 0011](0011-deployment-topology-and-cloud-target.md) (topology, loopback ports)
+- Related: [ADR 0014](0014-identity-and-access.md) (identity); [ADR 0010](0010-api-gateway-yarp.md) (gateway, which applies these policies), [ADR 0011](0011-deployment-topology-and-cloud-target.md) (topology, loopback ports), [ADR 0020](0020-local-kubernetes-with-terragrunt.md) (option B: NodePort edge, optional Envoy Gateway, threats T-55..T-60)

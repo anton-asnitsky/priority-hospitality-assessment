@@ -5,13 +5,13 @@
 > **AI-DLC:** Construction 3.2/3.3 NFR Requirements & Design, 3.4 Infrastructure Design; Operation 4.2 Environment Provisioning, 4.4 Observability Setup (design)
 > **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
 > **Traces:** R-02, R-32, S-07, S-08, S-09, B-01..B-05, B-07, B-13, B-18, B-20, B-23..B-25 - F-03, F-32, F-40..F-43, F-46, F-50..F-53, F-63, F-64, F-66
-> **ADRs:** [0010 Gateway (YARP)](adr/0010-api-gateway-yarp.md), [0011 Topology & cloud target](adr/0011-deployment-topology-and-cloud-target.md), [0012 Observability](adr/0012-observability-opentelemetry.md), [0013 Availability caching](adr/0013-availability-caching-redis.md). Service boundaries and contracts (software architect): [0003](adr/0003-clean-architecture-in-services.md), [0004](adr/0004-service-decomposition-and-evolution.md), [0005](adr/0005-double-booking-prevention.md), [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0009](adr/0009-frontend-architecture.md); security (security architect): [0014](adr/0014-identity-and-access.md), [0015](adr/0015-gdpr-erasure-with-event-sourcing.md), [0016](adr/0016-edge-protection-rate-limiting-and-headers.md); ids: [0017](adr/0017-public-identifiers-uuidv7.md). Service catalogue: [`services.md`](services.md); overview: [`README.md`](README.md).
+> **ADRs:** [0010 Gateway (YARP)](adr/0010-api-gateway-yarp.md), [0011 Topology & cloud target](adr/0011-deployment-topology-and-cloud-target.md), [0012 Observability](adr/0012-observability-opentelemetry.md), [0013 Availability caching](adr/0013-availability-caching-redis.md), [0020 Local Kubernetes with Terragrunt (option B)](adr/0020-local-kubernetes-with-terragrunt.md). Service boundaries and contracts (software architect): [0003](adr/0003-clean-architecture-in-services.md), [0004](adr/0004-service-decomposition-and-evolution.md), [0005](adr/0005-double-booking-prevention.md), [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0009](adr/0009-frontend-architecture.md); security (security architect): [0014](adr/0014-identity-and-access.md), [0015](adr/0015-gdpr-erasure-with-event-sourcing.md), [0016](adr/0016-edge-protection-rate-limiting-and-headers.md); ids: [0017](adr/0017-public-identifiers-uuidv7.md). Service catalogue: [`services.md`](services.md); overview: [`README.md`](README.md).
 
 ## 1. Principles
 
 | # | Principle | Consequence |
 |---|-----------|-------------|
-| P1 | **One command from a clean clone** | `docker compose up` starts the mandatory stack with no `.env` (all values have dev-safe interpolation defaults). |
+| P1 | **One command from a clean clone** | `docker compose up` starts the mandatory stack with no `.env` (all values have dev-safe interpolation defaults). This is **deployment option A, the default**. Option B (local Kubernetes, section 10, human decision D-20) is also one command: `pwsh scripts/k8s.ps1 up`. |
 | P2 | **Mandatory scope stands alone** | M0-M3 run with `db + migrate + booking-api + frontend` only. Every bonus service is behind a compose **profile**. |
 | P3 | **Capability is switched on by configuration, not code** | An adapter is active only when its setting is present (`ConnectionStrings__Redis`, `RabbitMq__Host`, `Pricing__BaseUrl`, `OTEL_EXPORTER_OTLP_ENDPOINT`). Empty means a safe in-process fallback. Same images run locally, in CI and in the cloud. |
 | P4 | **12-factor** | Config in env vars, logs to stdout, stateless processes, backing services attached by URL, build once and promote the same digest. |
@@ -32,7 +32,7 @@ flowchart LR
       gw["gateway<br/>YARP .NET 10<br/>:8080<br/>profile: gateway"]
     end
 
-    subgraph internal["network: internal (no public ports; loopback-only dev ports)"]
+    subgraph internal["network: internal (no public ports, loopback-only dev ports)"]
       api["booking-api<br/>.NET 10<br/>127.0.0.1:5080"]
       mig["migrate<br/>EF Core bundle<br/>(one-shot)"]
       pr["pricing-api<br/>.NET 10<br/>profile: pricing"]
@@ -119,7 +119,7 @@ Notes:
 | `internal` | everything except the collector | East-west traffic and data stores. Dev ports are bound to `127.0.0.1` only. It is not `internal: true` because Docker then refuses host port publishing, which developers need for `psql` and Swagger. |
 | `observability` | services emitting OTLP, rabbitmq (metrics scrape), otel-collector | Keeps telemetry traffic separate from business traffic. The collector's ports are not published to the host. |
 
-In the cloud the same split is enforced by subnets and security groups (section 9).
+In the cloud the same split is enforced by subnets and security groups (section 9); in deployment option B by pod zone labels and NetworkPolicies (section 10.4).
 
 ### 2.4 Volumes
 
@@ -259,17 +259,17 @@ The SPA always calls a **relative** `/api` base URL. That is why the same SPA bu
 
 ## 3. Environments
 
-| Aspect | Local | CI (GitHub Actions) | Reference cloud (AWS, documentation only) |
-|--------|-------|---------------------|-------------------------------------------|
-| Orchestrator | Docker Compose v2 | Compose on `ubuntu-latest` runner | ECS Fargate |
-| Database | `postgres:18-alpine` container | Testcontainers (integration tests) + compose (smoke/E2E) | RDS for PostgreSQL 18 |
-| Config source | Interpolation defaults, optional `.env`, `deploy/full.env` | Workflow env + GitHub encrypted secrets | Task definition env + Secrets Manager |
-| Images | Built locally | Built per PR (not pushed); pushed to GHCR on `main` (`sha-*`) and `v*` tags (semver) | Pulled by digest via ECR pull-through cache for `ghcr.io` |
-| Telemetry backend | otel-collector -> OTLP JSON files in `./observability/data`; Datadog only via the overlay (off by default) | Collector -> files, uploaded as a workflow artifact (`retention-days: 14`); config fragments validated (`base+file`, `base+file+datadog` with a dummy key); k6 summary artifact | Same contrib collector (ECS service) -> Datadog when enabled, or a CloudWatch fragment (`awsemf` + `awsxray`); stdout JSON -> CloudWatch Logs always |
-| Email | Mailpit | Mailpit | SES (SMTP interface) |
-| `ASPNETCORE_ENVIRONMENT` | `Development` | `Ci` | `Production` |
+| Aspect | Local - option A (default) | Local - option B (section 10) | CI (GitHub Actions) | Reference cloud (AWS, documentation only) |
+|--------|-------|-------|---------------------|-------------------------------------------|
+| Orchestrator | Docker Compose v2 | kind cluster (1 node) provisioned by Terragrunt + OpenTofu | Compose on `ubuntu-latest` runner; optional `k8s-smoke` job runs option B (D-23) | ECS Fargate (EKS as a documented variant, D-21) |
+| Database | `postgres:18-alpine` container | Same image as a StatefulSet + PVC | Testcontainers (integration tests) + compose (smoke/E2E) | RDS for PostgreSQL 18 |
+| Config source | Interpolation defaults, optional `.env`, `deploy/full.env` | Helm values with the **same** env names and values; Kubernetes Secrets generated by IaC | Workflow env + GitHub encrypted secrets | Task definition env + Secrets Manager |
+| Images | Built locally | Built by `docker compose build`, side-loaded with `kind load`; or pulled from GHCR by digest | Built per PR (not pushed); pushed to GHCR on `main` (`sha-*`) and `v*` tags (semver) | Pulled by digest via ECR pull-through cache for `ghcr.io` |
+| Telemetry backend | otel-collector -> OTLP JSON files in `./observability/data`; Datadog only via the overlay (off by default) | Same collector image and fragments -> the same host folder through a kind mount; Datadog by `-Datadog` switch | Collector -> files, uploaded as a workflow artifact (`retention-days: 14`); config fragments validated (`base+file`, `base+file+datadog` with a dummy key); k6 summary artifact | Same contrib collector (ECS service) -> Datadog when enabled, or a CloudWatch fragment (`awsemf` + `awsxray`); stdout JSON -> CloudWatch Logs always |
+| Email | Mailpit | Mailpit | Mailpit | SES (SMTP interface) |
+| `ASPNETCORE_ENVIRONMENT` | `Development` | `Development` | `Ci` | `Production` |
 
-CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`docker compose up --wait` core, then full; Playwright E2E and a k6 smoke against it) -> `publish` (multi-arch `linux/amd64,linux/arm64` images, SBOM + provenance, Trivy scan) on `main` / `v*`.
+CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`docker compose up --wait` core, then full; Playwright E2E and a k6 smoke against it) -> `publish` (multi-arch `linux/amd64,linux/arm64` images, SBOM + provenance, Trivy scan) on `main` / `v*`. Option B adds `iac-lint` (every PR touching `deploy/k8s/**`) and the optional `k8s-smoke` job (section 10.9).
 
 ## 4. Configuration and secrets
 
@@ -413,8 +413,8 @@ sequenceDiagram
   participant Q as RabbitMQ
   participant N as notification-worker
   B->>G: POST /api/bookings (optional X-Correlation-ID)
-  Note over G: Accept if it matches ^[A-Za-z0-9-]{1,64}$, else generate a UUID v7.<br/>Start a new root span, inbound traceparent from the internet is not trusted.<br/>Add the id to the span and to Baggage.
-  G->>A: + X-Correlation-ID, traceparent, baggage
+  Note over G: Accept the id if it is 1 to 64 letters, digits or hyphens, else generate a UUIDv7.<br/>Start a new root span - an inbound traceparent from the internet is not trusted.<br/>Add the id to the span and to Baggage.
+  G->>A: forward with X-Correlation-ID, traceparent, baggage
   Note over A: Middleware: ILogger.BeginScope with correlation.id, Activity tag correlation.id
   A->>P: GET /api/prices/quote (+ X-Correlation-ID via DelegatingHandler, traceparent)
   P-->>A: quote
@@ -625,7 +625,7 @@ The managed broker is the largest single item. Validate any real spend in the AW
 ```mermaid
 flowchart LR
   pr["PR: build, test,<br/>compose smoke, scans"] --> main["merge to main"]
-  main --> pub["publish to GHCR<br/>sha-&lt;short&gt;, multi-arch,<br/>SBOM + provenance"]
+  main --> pub["publish to GHCR<br/>sha-SHORTSHA, multi-arch,<br/>SBOM + provenance"]
   pub --> dev["deploy dev<br/>(automatic)"]
   tag["tag v*"] --> rel["retag same digest<br/>vX.Y.Z + GitHub Release"]
   rel --> stg["deploy staging<br/>(environment: staging)"]
@@ -636,16 +636,228 @@ flowchart LR
 - **Auth:** GitHub OIDC -> an IAM role per environment (`aws-actions/configure-aws-credentials`). There are no long-lived AWS keys.
 - **Steps per environment:** run the `migrate` one-off task (fail = stop) -> `amazon-ecs-deploy-task-definition` per service with `wait-for-service-stability` -> k6 `smoke` against the environment -> automatic rollback on failure.
 - **Registry:** ECS pulls via an ECR pull-through cache rule for `ghcr.io` (credentials in Secrets Manager), which removes the runtime dependency on GHCR availability.
-- **IaC (if a deploy is approved):** Terraform or AWS CDK in `deploy/aws/`, applied by the same pipeline with plan output on PRs. It is not written now.
+- **IaC (if a deploy is approved):** Terragrunt + OpenTofu, the same toolchain as option B ([ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md)): a `deploy/aws/live/<env>/` tree with ECS, RDS, ElastiCache and Amazon MQ modules, applied by the same pipeline with plan output on PRs. It is not written now (D-06).
 
-## 10. Why not Kubernetes now
-See [ADR-0011](adr/0011-deployment-topology-and-cloud-target.md). In short: compose gives the reviewer a one-command run, ECS Fargate covers the cloud story with less operational surface, and the container contracts (env config, health endpoints, OTLP, stateless) transfer to Kubernetes unchanged if the platform grows.
+### 9.7 EKS variant (continuation of option B) - documentation only
+
+Option B's `platform`, `observability` and `apps` Terragrunt modules and both Helm charts run unchanged on EKS; a `live/aws-eks/` environment would swap only the `cluster` unit (EKS + managed node group) and the `data` unit (managed RDS / ElastiCache / Amazon MQ / SES endpoints, secrets from Secrets Manager through External Secrets; the `hotel-data` chart disabled). The env values change exactly as in the 9.2 mapping.
+
+| Item vs the ECS demo (9.3) | Change | ~ USD / month |
+|------|--------|---------------|
+| EKS control plane | + $0.10/h | + 73 |
+| Compute | 2 x `t4g.medium` on-demand nodes instead of Fargate tasks (- 72 + ~ 49) | - 23 |
+| **Total (demo, single-AZ)** | | **~ $315** (vs ~ $265 on ECS) |
+
+Rough list prices for us-east-1; validate in the AWS Pricing Calculator. Whether the reference stays ECS (recommended) or switches to EKS is **D-21** in the [architecture overview](README.md#decisions-requiring-anton-at-g2).
+
+## 10. Deployment option B: local Kubernetes (Terragrunt/Terraform)
+
+**Human decision (Anton, 2026-12-06, D-20):** "Deployment: Let's add another deployment option with a locally running K8S cluster and Terragrunt/Terraform IaaC. It will live alongside with Docker Compose option and will let the reviewer decide which one to take." Rationale, options and verified facts: [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md). Delivered by proposed feature **F-47** (M4, after F-40 and F-43).
+
+**Ground rules:** Compose (option A) stays the default and the source of truth for the mandatory stack. Option B uses the **same images**, the **same env var names and values** and the **same service DNS names**; nothing in application code knows which orchestrator runs it.
+
+### 10.1 Topology
+
+```mermaid
+flowchart LR
+  user(["Browser"])
+  subgraph host["Developer laptop - Docker Desktop or Docker Engine"]
+    subgraph kind["kind cluster hotel - 1 node, kindnet CNI with NetworkPolicy"]
+      subgraph nsEdgeOpt["ns envoy-gateway-system - optional edge unit"]
+        eg["Envoy Gateway<br/>Gateway API, off by default"]
+      end
+      subgraph nsHotel["ns hotel - Pod Security restricted"]
+        subgraph zEdge["zone edge"]
+          fe["frontend<br/>Deployment, NodePort 30300"]
+          gw["gateway YARP<br/>Deployment, NodePort 30800"]
+        end
+        subgraph zInt["zone internal"]
+          api["booking-api<br/>Deployment"]
+          pr["pricing-api"]
+          nw["notification-worker"]
+          an["analytics-api, loyalty-api"]
+          mig["migrate<br/>Job, Helm pre-install hook"]
+        end
+        ext["ExternalName Services<br/>db, redis, rabbitmq,<br/>mailpit, otel-collector"]
+      end
+      subgraph nsData["ns hotel-data - Pod Security baseline"]
+        db[("postgres 18<br/>StatefulSet + PVC")]
+        rd[("redis 8<br/>Deployment")]
+        mq[["rabbitmq 4<br/>StatefulSet + PVC"]]
+        mp["mailpit<br/>Deployment"]
+      end
+      subgraph nsObs["ns hotel-observability"]
+        col["otel-collector contrib<br/>Deployment, official chart"]
+        pvc[("PVC telemetry<br/>hostPath PV")]
+      end
+    end
+    files[("repo folder<br/>observability/data<br/>traces, metrics, logs jsonl")]
+  end
+  dd["Datadog<br/>optional, off by default"]
+
+  user -->|"core: 127.0.0.1:3000"| fe
+  user -->|"full: 127.0.0.1:8080"| gw
+  user -.->|"optional edge unit"| eg
+  eg -.-> gw
+  gw --> fe
+  gw --> api
+  gw --> pr
+  gw --> an
+  fe -->|"core mode /api"| api
+  api --> pr
+  nw --> api
+  mig --> db
+  api --> db
+  api -.-> rd
+  api -.-> mq
+  mq -.-> nw
+  mq -.-> an
+  nw --> mp
+  api -.->|"OTLP"| col
+  gw -.->|"OTLP"| col
+  col --> pvc
+  pvc -->|"kind extraMount"| files
+  col -.->|"datadog fragment"| dd
+```
+
+Edges from `hotel` to `hotel-data` / `hotel-observability` resolve through the `ExternalName` Services, so `Host=db`, `redis:6379`, `http://otel-collector:4317` are the same strings as in compose. The optional Envoy Gateway unit takes the role the ALB has in the cloud; by default YARP is the only L7 proxy ([ADR 0010](adr/0010-api-gateway-yarp.md)).
+
+### 10.2 Compose service -> Kubernetes workload
+
+| Compose service | Kubernetes object (namespace) | Chart / unit | Probes (from the compose health contract, 2.5) | Storage |
+|-----------------|-------------------------------|--------------|-----------------------------------------------|---------|
+| `db` | StatefulSet `postgres` (1 replica) + headless Service; `ExternalName` `db` in `hotel` (`hotel-data`) | `hotel-data` / `data` | readiness and liveness `exec pg_isready -U $POSTGRES_USER -d booking` | PVC 2 GiB (kind `standard` StorageClass); init script ConfigMap from `db/init/01-create-databases.sh` |
+| `migrate` | Job, Helm `pre-install,pre-upgrade` hook, `backoffLimit: 6`, `ttlSecondsAfterFinished: 600` (`hotel`) | `hotel` / `apps` | exit code 0 (Job completion) | - |
+| `booking-api` | Deployment (1 replica) + ClusterIP Service `booking-api:8080` (`hotel`) | `hotel` / `apps` | startup `GET /health/live` (failureThreshold 30 x 2 s, replaces `start_period`); liveness `/health/live` every 10 s; readiness `/health/ready` every 10 s, timeout 3 s | `emptyDir` `/tmp` |
+| `pricing-api`, `analytics-api`, `loyalty-api` | Deployment + ClusterIP Service (`hotel`) | `hotel` / `apps` | same pattern | `emptyDir` `/tmp` |
+| `notification-worker` | Deployment (health-only Kestrel port, no Service needed except for probes) (`hotel`) | `hotel` / `apps` | same pattern (ready = broker connection) | `emptyDir` `/tmp` |
+| `gateway` | Deployment + NodePort Service 30800 -> host `127.0.0.1:8080` via `extraPortMappings` (`hotel`) | `hotel` / `apps` | liveness **and** readiness `/health/live` (no downstreams) | `emptyDir` `/tmp` |
+| `frontend` | Deployment + NodePort Service 30300 -> host `127.0.0.1:3000` (`hotel`) | `hotel` / `apps` | `GET /healthz` | `emptyDir` for nginx temp paths |
+| `redis` | Deployment + Service; `ExternalName` `redis` (`hotel-data`) | `hotel-data` / `data` | `exec redis-cli ping` (with `REDISCLI_AUTH` from the Secret) | none (cache) |
+| `rabbitmq` | StatefulSet + Service (5672, 15672, 15692); `ExternalName` `rabbitmq` (`hotel-data`) | `hotel-data` / `data` | `exec rabbitmq-diagnostics -q ping` (liveness), `check_port_connectivity` (readiness) | PVC 1 GiB; definitions (users, vhost `/hotel`, permissions) from a Secret |
+| `mailpit` | Deployment + Service (1025, 8025); `ExternalName` `mailpit` (`hotel-data`) | `hotel-data` / `data` | HTTP `/livez` on 8025 | none |
+| `otel-collector` | Deployment via the official `open-telemetry/opentelemetry-collector` chart, `mode: deployment`, our pinned contrib image; `ExternalName` `otel-collector` (`hotel-observability`) | `observability` | HTTP `:13133` (`health_check` extension) | PVC bound to a static hostPath PV `/telemetry` on the node = kind `extraMount` of `<repo>/observability/data` |
+| `k6` | not deployed; k6 runs on the host / CI against `localhost:8080` | - | - | - |
+| networks `edge` / `internal` / `observability` | Pod label `hotel.io/zone` + NetworkPolicies (10.4) | `platform`, `hotel-lib` | - | - |
+| `.env` / interpolation defaults | Kubernetes Secrets (generated) + Helm values | `data` | - | - |
+
+Replicas are 1 locally (like compose); the charts expose `replicas` and a PodDisruptionBudget template for a cloud environment.
+
+### 10.3 Terragrunt units and startup ordering
+
+```mermaid
+flowchart LR
+  cl["cluster<br/>kind node, port mappings,<br/>telemetry mount"] --> pf["platform<br/>namespaces, PSA labels,<br/>default-deny policies,<br/>optional Envoy Gateway"]
+  pf --> da["data<br/>generated Secrets,<br/>postgres, redis,<br/>rabbitmq, mailpit"]
+  pf --> ob["observability<br/>collector, telemetry PV<br/>profile observability or full"]
+  da --> ap["apps<br/>image side-load,<br/>migrate hook Job,<br/>services"]
+  ob -.->|"optional dependency"| ap
+```
+
+| Stage | Ordering mechanism | Replaces in compose |
+|-------|--------------------|---------------------|
+| Unit order | Terragrunt `dependency` blocks; `terragrunt run --all apply` walks the graph | `depends_on` between groups |
+| Data ready before apps | `data` unit's `helm_release` with `wait = true` (all StatefulSets ready) | `condition: service_healthy` on `db` |
+| Schema before APIs | `migrate` hook Job must complete or the `hotel` release fails (`atomic = true` rolls back) | `condition: service_completed_successfully` |
+| API before gateway / frontend traffic | Readiness probes keep pods out of Service endpoints; YARP active health checks on `/health/ready` | `condition: service_healthy` on `booking-api` |
+| Optional services (redis, rabbitmq, pricing, collector) | Not ordered at all - apps start Degraded and recover (P5), exactly like `required: false` | `required: false` |
+
+### 10.4 Networking and NetworkPolicies
+
+kind's default CNI (kindnet) enforces NetworkPolicy since kind v0.24 ([ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md)). Every namespace gets **default-deny ingress and egress** plus egress to kube-dns (UDP/TCP 53). Allow rules mirror the compose networks (2.3):
+
+| From | To | Port | Mirrors compose |
+|------|----|------|-----------------|
+| node / outside (NodePort) | `frontend`, `gateway` | 8080 | published ports on `edge` |
+| optional Envoy Gateway namespace | `gateway` | 8080 | ALB -> gateway in the cloud |
+| `gateway` | `frontend`, `booking-api`, `pricing-api`, `analytics-api`, `loyalty-api` | 8080 | `edge` + `internal` |
+| `frontend` | `booking-api` | 8080 | core-mode `/api` proxy |
+| `booking-api` | `pricing-api` | 8080 | direct east-west quote |
+| `notification-worker`, `analytics-api`, `loyalty-api` | `booking-api` | 8080 | `/internal/*` (path-level protection stays the service token, [ADR 0014](adr/0014-identity-and-access.md)) |
+| `hotel` services + `migrate` (zone internal) | `postgres` in `hotel-data` | 5432 | `internal` |
+| `booking-api` | `redis` | 6379 | `internal` |
+| `booking-api`, `notification-worker`, `pricing-api`, `analytics-api`, `loyalty-api` | `rabbitmq` | 5672 | `internal` |
+| `notification-worker` | `mailpit` | 1025 | `internal` |
+| all .NET services | `otel-collector` | 4317, 4318 | `observability` |
+| `otel-collector` | `rabbitmq` | 15692 | metrics scrape on `observability` |
+| `otel-collector` (only with `-Datadog`) | internet, `0.0.0.0/0` except cluster and node CIDRs | 443 | Datadog egress (TB6) |
+| kubelet (node) | all pods | probe ports | health checks |
+
+No other egress to the internet is allowed from any pod. Developer access to management surfaces is `kubectl port-forward` (binds `127.0.0.1` only): `pwsh scripts/k8s.ps1 forward db|rabbitmq|mailpit|swagger` gives `127.0.0.1:5432`, `:15672`, `:8025`, `:5080` - the same loopback ports as compose, but only while the forward runs. A CI test proves enforcement: from a `frontend` pod a TCP connect to `db:5432` must **fail**, and from `booking-api` it must succeed. If kindnet ever does not enforce, the fallback is a kind config with `disableDefaultCNI: true` + Calico (config only).
+
+Forwarded headers: by default the gateway receives connections from the node (NodePort SNAT), so `ForwardedHeaders__KnownNetworks` stays empty and the gateway overwrites `X-Forwarded-For` as in compose. With the optional Envoy Gateway unit, the Envoy pod CIDR is added to `KnownNetworks` by values - configuration only ([ADR 0016](adr/0016-edge-protection-rate-limiting-and-headers.md)).
+
+### 10.5 Configuration and secrets
+
+| Item | Option B mechanism | Same as compose? |
+|------|--------------------|------------------|
+| Non-secret env (`Pricing__BaseUrl`, `RabbitMq__Host`, `OTEL_*`, `API_UPSTREAM`, ...) | Helm values per service, rendered as `env:`; `values-full.yaml` holds the strings from `deploy/full.env` | **Identical names and values** |
+| Secrets (`ConnectionStrings__*`, `RabbitMq__Password`, `Redis__Password`, `Jwt__SigningKey` for HS256 M1-M4, `ServiceAuth__*`, DB init passwords) | `data` unit: `random_password` (32+ chars) -> one Kubernetes Secret per workload, mounted with `envFrom.secretRef` | Same variable names; values generated instead of dev defaults |
+| Datadog `DD_API_KEY` | `scripts/k8s.ps1 up -Datadog` runs `kubectl create secret generic otel-datadog --from-literal=DD_API_KEY=$env:DD_API_KEY` in `hotel-observability`; **never** an IaC variable, never in state | Same rule: only the collector receives it |
+| ES256 signing key (M5+) | Not configured in `Development`: booking-api generates an ephemeral key at startup (4.2) | Identical |
+| IaC state | Local backend `deploy/k8s/live/local/.state/*.tfstate`, **encrypted by OpenTofu** (PBKDF2 passphrase in git-ignored `deploy/k8s/.local/state.key`, generated on first run); kubeconfig in `deploy/k8s/.local/kubeconfig` | New artifact - threat model T-58 |
+| Committed config | `env.hcl`, `values*.yaml`, `versions.hcl`, `.terraform.lock.hcl`, `Chart.lock` - **no secrets, no `*.tfvars` with secrets** (gitleaks covers them) | Same rule as `deploy/full.env` |
+
+### 10.6 Observability
+
+- **Collector:** the official OpenTelemetry Collector Helm chart in `mode: deployment` (1 replica) with the **same pinned contrib image** as compose. A ConfigMap is generated by the `observability` unit from the **same files** `deploy/observability/otelcol/base.yaml`, `file.yaml`, `datadog.yaml`; the container args are the same `--config=...` list (`base` + `file` by default). No OpenTelemetry Operator and no DaemonSet: services push OTLP, nothing is scraped from nodes and no auto-instrumentation is injected ([ADR 0012](adr/0012-observability-opentelemetry.md)).
+- **Files on the host:** the kind cluster config mounts `<repo>/observability/data` (absolute path computed by OpenTofu, also for `D:\Git\...` on Windows) into the node at `/telemetry`; a static `hostPath` PersistentVolume for `/telemetry` is bound by the collector's PVC, so the pod spec contains only a PVC (Pod Security `restricted` holds). The file exporter writes `/data/{traces,metrics,logs}.jsonl` with the same rotation (20 MB x 14, 14 days). Result: `jq` recipes (7.4), `scripts/telemetry-report.ps1` and the CI telemetry checks work unchanged. On Linux the collector runs as the host UID/GID (`otelcol_user` input, same idea as `OTELCOL_USER`). Fallback if a Windows path cannot be mounted: `pwsh scripts/k8s.ps1 telemetry-pull` copies the files out with `kubectl cp`.
+- **Datadog:** `-Datadog` switches the same fragment on (adds `--config=.../datadog.yaml`, `DD_API_KEY` from the `otel-datadog` Secret, `DD_SITE` from the shell, default `datadoghq.com`); egress NetworkPolicy opened for the collector only. Files keep being written.
+- **Resource attributes:** `deployment.environment.name=local-k8s` lets a reviewer tell the two paths apart in the files or in Datadog; `k8s.pod.name` / `k8s.namespace.name` are added via the Downward API into `OTEL_RESOURCE_ATTRIBUTES` (configuration only).
+- **Stdout logs:** `kubectl logs` is the option-B equivalent of `docker compose logs`.
+
+### 10.7 Resource budget
+
+Requests are about half of the compose limits; limits equal the compose limits (2.6), so .NET GC sizing behaves the same.
+
+| Set | Pod requests (sum) | Pod limits (sum) | Cluster overhead (kind node: API server, etcd, controllers, CoreDNS, kindnet) | Docker memory to assign |
+|-----|--------------------|------------------|-------------------------------------------|-------------------------|
+| Core (db, migrate, booking-api, frontend) | ~0.9 GiB | ~1.8 GiB | ~0.7-0.9 GiB | **4 GB** minimum |
+| Full (all bonus services + collector) | ~2 GiB | ~4 GiB | ~0.7-0.9 GiB (+ ~0.25 GiB with the optional Envoy Gateway unit) | **8 GB** (also kind's WSL2 guidance) |
+
+Laptop: 16 GB RAM recommended for the full path (Docker Desktop at 8 GB plus IDE and browser); the core path fits 8-12 GB laptops. Disk: ~6 GB for the node image and side-loaded images. Cold start: ~4-7 min (cluster ~1 min, image side-load ~1-2 min, data + apps ~2-3 min); warm re-apply < 1 min.
+
+### 10.8 Developer prerequisites (pinned in `deploy/k8s/versions.hcl`, checked by `pwsh scripts/k8s.ps1 tools`)
+
+| Tool | Version baseline (2026-12) | Notes |
+|------|---------------------------|-------|
+| Docker Desktop (Windows/macOS) or Docker Engine (Linux) | current | Windows: WSL2 backend, memory per 10.7 |
+| PowerShell | 7.x | already a repo prerequisite |
+| kind | v0.33.x, node image `kindest/node:v1.37.x` by digest | |
+| kubectl | 1.37.x (within one minor of the node) | |
+| OpenTofu | 1.13.x (default) - Terraform 1.17.x works via `TG_TF_PATH=terraform` (plaintext state) | D-22 |
+| Terragrunt | 1.1.x | `terragrunt run --all ...` syntax |
+| Helm CLI | 4.x | only for chart development (`helm lint/template`); apply uses the Terraform `helm` provider |
+
+**Windows notes (Anton's setup):** clone to a short path without spaces (e.g. `D:\Git\priority-hospitality-assessment`); shell scripts mounted into containers (`db/init/*.sh`) must keep LF endings (`.gitattributes` rule `*.sh text eol=lf`, otherwise PostgreSQL init fails); Docker Desktop must have file sharing for the drive (default with WSL2); run `pwsh`, not Windows PowerShell 5.1.
+
+### 10.9 CI (optional)
+
+| Job | Trigger | Steps | Duration (est.) |
+|-----|---------|-------|-----------------|
+| `iac-lint` | PRs touching `deploy/k8s/**` | `tofu fmt -check`, `terragrunt hcl fmt --check`, `tofu validate` per unit, `helm lint`, `helm template \| kubeconform -strict`, Trivy config scan (misconfig) on charts and HCL, provider lock files present | ~2 min |
+| `k8s-smoke` | PRs touching `deploy/k8s/**`, Dockerfiles or `compose.yaml`; nightly; `workflow_dispatch` (cadence = D-23) | `ubuntu-latest`; install pinned kind / OpenTofu (`opentofu/setup-opentofu`) / Terragrunt (checksum-verified download); `pwsh scripts/k8s.ps1 up -Profile full`; same smoke as `compose-smoke` against `localhost:8080` (k6 `smoke`, Playwright subset), NetworkPolicy negative test, telemetry file checks; upload telemetry artifact (14 days); `down` | ~10-15 min |
+
+GitHub-hosted standard runners are free for public repositories, so the cost is wall-clock time, not money. The quality-attribute fitness function "both paths smoke-tested" is recorded in the [architecture overview](README.md#fitness-functions-checked-per-milestone-reported-in-each-retro).
+
+### 10.10 Choosing between option A and option B (for reviewers)
+
+| If you want to... | Use |
+|-------------------|-----|
+| Check the mandatory scope quickly, with only Docker installed | **A - Compose** (`docker compose up`) - the default |
+| Run the full bonus stack with the fewest moving parts | **A** (`docker compose --env-file deploy/full.env up`) |
+| See production-style deployment: IaC, probes, Pod Security, NetworkPolicies, Secrets, Helm | **B - local Kubernetes** (`pwsh scripts/k8s.ps1 up -Profile full`) |
+| Evaluate how the system would move to a managed cluster | **B**, then section 9.7 |
+| Limited RAM (< 8 GB for Docker) | **A** |
+
+Both paths expose the same URLs (`http://localhost:3000` core, `http://localhost:8080` full), the same demo users and produce the same telemetry files. Run one at a time.
 
 ## 11. Traceability
 
 | Requirement / feature | Where satisfied in this design |
 |-----------------------|--------------------------------|
 | B-01 / F-40 Docker + compose | Sections 2.1-2.7 |
+| B-01, B-24 / F-47 (proposed) Local Kubernetes option with Terragrunt/OpenTofu (D-20) | Section 10, 9.7, [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md) |
 | B-02 / F-50 API gateway | Sections 2.8, 5, [ADR 0010](adr/0010-api-gateway-yarp.md) |
 | B-03 / F-51 Redis cache | Section 6, [ADR 0013](adr/0013-availability-caching-redis.md) |
 | B-04 / F-41 Health checks | Section 2.5 |
@@ -656,7 +868,7 @@ See [ADR-0011](adr/0011-deployment-topology-and-cloud-target.md). In short: comp
 | B-20 / F-63, S-09 Load testing | Section 8 |
 | B-24 / F-43 CI/CD + deployment | Sections 3, 9.6 |
 | B-25 / F-64 Monitoring | Section 7 (OTel -> collector -> files; Datadog dashboards and monitors as code when enabled; file-based report - coverage risk D-19), [ADR 0012](adr/0012-observability-opentelemetry.md) |
-| S-07 / F-32 Architecture diagram | Diagrams in sections 2.1, 7.2, 9.1; C4 views in [`README.md`](README.md) |
+| S-07 / F-32 Architecture diagram | Diagrams in sections 2.1, 7.2, 9.1, 10.1, 10.3; C4 views in [`README.md`](README.md) |
 
 ## 12. Open questions for the human (gate G2)
 
@@ -670,7 +882,8 @@ Status after Architecture Lead consolidation (2026-12-06); open items are in the
 | Q3 | Pricing outage: book at the static fallback rate, or reject with 503? | Fallback rate, flagged on the booking | **Open - Anton** (D-05) |
 | Q4 | F-53 says booking calls pricing "via the gateway". East-west calls through the north-south edge add a hop and couple internal traffic to edge policies. | Call `pricing-api` **directly** over the internal network; the gateway exposes `/api/prices/*` to the SPA only | **Ruled** by Architecture Lead; F-53 wording is a product follow-up |
 | Q5 | JWT signing: shared HS256 key in every validating service, or asymmetric keys + JWKS (security ADRs)? | Asymmetric if the security architect agrees; this removes a secret from gateway and pricing-api | **Resolved** by [ADR 0014](adr/0014-identity-and-access.md): HS256 while booking-api is the only validator (M1-M4), ES256 + JWKS from M5 (section 4.2) |
-| Q6 | Migration execution: one-shot `migrate` container (proposed) vs. migrate on API startup | One-shot container (same pattern as the cloud one-off task); DBA to confirm | **Ruled:** one-shot `migrate` container with a separate DDL role; `dba-tech-leader` consulted, confirmation recorded at G2 |
+| Q6 | Migration execution: one-shot `migrate` container (proposed) vs. migrate on API startup | One-shot container (same pattern as the cloud one-off task); DBA to confirm | **Ruled:** one-shot `migrate` container with a separate DDL role; `dba-tech-leader` consulted, confirmation recorded at G2. Option B runs the same image as a Helm pre-install/pre-upgrade hook Job (section 10.2) |
+| Q7 | Add a local Kubernetes deployment option with Terragrunt/Terraform IaC next to Compose | - | **Decided by Anton 2026-12-06 (D-20)**; design in section 10 and [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md). Follow-ups for Anton: D-21 (ECS vs EKS reference), D-22 (OpenTofu vs Terraform), D-23 (CI cadence of `k8s-smoke`), D-24 (milestone of F-47) |
 
 ## Sources (cost data, retrieved 2026-12)
 - [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/) and [Vantage - Fargate pricing explained](https://www.vantage.sh/blog/fargate-pricing) (us-east-1 ARM $0.03238 / vCPU-h, $0.00356 / GB-h)
@@ -679,3 +892,4 @@ Status after Architecture Lead consolidation (2026-12-06); open items are in the
 - ALB, NAT gateway, public IPv4, ElastiCache, Secrets Manager and CloudWatch figures are AWS published list prices; re-verify in the AWS Pricing Calculator before any spend.
 - [Datadog list prices](https://www.datadoghq.com/pricing/list/) (Infrastructure Pro $15, APM $31 per host/month annual; logs $0.10/GB ingest, $1.70 per million indexed events, 15 days).
 - Observability component status (collector file / datadog exporters, ADOT exporter deprecation, OTel .NET and JS maturity): sources listed in [ADR 0012](adr/0012-observability-opentelemetry.md#links).
+- Option B component facts (kind, kindnet NetworkPolicy, ingress-nginx retirement, Envoy Gateway, Terragrunt, OpenTofu vs Terraform licensing, Helm 4, Bitnami catalog changes, CloudNativePG, RabbitMQ operator, OTel collector chart): sources in [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md#verified-facts-this-adr-relies-on-checked-2026-12-06). EKS control plane $0.10/h and `t4g.medium` on-demand rates are AWS list prices; re-verify before any spend.
