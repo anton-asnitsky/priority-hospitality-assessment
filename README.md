@@ -43,7 +43,33 @@ required check always reports. Run the contract lint locally with
 `cd tools/contracts && npm ci && npm run lint`.
 
 ## Getting started
-Setup instructions arrive with milestone **M0 Foundation** (issues #1-#3).
+Prerequisites: [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`)
+and Node.js 24 LTS (22.12+ works). Docker arrives with F-03 (PostgreSQL).
+
+```bash
+# Backend: Booking service (Clean Architecture, ADR 0003)
+dotnet build                      # warnings are errors
+dotnet test                       # unit + integration tests
+dotnet run --project src/Booking.Api   # http://localhost:5080/health/live
+
+# Frontend: React + TypeScript + Vite
+cd frontend
+npm ci
+npm run dev                       # http://localhost:3000, /api proxied to :5080
+npm run lint && npm run typecheck && npm run test:coverage && npm run build
+```
+
+| Path | Contents |
+|------|----------|
+| `Booking.slnx` | Solution; shared settings in `Directory.Build.props`, package versions in `Directory.Packages.props` (central package management, NuGet lock files) |
+| `src/Booking.Domain` | Aggregates, value objects, domain errors - no references |
+| `src/Booking.Application` | Use cases (hand-written command/query handlers) and ports - references Domain |
+| `src/Booking.Infrastructure` | EF Core / Npgsql and other adapters - references Application |
+| `src/Booking.Api` | ASP.NET Core composition root, ProblemDetails, health (`/health/live`, `/health/ready`) |
+| `tests/Booking.UnitTests` | xUnit v3 + Shouldly; architecture tests enforce the dependency rule (NetArchTest) |
+| `tests/Booking.IntegrationTests` | `WebApplicationFactory` API tests (Testcontainers PostgreSQL from F-10) |
+| `frontend/` | Vite + React 19 + strict TypeScript, ESLint + Prettier, Vitest + Testing Library |
+
 To work on the project with AI-DLC in Claude Code:
 
 ```powershell

@@ -1,0 +1,8 @@
+/* Logical properties only, so RTL needs no rework (docs/architecture/frontend.md section 8). */
+.shell {
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding-block: 2rem;
+  padding-inline: 1rem;
+  font-family: system-ui, sans-serif;
+}
