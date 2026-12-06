@@ -23,6 +23,9 @@ param(
   [int]$Project = 3
 )
 $ErrorActionPreference = 'Stop'
+# gh output is decoded with the console code page; on Windows that is often not UTF-8,
+# which mangles the ⏱️ emoji in issue comments. Force UTF-8 for native command output.
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 function Invoke-Gh { $out = & gh @args; if ($LASTEXITCODE) { throw "gh $($args -join ' ') failed" }; $out }
 
 # Issue for the feature
@@ -51,12 +54,14 @@ switch ($Action) {
     Write-Host "[$Feature] #$($issue.number) started at $stamp"
   }
   'end' {
+    # Tolerant of a missing or mis-decoded emoji before **Started:**
+    $startPattern = '^[^\r\n*]*\*\*Started:\*\*\s+(\S+)'
     $comments = (Invoke-Gh issue view $issue.number --repo $Repo --json comments | ConvertFrom-Json).comments
-    $startComment = $comments | Where-Object { $_.body -match '^⏱️ \*\*Started:\*\* (\S+)' } | Select-Object -First 1
+    $startComment = $comments | Where-Object { $_.body -match $startPattern } | Select-Object -First 1
     Edit @('--field-id', (FieldId 'Status'), '--single-select-option-id', (OptionId 'Status' 'Done'))
     Edit @('--field-id', (FieldId 'Ended At'), '--date', $today)
     $actualText = ''
-    if ($startComment -and $startComment.body -match '^⏱️ \*\*Started:\*\* (\S+)') {
+    if ($startComment -and $startComment.body -match $startPattern) {
       $started = [datetimeoffset]::Parse($Matches[1])
       $hours = [math]::Max(0.25, [math]::Round(($now - $started).TotalHours * 4) / 4)
       Edit @('--field-id', (FieldId 'Actual (h)'), '--number', "$hours")
