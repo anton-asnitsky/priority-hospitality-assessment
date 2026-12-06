@@ -73,6 +73,11 @@ generated from the OpenAPI draft.
 ## How the roadmap is managed
 - Each feature is a GitHub issue `[F-xx]` in its milestone, labelled by team,
   priority and AI-DLC phase. Issue = unit of work; PR closes it.
+- A **GitHub Project** ("Priority Hospitality - Hotel Booking Platform") is the
+  task board: every issue and PR is an item with Status, Team, Priority, Phase,
+  Feature ID and Milestone fields; views Board (by Status), Roadmap (by
+  Milestone) and Table (by Team). Created by `scripts/setup-github-project.ps1`;
+  new issues/PRs are added automatically by `.github/workflows/project-sync.yml`.
 - `ROADMAP.md` is the human-readable dashboard, updated on every merge.
 - Changes in scope go through the product team and are recorded under
   `## Decided` in `aidlc/spaces/default/memory/project.md`.

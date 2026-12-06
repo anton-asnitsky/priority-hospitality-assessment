@@ -1,0 +1,75 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+  Creates (or updates) the GitHub Project used to manage the roadmap and adds
+  every repository issue to it with Team / Priority / Phase / Feature ID fields.
+.DESCRIPTION
+  Idempotent: re-running reuses the project, fields and items.
+  Needs the GitHub CLI signed in with the `project` scope:
+    gh auth refresh -s project
+#>
+param(
+  [string]$Owner = 'anton-asnitsky',
+  [string]$Repo  = 'anton-asnitsky/priority-hospitality-assessment',
+  [string]$Title = 'Priority Hospitality - Hotel Booking Platform'
+)
+$ErrorActionPreference = 'Stop'
+function Gh { $out = & gh @args; if ($LASTEXITCODE) { throw "gh $($args -join ' ') failed" }; $out }
+
+# 1. Project
+$proj = (Gh project list --owner $Owner --format json --limit 100 | ConvertFrom-Json).projects |
+        Where-Object title -eq $Title | Select-Object -First 1
+if (-not $proj) {
+  $proj = Gh project create --owner $Owner --title $Title --format json | ConvertFrom-Json
+  Write-Host "Created project #$($proj.number)"
+} else { Write-Host "Using project #$($proj.number)" }
+$num = $proj.number
+Gh project edit $num --owner $Owner --readme "Roadmap and task board for the Priority Hospitality assessment. Plan: docs/product/roadmap.md - tracker: ROADMAP.md - process: docs/aidlc/README.md (AWS AI-DLC). Every item is an [F-xx] issue; milestones M0-M7." --description "AI-DLC delivery board: features F-xx across milestones M0-M7" | Out-Null
+try { Gh project link $num --owner $Owner --repo $Repo | Out-Null } catch { Write-Host "(already linked)" }
+
+# 2. Custom fields
+$wanted = [ordered]@{
+  'Team'     = 'Product,Development,DevOps,DBA,Security'
+  'Priority' = 'Must,Should,Could'
+  'Phase'    = 'Inception,Construction,Operation'
+}
+$fields = (Gh project field-list $num --owner $Owner --format json --limit 50 | ConvertFrom-Json).fields
+foreach ($name in $wanted.Keys) {
+  if (-not ($fields | Where-Object name -eq $name)) {
+    Gh project field-create $num --owner $Owner --name $name --data-type SINGLE_SELECT --single-select-options $wanted[$name] | Out-Null
+  }
+}
+if (-not ($fields | Where-Object name -eq 'Feature ID')) {
+  Gh project field-create $num --owner $Owner --name 'Feature ID' --data-type TEXT | Out-Null
+}
+$fields = (Gh project field-list $num --owner $Owner --format json --limit 50 | ConvertFrom-Json).fields
+$projectId = (Gh project view $num --owner $Owner --format json | ConvertFrom-Json).id
+function SetSelect($itemId, $fieldName, $optionName) {
+  $f = $fields | Where-Object name -eq $fieldName
+  $o = $f.options | Where-Object name -eq $optionName
+  if ($f -and $o) { Gh project item-edit --id $itemId --project-id $projectId --field-id $f.id --single-select-option-id $o.id | Out-Null }
+}
+$teamMap  = @{ 'team:product'='Product'; 'team:dev'='Development'; 'team:devops'='DevOps'; 'team:dba'='DBA'; 'team:security'='Security' }
+$phaseMap = @{ 'aidlc:construction'='Construction'; 'aidlc:operation'='Operation'; 'aidlc:inception'='Inception' }
+
+# 3. Items
+$issues = Gh issue list --repo $Repo --state all --limit 500 --json number,title,url,labels,state | ConvertFrom-Json
+foreach ($i in $issues | Sort-Object number) {
+  $item = Gh project item-add $num --owner $Owner --url $i.url --format json | ConvertFrom-Json
+  $labels = $i.labels.name
+  foreach ($l in $labels) {
+    if ($teamMap[$l])  { SetSelect $item.id 'Team' $teamMap[$l] }
+    if ($phaseMap[$l]) { SetSelect $item.id 'Phase' $phaseMap[$l] }
+    if ($l -like 'priority:*') { SetSelect $item.id 'Priority' ((Get-Culture).TextInfo.ToTitleCase($l.Substring(9))) }
+  }
+  if ($i.title -match '^\[(F-\d+)\]') {
+    $fid = ($fields | Where-Object name -eq 'Feature ID').id
+    Gh project item-edit --id $item.id --project-id $projectId --field-id $fid --text $Matches[1] | Out-Null
+  }
+  $status = if ($i.state -eq 'CLOSED') { 'Done' } else { 'Todo' }
+  SetSelect $item.id 'Status' $status
+  Write-Host "  #$($i.number) $($i.title)"
+}
+$url = (Gh project view $num --owner $Owner --format json | ConvertFrom-Json).url
+Write-Host "`nProject ready: $url"
+Write-Host "Views to add in the UI (GitHub has no API for views): Board (group by Status), Roadmap (by Milestone), Table (group by Team)."

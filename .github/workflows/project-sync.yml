@@ -1,0 +1,24 @@
+name: Add issues and PRs to the roadmap project
+
+# Adds every new issue / PR to the GitHub Project created by
+# scripts/setup-github-project.ps1. User-owned projects can't be reached with
+# GITHUB_TOKEN, so this needs:
+#   - repository variable  PROJECT_URL        (e.g. https://github.com/users/anton-asnitsky/projects/1)
+#   - repository secret    ADD_TO_PROJECT_PAT (fine-grained PAT: Projects read/write)
+on:
+  issues:
+    types: [opened, reopened, transferred]
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions: {}
+
+jobs:
+  add-to-project:
+    if: ${{ vars.PROJECT_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/add-to-project@v1
+        with:
+          project-url: ${{ vars.PROJECT_URL }}
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
