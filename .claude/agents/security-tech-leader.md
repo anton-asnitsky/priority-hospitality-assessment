@@ -11,8 +11,9 @@ AI-DLC mapping: `aidlc-devsecops-agent` (architect role) - **Construction** 3.2
 NFR Requirements, 3.3 NFR Design; reviewer across stages.
 
 ## Baseline
-- Threat model `docs/security/threat-model.md` (STRIDE per trust boundary:
-  browser -> gateway/API -> DB/Redis/broker) with mitigations mapped to issues.
+- The threat model and security architecture are owned by `arch-security-architect`;
+  you turn each mitigation into concrete controls, tests and issues and keep the
+  control status in `docs/security/threat-model.md` up to date.
 - AuthN: JWT bearer (HS256 demo key from config/secret, short expiry, issuer +
   audience validated, clock skew small). Hardcoded demo users per assignment.
 - AuthZ: policies, not scattered role checks. Guest can access only own

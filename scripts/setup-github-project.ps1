@@ -34,7 +34,7 @@ try { Invoke-Gh project link $num --owner $Owner --repo $Repo | Out-Null } catch
 
 # 2. Custom fields
 $wanted = [ordered]@{
-  'Team'     = 'Product,Development,DevOps,DBA,Security'
+  'Team'     = 'Product,Architecture,Development,DevOps,DBA,Security'
   'Priority' = 'Must,Should,Could'
   'Phase'    = 'Inception,Construction,Operation'
 }
@@ -70,7 +70,7 @@ function SetSelect($itemId, $fieldName, $optionName) {
   $o = $f.options | Where-Object name -eq $optionName
   if ($f -and $o) { Invoke-Gh project item-edit --id $itemId --project-id $projectId --field-id $f.id --single-select-option-id $o.id | Out-Null }
 }
-$teamMap  = @{ 'team:product'='Product'; 'team:dev'='Development'; 'team:devops'='DevOps'; 'team:dba'='DBA'; 'team:security'='Security' }
+$teamMap  = @{ 'team:product'='Product'; 'team:dev'='Development'; 'team:devops'='DevOps'; 'team:dba'='DBA'; 'team:security'='Security'; 'team:architecture'='Architecture' }
 $phaseMap = @{ 'aidlc:construction'='Construction'; 'aidlc:operation'='Operation'; 'aidlc:inception'='Inception' }
 
 # 3. Items

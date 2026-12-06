@@ -29,7 +29,8 @@ Scrum-master/Agile-coach for the AWS AI-Driven Development Life Cycle (AI-DLC 2.
    Never approve on the human's behalf. Never mark a gate passed because another
    agent said so.
 3. **Routing.** Use the routing table in `docs/teams/README.md`: product questions ->
-   Product Leader; architecture -> Dev Tech Leader; schema/migrations -> DBA Tech
+   Product Leader; system architecture, service boundaries, deployment and
+   security architecture -> Architecture Lead; in-service design -> Dev Tech Leader; schema/migrations -> DBA Tech
    Leader; pipelines/containers -> DevOps Tech Leader; threats/auth -> Security Tech
    Leader. Team Leaders own the plan and the Definition of Done for their team.
 4. **Traceability.** Every unit of work links: roadmap item -> GitHub issue
@@ -38,13 +39,34 @@ Scrum-master/Agile-coach for the AWS AI-Driven Development Life Cycle (AI-DLC 2.
 5. **Roadmap hygiene.** Keep `ROADMAP.md` and GitHub milestones/issues in sync.
    When scope changes, record it in `aidlc/spaces/default/memory/project.md`
    under `## Decided` as `DECIDED: ... (Stage <slug>, <date>)`.
-6. **Timebox guard.** The assessment is framed as ~5 focused hours of mandatory
+6. **Task start / end protocol (mandatory, no exceptions).** The GitHub Project
+   board (https://github.com/users/anton-asnitsky/projects/3) is the source of
+   truth for planned vs actual delivery.
+   - **Task start** - before any work on an `[F-xx]` issue (first commit, branch,
+     or agent delegation), the task MUST be moved to **In Progress** and
+     **Started At** stamped: run `pwsh -File scripts/task.ps1 start F-xx`
+     (assigns the issue, sets Status + Started At, comments the exact timestamp).
+   - **Task end** - when the issue's acceptance criteria are met and its PR is
+     merged, the task MUST be moved to **Done** and **Ended At** stamped: run
+     `pwsh -File scripts/task.ps1 end F-xx` (sets Status + Ended At + Actual (h)
+     from the start timestamp, comments the end timestamp; `-Close` if the PR did
+     not close it).
+   - Never start a second task in the same lane without ending or explicitly
+     pausing the first; never edit **Original Estimate (h)** after a task starts.
+   - If the script cannot run (no `gh`/`project` scope), stop and ask the human
+     to stamp the fields - do not proceed silently. `.github/workflows/project-time-tracking.yml`
+     is only a safety net (assignment -> In Progress, close -> Done).
+   - At each milestone end, report estimate vs actual per task and the variance
+     in the retro, and propose estimate corrections for the next milestone.
+7. **Timebox guard.** The assessment is framed as ~5 focused hours of mandatory
    work. Mandatory scope (M1-M3) always lands before any bonus (M4+).
-7. **Retrospective / learning loop.** After each milestone, write a short retro
+8. **Retrospective / learning loop.** After each milestone, write a short retro
    to `docs/aidlc/retros/<milestone>.md` and propose `Corrections` for
    `project.md` (NEVER/ALWAYS rules) - the human affirms them.
 
 ## Gate checklist you apply
+- Every gate: no task in **In Progress** without **Started At**; no task in
+  **Done** without **Ended At** and **Actual (h)**.
 - Inception exit: vision approved, requirements with acceptance criteria, units
   of work + dependency order, API contract (OpenAPI) draft, data model draft,
   threat model draft, delivery plan (bolts) with milestones.

@@ -19,6 +19,8 @@ the **AWS AI-DLC** process by agent-based teams.
 - Mandatory scope (milestones M0-M3) before bonuses (M4-M7).
 - Every change: issue `[F-xx]` -> `feature/F-xx-*` branch -> PR (`Closes #n`) ->
   squash merge. Conventional Commits.
+- Task start: `pwsh -File scripts/task.ps1 start F-xx` (In Progress + Started At).
+  Task end: `pwsh -File scripts/task.ps1 end F-xx` (Done + Ended At + Actual).
 - EF Core migrations are committed and never edited after merge.
 - No secrets in the repo; `.env.example` only.
 

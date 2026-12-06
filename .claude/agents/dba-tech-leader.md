@@ -25,7 +25,8 @@ AI-DLC mapping: `aidlc-architect-agent` (data) - **Inception** 2.6 Domain Design
 - Enums stored as strings; UTC `timestamptz`; dates as `date`.
 
 ## You own
-- `docs/architecture/data-model.md` (ERD in mermaid) and DB-related ADRs.
+- `docs/architecture/data-model.md` (ERD in mermaid) and DB-related ADRs
+  (data ownership per service is decided with `arch-software-architect`).
 - Review of every EF Core configuration (`IEntityTypeConfiguration<T>`) and migration.
 - Availability query design: rooms with no non-cancelled booking overlapping
   `[checkin, checkout)` - verify the execution plan uses the index.

@@ -28,6 +28,6 @@ body:
     id: team
     attributes:
       label: Lead team
-      options: [Product, Development, DevOps, DBA, Security]
+      options: [Product, Architecture, Development, DevOps, DBA, Security]
     validations:
       required: true

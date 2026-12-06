@@ -52,7 +52,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: Database is PostgreSQL (assignment allows SQL Server/PostgreSQL) (Stage intent-capture, 2026-12-06)
 - DECIDED: Mandatory scope (M1-M3) ships before any bonus milestone (Stage scope-definition, 2026-12-06)
 - DECIDED: All 25 bonuses (B-01..B-25) are in the product scope, delivered as milestones M4-M7 after the mandatory scope (Stage scope-definition, 2026-12-06)
-- DECIDED: Team structure = Product, Development, DevOps, DBA, Security + AI-DLC steward (Stage team-formation, 2026-12-06)
+- DECIDED: Team structure = Product, Architecture, Development, DevOps, DBA, Security + AI-DLC steward (Stage team-formation, 2026-12-06)
 
 ## Forbidden
 
@@ -62,6 +62,8 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 
 ## Mandated
 
+- ALWAYS start a task with `scripts/task.ps1 start F-xx` (Status In Progress + Started At) before any work on it (seeded 2026-12-06 - affirm at Practices Discovery)
+- ALWAYS end a task with `scripts/task.ps1 end F-xx` (Status Done + Ended At + Actual (h)) when it is merged (seeded 2026-12-06 - affirm at Practices Discovery)
 - ALWAYS commit EF Core migrations and regenerate `db/scripts/booking.sql` with them (seeded 2026-12-06 - affirm at Practices Discovery)
 - ALWAYS return RFC 7807 ProblemDetails for errors (seeded 2026-12-06 - affirm at Practices Discovery)
 - ALWAYS link a PR to an `[F-xx]` issue and keep the OpenAPI contract in sync (seeded 2026-12-06 - affirm at Practices Discovery)

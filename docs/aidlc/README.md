@@ -38,7 +38,7 @@ any of them.
 |-------|---------------|-------------------------------|-----------------|
 | 0 Initialization | 0.1-0.3 | AI-DLC state, workspace detection | `ai-dlc-steward` |
 | 1 **Ideation** | IC Intent Capture, FS Feasibility, SD Scope Definition, TF Team Formation, RM Rough Mockups, AH Approval Handoff | `docs/product/vision.md`, `docs/teams/README.md`, `docs/product/ux/` | `product-leader` |
-| 2 **Inception** | PD Practices Discovery, RA Requirements Analysis, US User Stories, RF Refined Mockups, DD Domain Design, UG Units Generation, CD Contract Design, DL Delivery Planning | `docs/product/features-plan.md`, `docs/product/roadmap.md`, `docs/architecture/*`, `docs/api/openapi.yaml`, GitHub milestones + issues | `product-owner`, `dev-tech-leader`, `dba-tech-leader`, `security-tech-leader` |
+| 2 **Inception** | PD Practices Discovery, RA Requirements Analysis, US User Stories, RF Refined Mockups, DD Domain Design, UG Units Generation, CD Contract Design, DL Delivery Planning | `docs/product/features-plan.md`, `docs/product/roadmap.md`, `docs/architecture/*`, `docs/api/openapi.yaml`, GitHub milestones + issues | `product-owner`, `arch-architecture-lead` + architects, `dba-tech-leader`, `security-tech-leader` |
 | 3 **Construction** (per unit / bolt) | FD Functional Design, NR/ND NFR Req/Design, ID Infra Design, CG Code Generation, BT Build & Test, CI Pipeline | `src/`, `frontend/`, `tests/`, migrations, `.github/workflows/` | `dev-team-leader` + developers, `dba-*`, `devops-*`, `security-*` |
 | 4 **Operation** | DP Deployment Pipeline, EP Env Provisioning, DE Deploy Execution, OS Observability, PV Performance Validation, FO Feedback & Optimisation | `docker-compose.yml`, release, `docs/quality/*`, retros | `devops-team-leader`, `dev-qa-engineer` |
 
@@ -88,3 +88,4 @@ owner) and never approves on the human's behalf.
 |------|------|-------|
 | 2026-12-06 | Repo prepared for AI-DLC 2.11.5 on Claude Code; agent teams defined | 0 Initialization / 1.5 Team Formation |
 | 2026-12-06 | Product team produced vision, features plan, roadmap (pending G1/G2 approval) | 1.1-1.4, 2.3, 2.9 |
+| 2026-12-06 | Task start/end protocol (In Progress + Started At / Done + Ended At) added to the steward; Architecture team added | 1.5 Team Formation |

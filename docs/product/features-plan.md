@@ -44,7 +44,7 @@ from [`requirements.md`](../assignment/requirements.md).
 | F-23 | `/guest/:id` dashboard | E2 | Must | S (0.3) | R-22, R-25 | Dev |
 | F-30 | README with setup instructions | E3 | Must | XS (0.15) | R-30, S-01 | Dev |
 | F-31 | OpenAPI / Swagger documentation | E3 | Must | XS (0.15) | R-31, S-05 | Dev |
-| F-32 | Architecture overview, diagram, ADRs | E3 | Must | S (0.25) | R-32, S-07 | Dev |
+| F-32 | Architecture overview, diagram, ADRs | E3 | Must | S (0.25) | R-32, S-07 | Architecture |
 | F-33 | Test coverage report | E3 | Must | XS (0.1) | S-06 | Dev (QA) |
 | F-34 | Idempotent SQL migration scripts | E3 | Must | XS (0.05) | S-04 | DBA |
 | F-40 | Full-stack Docker containerisation | E4 | Should | S (1) | B-01, S-08 | DevOps |

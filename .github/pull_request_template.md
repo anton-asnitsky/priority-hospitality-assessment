@@ -14,6 +14,7 @@ Closes #<!-- issue number of [F-xx] -->
 - [ ] Security review (if auth, input handling, PII, CI or Docker changed)
 - [ ] OpenAPI / README / docs updated
 - [ ] `ROADMAP.md` status updated
+- [ ] Task started with `scripts/task.ps1 start F-xx`; run `scripts/task.ps1 end F-xx` after merge
 
 ## How to verify
 <!-- Commands or steps a reviewer can run. -->

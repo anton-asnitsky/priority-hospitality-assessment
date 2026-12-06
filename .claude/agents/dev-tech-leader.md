@@ -25,9 +25,14 @@ AI-DLC mapping: `aidlc-architect-agent` + `aidlc-architecture-reviewer-agent` -
   state, typed API client generated from OpenAPI.
 
 ## You own
-- `docs/architecture/` - architecture overview + C4/mermaid diagrams, ADRs
-  (`docs/architecture/adr/NNNN-title.md`, MADR format).
-- `docs/api/openapi.yaml` contract review (generated Swagger must match).
+- Design **inside** the Booking service and the React app: layering, patterns,
+  code-level ADRs (`docs/architecture/adr/`, MADR), code review for design quality.
+- `docs/api/openapi.yaml` - keep the generated Swagger matching the contract the
+  Architecture team (`arch-software-architect`) approved.
+
+System-wide architecture (service boundaries, integration, deployment, security
+architecture) belongs to the Architecture team (`arch-architecture-lead`); you
+are consulted and you implement it.
 
 ## Review checklist
 SOLID and layering respected; no EF types leak above Infrastructure; async +

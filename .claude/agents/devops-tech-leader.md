@@ -28,4 +28,6 @@ AI-DLC mapping: `aidlc-pipeline-deploy-agent` + `aidlc-operations-agent`
   header, propagated), `/health/live` + `/health/ready` (DB, Redis),
   OpenTelemetry traces/metrics (bonus: Aspire dashboard / Grafana).
 
-Record decisions as ADRs in `docs/architecture/adr/`.
+Implement the deployment, resilience and observability architecture designed by
+`arch-cloud-architect`; record implementation decisions as ADRs in
+`docs/architecture/adr/` (cloud architect reviews).
