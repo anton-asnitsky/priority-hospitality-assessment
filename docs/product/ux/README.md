@@ -57,3 +57,13 @@ WCAG 2.2 AA: labels for every input, visible focus, errors linked with
 `aria-describedby`, status messages in `aria-live="polite"`, 44 px touch
 targets, contrast >= 4.5:1. All strings via i18n keys; logical CSS properties
 so Hebrew RTL (F-60) is configuration only.
+
+## Ant Design mapping (D-13, G2 2026-12-06)
+The wireframes stay library-neutral; with Ant Design 6 ([ADR 0009](../../architecture/adr/0009-frontend-architecture.md)) they map to:
+Skeleton (loading), Alert banner (errors + Retry), `message` (toasts),
+two `DatePicker`s on phones / `RangePicker` from `md`, Card (room and booking items),
+Tabs or Tag badges (guest dashboard groups), Modal confirm (cancel booking).
+- **Contrast:** AntD's default primary `#1677ff` with white text is ~4.1:1 (fails
+  4.5:1), so the brand `colorPrimary` token must be darker (e.g. `#0958d9`, ~6.2:1).
+- **Touch targets:** `controlHeight` token set to 44 px.
+- **Dates:** shown in the hotel's time zone; the API stores UTC (D-09).

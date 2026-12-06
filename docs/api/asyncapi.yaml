@@ -1,5 +1,5 @@
 # AsyncAPI contract of the integration events (M5+).
-# Status: Proposed - awaiting gate G2. Decision: ADR 0019 (docs/architecture/adr/0019-asyncapi-event-contracts.md).
+# Status: Approved at gate G2 by Anton, 2026-12-06. Decision: ADR 0019 (docs/architecture/adr/0019-asyncapi-event-contracts.md).
 # Payload truth: the JSON Schemas in docs/architecture/events/*.schema.json are referenced,
 # never copied. This file adds the transport view: broker, exchanges, routing keys,
 # queues, who sends and who receives, AMQP properties and headers.

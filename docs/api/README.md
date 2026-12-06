@@ -1,6 +1,6 @@
 # API contracts
 
-> **Owner:** `arch-software-architect` with `dev-tech-leader` - **Status:** Proposed - awaiting gate **G2**
+> **Owner:** `arch-software-architect` with `dev-tech-leader` - **Status:** Approved at gate **G2** by Anton, 2026-12-06
 
 | Artifact | Scope |
 |----------|-------|
@@ -13,8 +13,14 @@
   (pinned `@asyncapi/cli`); fails the PR. From M5, contract tests validate producer
   samples against the schemas and a topology test compares RabbitMQ with `asyncapi.yaml`.
 - HTTP client generation: Orval for the React SPA ([ADR 0009](../architecture/adr/0009-frontend-architecture.md));
-  Kiota for typed .NET service-to-service clients is an open decision (**D-15** in the
-  [architecture overview](../architecture/README.md#decisions-requiring-anton-at-g2)).
+  **Kiota C#** for typed .NET service-to-service clients from M5 (**D-15**, approved by Anton
+  at G2 2026-12-06, [ADR 0008](../architecture/adr/0008-pricing-integration.md)). Each provider
+  publishes its own OpenAPI document that consumers generate from: `pricing-api.yaml`
+  (pricing-api, F-53) and `booking-internal.yaml` (booking `/internal/*`, F-52), added next
+  to this file when those features land and linted by the same `contracts-lint` job;
+  `/internal/*` paths never go into the public `openapi.yaml`.
+- Time (D-09): timestamps are UTC; "today" in date rules is the hotel's time zone
+  (see the conventions in `openapi.yaml`).
 
 ## Contract rules
 Event compatibility rules: [`events/README.md` section 3](../architecture/events/README.md#3-versioning-and-compatibility).

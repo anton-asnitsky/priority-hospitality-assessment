@@ -1,6 +1,6 @@
 # ADR 0009 - Frontend architecture
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06) - Ant Design (D-13), Orval for the SPA (D-15), CSS nonce fallback pre-approved (D-14), hotel time zone for dates (D-09)
 - **Date:** 2026-12-06 (revised the same day after the human decision below)
 - **Deciders:** Anton (human, component library), `arch-architecture-lead` (approver), `arch-software-architect` (author), `dev-tech-leader`, `product-ux-specialist`, `arch-security-architect` (token storage, offline data, CSP)
 - **Traces:** R-20..R-26, R-31, B-11, B-13, B-14, B-15; F-20..F-23, F-60, F-66, F-67, F-68
@@ -111,7 +111,7 @@ handlers never see Kiota types; (3) resilience stays with
 `Microsoft.Extensions.Http.Resilience` (ADR 0008) - Kiota's default retry and
 redirect handlers are **not** attached, otherwise retries multiply and break the
 1 s budget. Fallback: a hand-written typed `HttpClient` (only 2-4 endpoints), which
-is what ADR 0008 assumes today. Anton confirmed Orval for the SPA on 2026-12-06 (D-15); the Kiota C# proposal for service-to-service clients is decided at G2 with ADR 0008.
+is the documented fallback in ADR 0008. Anton confirmed Orval for the SPA on 2026-12-06 (D-15) and **approved Kiota C# for service-to-service clients from M5 at G2 (2026-12-06)**, recorded in [ADR 0008](0008-pricing-integration.md).
 
 ## Decision outcome
 
@@ -141,9 +141,11 @@ Full design: [`../frontend.md`](../frontend.md).
    with the same `theme.ts` before `vite build` and emits a hashed CSS file
    imported once. A Playwright check fails on any `securitypolicyviolation`
    event or any runtime-inserted `<style>` element in the production build. **ADR 0016's
-   `style-src 'self'` is unchanged.** Contingency (D-14): if the M2 spike shows
-   AntD or `@ant-design/icons` still injecting styles, use a per-response
-   nonce from the frontend nginx (`ConfigProvider csp={{ nonce }}`), never `'unsafe-inline'`.
+   `style-src 'self'` is unchanged.** Contingency (D-14, **pre-approved by Anton
+   at G2 2026-12-06**): if the M2 spike shows AntD or `@ant-design/icons` still
+   injecting styles, use a per-response nonce from the frontend nginx
+   (`ConfigProvider csp={{ nonce }}`, CSP `style-src 'self' 'nonce-...'`) without
+   a further decision; `'unsafe-inline'` stays forbidden.
 3. **Tokens, not overrides:** brand colours, radius, font and sizes are tokens
    (`colorPrimary` must give >= 4.5:1 with white text - AntD's default
    `#1677ff` is ~4.1:1, so we use e.g. `#0958d9` ~6.2:1; `controlHeight: 44`
@@ -158,8 +160,16 @@ Full design: [`../frontend.md`](../frontend.md).
    generated request schemas in a unit test.
 5. **Dates:** AntD `DatePicker` / `RangePicker` with dayjs (`customParseFormat`,
    locale `he` loaded with the language). Stay dates are **calendar dates**
-   serialised as `YYYY-MM-DD`, never `Date`/ISO instants. `disabledDate` blocks
-   days before "today" in the hotel time zone (D-09) and beyond 18 months; the
+   serialised as `YYYY-MM-DD`, never `Date`/ISO instants. Time (D-09, decided by
+   Anton at G2 2026-12-06 - "UTC in DB, Hotels timezone in UI"): the UI displays
+   and validates dates in the **hotel's** time zone (not the browser's), using the
+   dayjs `utc` + `timezone` plugins and the hotel's IANA zone (until M7: the
+   frontend container's `HOTEL_TIME_ZONE`, rendered by nginx into a `<meta>`
+   flag from the same compose value as booking-api's `Hotel__TimeZone`, so no
+   rebuild and no new endpoint; from M7: `Hotels.TimeZone` via `GET /api/hotels`); timestamps from the API
+   (`createdAt`, audit times) are UTC instants rendered in the hotel zone.
+   `disabledDate` blocks days before "today" in the hotel time zone - the same
+   rule the API applies - and beyond 18 months; the
    30-night limit is enforced by Zod and hinted in the picker. Phones (`xs`, `sm`)
    use **two `DatePicker`s** (the two-month range panel does not fit 360 px - also
    matches the UX wireframe); `md` and up use `RangePicker`.

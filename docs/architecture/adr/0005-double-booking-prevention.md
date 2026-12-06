@@ -1,6 +1,6 @@
 # ADR 0005 - Double-booking prevention
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06)
 - **Date:** 2026-12-06
 - **Deciders:** `arch-architecture-lead` (approver), `arch-software-architect` (author), `dba-tech-leader`, `dev-tech-leader`
 - **Traces:** R-01, R-02, R-06, R-08, R-09, R-13, A-04; F-10, F-13, F-14, F-15, F-44; vision principle "Correct first"
@@ -66,7 +66,7 @@ Each command is a single short transaction (default `READ COMMITTED`): load ->
 domain checks -> `SaveChanges` (booking + audit, later + event store + outbox).
 Booking writes stay EF Core `SaveChanges`, not a stored procedure: the constraint
 already guards every writer, so a write routine would add no correctness and would
-duplicate domain rules ([ADR 0018](0018-database-access-via-routines.md), proposed).
+duplicate domain rules ([ADR 0018](0018-database-access-via-routines.md), accepted at G2 - D-17).
 If writes are ever sealed through EF Core stored-procedure mapping, the routine
 must let `23P01` propagate and report `xmin` and rows affected through `INOUT`
 parameters so this table still holds.
@@ -99,4 +99,4 @@ the **database constraint is the guarantee**.
 
 - [`../services.md`](../services.md) section 8.1
 - PostgreSQL docs: exclusion constraints, range types, `btree_gist`
-- [ADR 0002](0002-postgresql-as-database.md) (why PostgreSQL), [ADR 0018](0018-database-access-via-routines.md) (data access via routines - proposed), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0013](0013-availability-caching-redis.md) (cache never on the write path), [`../../api/openapi.yaml`](../../api/openapi.yaml) (409 codes)
+- [ADR 0002](0002-postgresql-as-database.md) (why PostgreSQL), [ADR 0018](0018-database-access-via-routines.md) (data access via routines - accepted, D-17), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0013](0013-availability-caching-redis.md) (cache never on the write path), [`../../api/openapi.yaml`](../../api/openapi.yaml) (409 codes)

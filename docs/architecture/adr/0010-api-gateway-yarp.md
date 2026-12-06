@@ -1,6 +1,6 @@
 # ADR-0010: API gateway with YARP
 
-- **Status:** Proposed - awaiting gate G2
+- **Status:** Accepted (G2, 2026-12-06)
 - **Date:** 2026-12-06
 - **Deciders:** arch-architecture-lead, arch-cloud-architect (author), arch-security-architect, devops-tech-leader; approval: Anton (human)
 - **Traces:** B-02, B-13, B-18, B-05, B-16 - F-46, F-50, F-42, F-45, F-66 - [deployment view](../deployment.md)
@@ -38,10 +38,10 @@ Edge responsibilities:
 | CORS | Normal traffic is same-origin, so no CORS is needed. There is an allow-list for dev origins only (`Cors__AllowedOrigins`, e.g. Vite `:5173`); there is no wildcard with credentials. |
 | Rate limiting (B-18) | ASP.NET Core `RateLimiter` with the policies, windows and partition keys of [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (e.g. availability search 30 req/min per IP, sliding window; `sub` partition when authenticated) -> 429 ProblemDetails + `Retry-After`; `global` policy as a backstop. Client IP from `X-Forwarded-For` only when set by a trusted proxy. booking-api keeps the **same policy names** for core mode (defence in depth). AWS WAF rate rule in the cloud. Limits are configurable so load tests can raise them (F-63). |
 | Auth pre-check | Validate JWT signature/expiry on protected routes and reject early with 401. **Authorisation** (roles, ownership, IDOR) stays in the services (F-11, F-45). The token is forwarded unchanged. Key material per [ADR 0014](0014-identity-and-access.md): the gateway arrives in M5 together with ES256 signing, so it validates against booking-api's internal JWKS endpoint (`Jwt__JwksUrl`) and holds **no signing secret**. |
-| Correlation ID | Accept a valid inbound `X-Correlation-ID` (`^[A-Za-z0-9-]{1,64}$`) or generate a UUID v7; set it on the upstream request, the response, the log scope and the span/baggage (see deployment section 7.2). Inbound `traceparent` from the internet is **not** trusted: the gateway starts a new root trace ([ADR 0012](0012-observability-opentelemetry.md) section 2). |
+| Correlation ID | Accept a valid inbound `X-Correlation-ID` (`^[A-Za-z0-9-]{1,64}$`) or generate a UUID v7; set it on the upstream request, the response, the Serilog `LogContext` and the span/baggage (see deployment section 7.2). Inbound `traceparent` from the internet is **not** trusted: the gateway starts a new root trace ([ADR 0012](0012-observability-opentelemetry.md) section 2). |
 | Resilience | Per-route `ActivityTimeout` 10 s; **no retries at the edge**; passive health (eject failing destination) and active health (`/health/ready`). |
 | Headers | Strip hop-by-hop headers, inbound `X-Forwarded-*` and any client-supplied identity headers (`X-User-*`, `X-Role`) - services derive identity only from the validated JWT (ADR 0014, T-07); add the security headers, CSP and request limits of [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (HSTS in cloud only). |
-| Observability | OpenTelemetry ASP.NET Core + HttpClient instrumentation (covers the proxied hop), logs via `ILogger` -> OTLP, exported to the collector like every service ([ADR 0012](0012-observability-opentelemetry.md)); gateway span wraps upstream span (overhead budget p95 < 10 ms). Optional M6 stretch, off by default: route `/otlp/v1/logs` (POST only) to `otel-collector:4318` for browser web-vitals/error logs, with a `browser-telemetry` rate limit and an 8 KB body limit; same origin, so CSP is unchanged. |
+| Observability | OpenTelemetry ASP.NET Core + HttpClient instrumentation (covers the proxied hop), logs via Serilog (stdout JSON + `Serilog.Sinks.OpenTelemetry`, D-18), exported to the collector like every service ([ADR 0012](0012-observability-opentelemetry.md)); gateway span wraps upstream span (overhead budget p95 < 10 ms). Optional M6 stretch, off by default: route `/otlp/v1/logs` (POST only) to `otel-collector:4318` for browser web-vitals/error logs, with a `browser-telemetry` rate limit and an 8 KB body limit; same origin, so CSP is unchanged. |
 
 ## Consequences
 - **Positive:** one origin for the SPA; edge policy in one place and covered by integration tests; the same image runs locally and on ECS; WebSockets work end to end.

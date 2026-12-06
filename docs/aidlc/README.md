@@ -91,3 +91,5 @@ owner) and never approves on the human's behalf.
 | 2026-12-06 | Task start/end protocol (In Progress + Started At / Done + Ended At) added to the steward; Architecture team added | 1.5 Team Formation |
 | 2026-12-06 | **G1 approved by Anton** (vision, scope, team formation) - Ideation -> Inception | Gate G1 |
 | 2026-12-06 | Architecture team drafted solution architecture (F-32): services, contracts, deployment, threat model, ADRs (pending G2) | 2.6 DD, 2.7 UG, 2.8 CD |
+| 2026-12-06 | F-32 architecture merged (PR #48) | 2.6-2.8 |
+| 2026-12-06 | **G2 approved by Anton** (architecture decisions D-01..D-24, ADRs 0001-0020 accepted, residual risks accepted) - Inception -> Construction | Gate G2 |

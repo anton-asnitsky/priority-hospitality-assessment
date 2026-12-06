@@ -1,7 +1,7 @@
 # ADR 0008 - Pricing integration
 
-- **Status:** Proposed (awaiting gate G2)
-- **Date:** 2026-12-06
+- **Status:** Accepted (G2, 2026-12-06) - D-05 fallback approved; D-15 (C#) Kiota-generated client behind the port approved
+- **Date:** 2026-12-06 (amended at G2 the same day)
 - **Deciders:** `arch-architecture-lead` (approver), `arch-software-architect` (author), `arch-cloud-architect` (resilience), `dev-tech-leader`
 - **Traces:** A-02, R-05, R-06, R-08, B-06, B-09, B-23; F-12, F-13, F-14, F-53, F-71
 
@@ -45,9 +45,22 @@ and cached, with the sync call reserved for occupancy surcharges).
 - **Port:** `IPricingProvider.QuoteAsync(hotelId, roomType, stay, guestId?, ct)`
   returning `Quote(total, nightly[], currency, source)`.
   - M1-M4: `StaticPricingProvider` - `nights x 100 USD`, `source = Static`.
-  - M5+: `PricingServiceClient` (typed `HttpClient`) wrapped by a
-    `FallbackPricingProvider` decorator that returns the static quote with
-    `source = Fallback` on timeout, 5xx, open circuit or invalid response.
+  - M5+: `PricingServiceClient` (Infrastructure adapter implementing the port)
+    wraps a **Kiota-generated C# client** (D-15, decided at G2 2026-12-06) and is
+    itself wrapped by a `FallbackPricingProvider` decorator that returns the
+    static quote with `source = Fallback` on timeout, 5xx, open circuit or
+    invalid response. Generated types never leave Infrastructure; the adapter
+    maps them to the domain `Quote`.
+- **Generated client (D-15):** `Microsoft.Kiota.Bundle` (MIT); the client is
+  generated from the **provider-owned OpenAPI document** of pricing-api
+  (`docs/api/pricing-api.yaml`, produced and contract-tested by pricing-api in
+  F-53; the same rule applies to booking's `/internal/*` document
+  `docs/api/booking-internal.yaml` consumed by notification-worker in F-52), regenerated in CI with a no-diff check. The Kiota request
+  adapter is built on an `HttpClient` from `IHttpClientFactory`, so the
+  resilience pipeline below stays the only retry layer: **Kiota's `RetryHandler`
+  and `RedirectHandler` are not attached** (only header-inspection / user-agent
+  handlers if useful). Fallback if Kiota blocks: a hand-written typed `HttpClient`
+  behind the same port - no change outside the adapter.
 - **Resilience** (`Microsoft.Extensions.Http.Resilience` standard pipeline;
   values owned by the cloud architect in [`../deployment.md`](../deployment.md)
   sections 5.1-5.2, which win over earlier drafts): per-attempt timeout 300 ms,
@@ -104,8 +117,13 @@ sequenceDiagram
   accepted for the assessment, visible via `PriceSource = Fallback` and the metric.
   A stricter business could choose "reject when surge pricing would apply" later.
 - Bad: added latency on create (bounded by the 1 s budget; typically a few ms locally).
-- **Decision for Anton at G2 (D-05):** book at the fallback rate (recommended) or
-  reject with 503 while Pricing is unavailable.
+- **Decided by Anton at G2, 2026-12-06 (D-05):** while Pricing is unavailable,
+  bookings are created at the $100/night fallback, flagged `PriceSource = Fallback`
+  and metered (`pricing_fallback_total`); no 503.
+- Neutral (D-15): Kiota adds a generated-code step and a runtime bundle to
+  booking-api and notification-worker from M5, and requires each provider to
+  publish its OpenAPI document; in exchange client models cannot drift from the
+  provider contract.
 
 ## Links
 

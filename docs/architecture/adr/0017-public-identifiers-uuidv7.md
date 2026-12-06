@@ -1,6 +1,6 @@
 # ADR 0017 - Public identifiers: UUIDv7 for bookings and guests
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06) - D-03 approved by Anton; 403 for foreign resources kept (D-04)
 - **Date:** 2026-12-06
 - **Deciders:** `arch-architecture-lead` (author, approver), `arch-security-architect`, `arch-software-architect`, `dba-tech-leader` (consulted); Anton at G2 (changes the API contract)
 - **Traces:** R-07..R-13, A-01; B-16, B-17; F-10, F-11, F-14, F-16, F-62 - threat model T-11, RR-06
@@ -63,7 +63,7 @@ and OpenAPI draft used integers. One rule must hold across schema, API, events a
 - Bad: wider keys and indexes (negligible at hotel scale); longer URLs in the SPA.
 - Bad: the creation time is readable from the id; acceptable because booking ids are
   only shown to their owner and staff.
-- Neutral: if 404 for foreign resources is ever preferred (RR-06 alternative), this ADR still holds.
+- Neutral: Anton kept 403 for foreign resources at G2 (D-04, RR-06 accepted); if 404 is ever preferred, this ADR still holds.
 
 ## Links
 

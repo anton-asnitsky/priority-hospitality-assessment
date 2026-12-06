@@ -3,7 +3,7 @@
 > **Owner:** `arch-software-architect` - **Reviewers:** `dev-tech-leader`,
 > `product-ux-specialist`, `arch-security-architect`
 > **AI-DLC:** Inception 2.6 Domain Design / Construction 3.1 Functional Design (FE)
-> **Issue:** F-32 - **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
+> **Issue:** F-32 - **Status:** Approved at gate **G2** by Anton, 2026-12-06 - **Date:** 2026-12-06
 > **Decision record:** [ADR 0009](adr/0009-frontend-architecture.md)
 
 React 19 + TypeScript (strict) + Vite single-page app with **Ant Design 6** as
@@ -23,7 +23,7 @@ the same shell.
 | UI components | **Ant Design 6** (`antd`, React 19 native) + `@ant-design/icons` - **human decision 2026-12-06** | M2 | Complete, accessible-by-default widget set incl. date range picking; built-in RTL and `he_IL` locale |
 | Theming | AntD **design tokens** in `src/app/theme.ts` via one `ConfigProvider` (`cssVar` on, **`zeroRuntime`**, wave disabled); CSS extracted at build time with `@ant-design/static-style-extract` | M2 | Brand and contrast by tokens; no runtime `<style>` injection, so the strict CSP of ADR 0016 is unchanged |
 | Forms | React Hook Form + **Zod** schemas mirroring API validation; AntD inputs via `Controller`, AntD `Form.Item` for label/help/status only (no AntD `rules`) | M2 | R-24; one rule set, same rules and copy as the API |
-| Dates | AntD `DatePicker` / `RangePicker` on **dayjs**; stay dates as `YYYY-MM-DD` calendar dates | M2 | Check-in/out ranges; no time-zone shift |
+| Dates | AntD `DatePicker` / `RangePicker` on **dayjs** (`utc`, `timezone` plugins); stay dates as `YYYY-MM-DD` calendar dates; displayed and validated in the **hotel's** time zone (D-09) | M2 | Check-in/out ranges; no time-zone shift; UI and API share the hotel-zone "today" |
 | Auth token | **In memory only** (never `localStorage` - prohibited) | M2 | XSS token theft |
 | Layout styling | AntD `Grid` / `Flex` / `Space` + CSS Modules for page layout using `var(--ant-*)` tokens, **logical properties only** | M2 | Mobile-first (R-23); RTL is configuration, not a rewrite |
 | Real-time | `@microsoft/signalr` client, invalidates queries | M6 (F-66) | B-13 |
@@ -86,7 +86,7 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
 ## 4. Forms and validation (R-24)
 
 - One Zod schema per form in `features/<x>/schemas.ts`, mirroring the API rules
-  (check-in >= today, check-out > check-in, <= 30 nights) and using i18n keys for
+  (check-in >= today in the hotel's time zone, check-out > check-in, <= 30 nights) and using i18n keys for
   messages (copy from the UX validation table).
 - React Hook Form with `zodResolver`, `mode: 'onTouched'`; submit disabled while
   invalid or pending; errors linked via `aria-describedby`.
@@ -98,8 +98,13 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
 - **Stay dates:** `shared/ui/StayDatesField` uses AntD `RangePicker` from `md`
   up and two `DatePicker`s on phones (`xs`/`sm`, 360 px); values are dayjs
   objects in the form and `YYYY-MM-DD` strings in the Zod output and API
-  request. `disabledDate` blocks past days (hotel time zone, D-09) and dates
-  beyond 18 months; the 30-night rule is enforced by Zod and shown as a hint.
+  request. **Time rule (D-09, decided by Anton at G2 2026-12-06 - "UTC in DB,
+  Hotels timezone in UI"):** "today" is the current date in the **hotel's** time
+  zone (IANA id from `HOTEL_TIME_ZONE`, rendered by the frontend nginx into a
+  `<meta>` flag from the same compose value as booking-api's `Hotel__TimeZone`;
+  from M7 `Hotels.TimeZone` via `GET /api/hotels`), never the browser's zone, so
+  the SPA and the API (`checkin_in_past`) agree. `disabledDate` blocks days before
+  that "today" and dates beyond 18 months; the 30-night rule is enforced by Zod and shown as a hint.
   Typed input in the displayed format is allowed (keyboard and screen readers).
 - **Server errors are merged into the form:** `ValidationProblemDetails.errorCodes`
   -> `setError(field, { message: t('errors.' + code) })`; `409 room_unavailable`
@@ -175,7 +180,9 @@ device is mitigated by user-keyed storage, wipe on logout and a 7-day max age.
   Direction-sensitive icons (arrows, chevrons) are mirrored via a small
   `DirIcon` helper.
 - Dates, numbers and currency through `Intl.DateTimeFormat` / `Intl.NumberFormat`
-  with the active locale; stay dates stay as calendar dates (no time-zone shift).
+  with the active locale; stay dates stay as calendar dates (no time-zone shift);
+  UTC instants from the API (`createdAt`, `updatedAt`, audit times) are formatted
+  with `timeZone` = the hotel's zone (D-09).
 - **Server messages are never shown raw:** the SPA maps ProblemDetails `code` and
   `errorCodes` to i18n keys, falling back to a generic localised message.
 - From M2 every string goes through `t()` (English only) so M6 only adds `he`.

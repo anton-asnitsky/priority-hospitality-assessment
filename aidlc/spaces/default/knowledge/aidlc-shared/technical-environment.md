@@ -2,14 +2,14 @@
 
 > AI-DLC team knowledge: every stage reads this file. Owned by the Dev Tech
 > Leader; changes go through an ADR in `docs/architecture/adr/`.
-> Status: **proposed baseline** (Inception), pending human approval at the
-> Requirements Analysis gate.
+> Status: **approved baseline** - approved by Anton at gate **G2**, 2026-12-06
+> (decisions D-01..D-24 in `docs/architecture/README.md`).
 
 ## 1. Languages and versions
 | Area | Choice | Notes |
 |------|--------|-------|
 | Backend | C# on **.NET 10 (LTS)**, ASP.NET Core Web API | `Nullable` + `TreatWarningsAsErrors` on |
-| ORM | **Entity Framework Core 10** + Npgsql provider | Code-first migrations, committed. Data access (proposed, ADR 0018): LINQ + `SaveChanges` for aggregates; PostgreSQL routines only for set-based reads / infrastructure (`available_rooms` M1, outbox claim M5), `SECURITY INVOKER`, DDL via `migrationBuilder.Sql`; runtime role `booking_app` with a tested per-table grant matrix |
+| ORM | **Entity Framework Core 10** + Npgsql provider | Code-first migrations, committed. Data access (ADR 0018, D-17 approved at G2 2026-12-06): LINQ + `SaveChanges` for aggregates; PostgreSQL routines only for set-based reads / infrastructure (`available_rooms` M1, `outbox_claim` M5), `SECURITY INVOKER`, DDL via `migrationBuilder.Sql`; runtime role `booking_app` with a tested per-table grant matrix; Npgsql auto-prepare + EF compiled queries on hot paths |
 | Database | **PostgreSQL 18** (Docker) | Assignment allows SQL Server or PostgreSQL; PostgreSQL chosen for range types / exclusion constraints and a free cross-platform container |
 | Frontend | **TypeScript (strict)** + **React 19**, **Vite** | SPA |
 | Node | **Node.js 24 LTS**, npm | lock file committed |
@@ -20,12 +20,20 @@ NuGet with Central Package Management (`Directory.Packages.props`); npm.
 ## 3. Frameworks and libraries (allow list)
 - API: ASP.NET Core (controllers), Swashbuckle or `Microsoft.AspNetCore.OpenApi` + Swagger UI / Scalar.
 - Validation: FluentValidation. Errors: RFC 7807 `ProblemDetails`.
-- Logging (proposed, ADR 0012 / D-18 - replaces Serilog): `Microsoft.Extensions.Logging`
-  (`ILogger`, source-generated `[LoggerMessage]`) with the built-in JSON console
-  formatter to stdout and the OpenTelemetry logging provider (OTLP);
-  `correlation.id` in a log scope on every record; PII redaction via
-  `Microsoft.Extensions.Compliance.Redaction`. Fallback if Anton keeps Serilog:
-  Serilog JSON console + `Serilog.Sinks.OpenTelemetry`.
+- Logging (human decision at G2 2026-12-06, D-18, ADR 0012): **Serilog**
+  (`Serilog.AspNetCore`, application code logs through `ILogger<T>` /
+  `[LoggerMessage]`) with the compact JSON formatter to stdout and
+  **`Serilog.Sinks.OpenTelemetry`** (OTLP to the collector when
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set); `correlation.id` pushed into
+  `LogContext` by middleware (`Enrich.FromLogContext`), trace/span ids from the
+  active `Activity`; PII redaction via destructuring policies + `[NotLogged]`-style
+  masking of e-mail, phone, names and tokens.
+- Service-to-service HTTP clients (human decision at G2 2026-12-06, D-15, ADR 0008):
+  **Kiota C#** from M5 (`Microsoft.Kiota.Bundle`, MIT) generated from
+  provider-owned OpenAPI documents and wrapped behind application ports
+  (e.g. `PricingServiceClient : IPricingProvider`); Kiota retry/redirect
+  handlers not attached, resilience via `Microsoft.Extensions.Http.Resilience`
+  (ADR 0008). The SPA keeps Orval.
 - Observability (human decision 2026-12-06, D-07, ADR 0012): **full OpenTelemetry**
   (traces, metrics, logs) via the OpenTelemetry .NET SDK (`OpenTelemetry.Extensions.Hosting`,
   OTLP exporter, ASP.NET Core / HttpClient / runtime instrumentation, `Npgsql`
@@ -33,8 +41,11 @@ NuGet with Central Package Management (`Directory.Packages.props`); npm.
   instrumentation) -> **OpenTelemetry Collector contrib** (pinned) whose first
   exporter is the **file exporter** (OTLP JSON lines, 14-day rotation).
   **Datadog exporter + connector: supported but not configured** (collector
-  config fragment, enabled only with `DD_API_KEY`). No Grafana/LGTM or Aspire
-  dashboard containers.
+  config fragment, enabled only with `DD_API_KEY`). Optional local viewer
+  (D-19, G2 2026-12-06): **Aspire dashboard** standalone container
+  (`mcr.microsoft.com/dotnet/aspire-dashboard`, pinned tag, MIT) in the opt-in
+  compose profile `viewer`, fed by the same collector, bound to `127.0.0.1`
+  only; never in the default stacks. No Grafana/LGTM containers.
 - Auth: `Microsoft.AspNetCore.Authentication.JwtBearer` (mock issuer, demo users).
 - Health: `Microsoft.Extensions.Diagnostics.HealthChecks` (+ `AspNetCore.HealthChecks.NpgSql`).
 - Rate limiting: built-in `Microsoft.AspNetCore.RateLimiting`.
@@ -59,18 +70,20 @@ the same environment variables** (no application code knows which one is used):
 
 - **Option A - Docker Compose (default)**, source of truth for the mandatory
   stack: `docker compose up` (core) / `docker compose --env-file deploy/full.env up` (full).
-- **Option B - local Kubernetes** (human decision 2026-12-06, D-20, ADR 0020):
+- **Option B - local Kubernetes** (human decision 2026-12-06, D-20, ADR 0020; delivered after M5, D-24):
   kind cluster provisioned by **Terragrunt** driving **OpenTofu** (Terraform-compatible
   HCL), one umbrella Helm chart (`deploy/k8s/charts/hotel`) + a data chart,
   official upstream images, NetworkPolicies mirroring the compose networks:
-  `pwsh scripts/k8s.ps1 up [-Profile core|full] [-Datadog]`, or
+  `pwsh scripts/k8s.ps1 up [-Profile core|full] [-Datadog] [-Viewer]`, or
   `terragrunt run --all apply` in `deploy/k8s/live/local`.
 
 CI/CD on GitHub Actions; images published to GHCR on version tags. No paid
 cloud resources unless the human decides otherwise (reference cloud: ECS Fargate,
-EKS documented as a variant - D-21).
+documentation only - D-06; EKS documented as a variant - D-21, both decided at G2
+2026-12-06). Option B is delivered as F-47 **after M5** (D-24); Compose is the
+only deployment path until then.
 
-### 4.1 Deployment tooling (option B; pinned in `deploy/k8s/versions.hcl`)
+### 4.1 Deployment tooling (option B, after M5; pinned in `deploy/k8s/versions.hcl`)
 | Tool | Version (baseline 2026-12) | Notes |
 |------|----------------------------|-------|
 | kind | v0.33.x; node image `kindest/node:v1.37.x` pinned by digest | Default CNI (kindnet) enforces NetworkPolicy |
@@ -103,11 +116,11 @@ EKS documented as a variant - D-21).
 | MassTransit | Human decision 2026-12-06 (v9+ is commercially licensed; v8 support window ends 2026) | `RabbitMQ.Client` + in-house outbox/inbox (ADR 0006) |
 | Vendor telemetry agents or SDKs in service images (`dd-trace-dotnet`, Datadog RUM, App Insights SDK) | Human decision 2026-12-06 (D-07): full OpenTelemetry; Datadog only as an optional collector exporter; RUM would widen CSP | OpenTelemetry SDKs -> OTel Collector (ADR 0012) |
 | Runtime CSS-in-JS that injects `<style>` (AntD runtime mode, `antd-style`, styled-components) | Breaks the strict CSP `style-src 'self'` (ADR 0016) | AntD `zeroRuntime` + extracted CSS, CSS Modules |
-| `FromSqlRaw` / `ExecuteSqlRaw` / `SqlQueryRaw`, or any SQL built by string concatenation / interpolation outside the parameterising APIs (proposed, ADR 0018) | SQL injection (T-16) | LINQ; `FromSql` / `SqlQuery` / `ExecuteSql` with interpolated parameters; `migrationBuilder.Sql` for DDL |
-| Dynamic SQL in PL/pgSQL built by concatenation (`EXECUTE '...' \|\| p`) (proposed, ADR 0018) | Injection inside the database | Static SQL; `format('%I', ...)` + `EXECUTE ... USING` if unavoidable |
-| `SECURITY DEFINER` routine without pinned `search_path`, granted to `PUBLIC`, or owned by `booking_migrator` / a superuser (proposed, ADR 0018) | Privilege escalation (T-52) | `SECURITY INVOKER`; reviewed definer routine with a `NOLOGIN` minimal owner, `SET search_path = pg_catalog, public, pg_temp`, `REVOKE ... FROM PUBLIC` |
-| Business rules (pricing, stay validation, status transitions) in stored procedures / triggers (proposed, ADR 0018) | Splits the aggregate; untestable by unit tests (ADR 0003) | Domain layer; the database keeps declarative integrity (constraints, exclusion, checks, append-only triggers) |
-| Migrations that read routine SQL from a mutable file at apply time (proposed, ADR 0018) | Silently changes a merged migration | Full `CREATE OR REPLACE` text embedded in each new migration |
+| `FromSqlRaw` / `ExecuteSqlRaw` / `SqlQueryRaw`, or any SQL built by string concatenation / interpolation outside the parameterising APIs (ADR 0018) | SQL injection (T-16) | LINQ; `FromSql` / `SqlQuery` / `ExecuteSql` with interpolated parameters; `migrationBuilder.Sql` for DDL |
+| Dynamic SQL in PL/pgSQL built by concatenation (`EXECUTE '...' \|\| p`) (ADR 0018) | Injection inside the database | Static SQL; `format('%I', ...)` + `EXECUTE ... USING` if unavoidable |
+| `SECURITY DEFINER` routine without pinned `search_path`, granted to `PUBLIC`, or owned by `booking_migrator` / a superuser (ADR 0018) | Privilege escalation (T-52) | `SECURITY INVOKER`; reviewed definer routine with a `NOLOGIN` minimal owner, `SET search_path = pg_catalog, public, pg_temp`, `REVOKE ... FROM PUBLIC` |
+| Business rules (pricing, stay validation, status transitions) in stored procedures / triggers (ADR 0018) | Splits the aggregate; untestable by unit tests (ADR 0003) | Domain layer; the database keeps declarative integrity (constraints, exclusion, checks, append-only triggers) |
+| Migrations that read routine SQL from a mutable file at apply time (ADR 0018) | Silently changes a merged migration | Full `CREATE OR REPLACE` text embedded in each new migration |
 | Committing IaC state (`*.tfstate`, `*.tfstate.backup`), plan files, `.terraform/`, `.terragrunt-cache/`, kubeconfigs, or `*.tfvars` / `env.hcl` values containing secrets (ADR 0020) | State and kubeconfig hold credentials (T-57, T-58) | Git-ignored local state encrypted by OpenTofu; secrets generated by IaC or passed from the shell |
 | `:latest` or unpinned image tags, unpinned chart versions, missing `.terraform.lock.hcl` / `Chart.lock` (ADR 0020) | Non-reproducible deploys, supply chain (T-59) | Version tags + digests, pinned charts, committed lock files |
 | Bitnami charts and images (ADR 0020) | 2025 catalog changes: free images limited, legacy archive without updates | Official upstream images (`postgres`, `redis`, `rabbitmq`, `axllent/mailpit`, `otel/...`) and own chart templates |

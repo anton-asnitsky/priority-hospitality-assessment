@@ -1,6 +1,6 @@
 # ADR 0004 - Service decomposition and evolution
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06) - D-10: `analytics-api` (M6) and `loyalty-api` (M7) approved as separate deployables
 - **Date:** 2026-12-06
 - **Deciders:** `arch-architecture-lead` (approver), `arch-software-architect` (author), `arch-cloud-architect`, `dev-tech-leader`; Anton at G2 (scope-relevant)
 - **Traces:** R-01..R-14, R-32, B-02, B-06, B-07, B-08, B-09, B-10, B-15, B-23; F-13, F-50, F-52, F-53, F-68, F-70, F-71, F-72
@@ -94,6 +94,9 @@ consolidation).
 - Bad: more containers locally from M5 (gateway, Redis, RabbitMQ, Mailpit, 4
   more services); the cloud architect keeps compose profiles so reviewers can
   run `core` only.
+- Decided by Anton at G2, 2026-12-06 (D-10): the two additional deployables
+  `analytics-api` (M6) and `loyalty-api` (M7) are approved; each is a compose
+  profile and the core stack stays at three containers plus `migrate`.
 - Risk: seams added in M1 could look like speculative generality; each one is
   limited to an interface + one implementation and is justified in this ADR.
 

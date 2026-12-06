@@ -2,7 +2,7 @@
 
 > **Owner:** `arch-software-architect` - **Reviewers:** `dev-tech-leader`, `arch-security-architect`
 > **AI-DLC:** Inception 2.8 Contract Design - **Issue:** F-32
-> **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
+> **Status:** Approved at gate **G2** by Anton, 2026-12-06 - **Date:** 2026-12-06
 > Decisions: [ADR 0006](../adr/0006-async-messaging-with-outbox.md) (messaging),
 > [ADR 0007](../adr/0007-event-sourced-audit-and-cqrs.md) (event store),
 > [ADR 0019](../adr/0019-asyncapi-event-contracts.md) (AsyncAPI contract).

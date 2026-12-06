@@ -14,7 +14,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 |------|--------|------|
 | G0 Project setup (AI-DLC, teams, .gitignore) | ✅ Done (PR #38) | 2026-12-06 |
 | G1 Ideation -> Inception (vision; bonus scope decided: all 25 in) | ✅ Approved | 2026-12-06 |
-| G2 Inception -> Construction (features plan, roadmap) | ⬜ | |
+| G2 Inception -> Construction (features plan, roadmap, architecture D-01..D-24) | ✅ Approved | 2026-12-06 |
 | G4 Submission | ⬜ | |
 
 
@@ -55,7 +55,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-30 | README with setup instructions | Must | 0.15 | | | | Dev | [#17](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/17) | ⬜ |
 | F-31 | OpenAPI / Swagger documentation | Must | 0.15 | | | | Dev | [#18](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/18) | ⬜ |
-| F-32 | Architecture overview, diagram, ADRs | Must | 0.25 | 2026-12-06 | | | Architecture | [#19](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/19) | 🟨 |
+| F-32 | Architecture overview, diagram, ADRs | Must | 0.25 | 2026-12-06 | 2026-12-06 | 2.25 | Architecture | [#19](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/19) | ✅ |
 | F-33 | Test coverage report | Must | 0.1 | | | | Dev | [#20](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/20) | ⬜ |
 | F-34 | Idempotent SQL migration scripts | Must | 0.05 | | | | DBA | [#21](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/21) | ⬜ |
 
@@ -84,8 +84,11 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 
 ## M6 Experience & compliance
 
+F-47 is delivered first in M6, after M5 (Anton, D-24).
+
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
+| F-47 | Local Kubernetes deployment with Terragrunt/OpenTofu (option B) | Could | 3.5 | | | | DevOps | [#49](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/49) | ⬜ |
 | F-60 | English + Hebrew with RTL | Could | 2 | | | | Product | [#32](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/32) | ⬜ |
 | F-61 | Advanced search filters (room type, price range) | Could | 1 | | | | Dev | [#33](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/33) | ⬜ |
 | F-62 | GDPR data export & erasure | Could | 1 | | | | Security | [#34](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/34) | ⬜ |
@@ -111,3 +114,4 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | 2026-12-06 | Roadmap created by the product team; 37 issues across milestones M0-M6 |
 | 2026-12-06 | Added time management fields (Original Estimate, Started At, Ended At, Actual) for planned vs actual tracking |
 | 2026-12-06 | Anton: all 25 bonuses in scope. Added F-53..F-55 (M5), F-66..F-68 (M6), new milestone M7 with F-70..F-72; 46 issues total |
+| 2026-12-06 | F-32 architecture merged (PR #48); **G2 approved by Anton** (D-01..D-24). Added F-47 local Kubernetes option B (M6, after M5 per D-24); re-estimates: F-52 +1-1.5 h (in-house messaging, D-01), F-64 +0.5 h (local viewer, D-19); 47 issues total |

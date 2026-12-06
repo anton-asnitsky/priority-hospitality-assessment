@@ -2,7 +2,7 @@
 
 > **Owner:** `arch-security-architect` - **Reviewed by:** `arch-architecture-lead`, `security-tech-leader`
 > **AI-DLC:** Inception 2.3 Requirements Analysis (security requirements), 2.8 Contract Design; Construction 3.2/3.3 NFR
-> **Issue:** F-32 - **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
+> **Issue:** F-32 - **Status:** Approved at gate **G2** by Anton, 2026-12-06 (residual risks accepted - section 6) - **Date:** 2026-12-06
 > **Related:** [ADR 0014 Identity & access](../architecture/adr/0014-identity-and-access.md) -
 > [ADR 0015 GDPR erasure with event sourcing](../architecture/adr/0015-gdpr-erasure-with-event-sourcing.md) -
 > [ADR 0016 Edge protection](../architecture/adr/0016-edge-protection-rate-limiting-and-headers.md) -
@@ -16,7 +16,7 @@ control that has a named verification (test, CI gate or review) in
 ## 1. Scope and assumptions
 | In scope | Out of scope |
 |----------|--------------|
-| Full target topology incl. all bonuses (B-01..B-25): React SPA/PWA, YARP gateway, booking-api (REST, `/api/auth/token`, SignalR hub, outbox, `/internal/*`), pricing-api, notification-worker, analytics-api (M6), loyalty-api (M7), PostgreSQL, Redis, RabbitMQ, Mailpit, OpenTelemetry (collector, telemetry files, optional Datadog export - ADR 0012), GitHub Actions -> GHCR; **deployment option B** (local kind cluster, Terragrunt + OpenTofu state, Helm charts, NetworkPolicies - [ADR 0020](../architecture/adr/0020-local-kubernetes-with-terragrunt.md)) | Payments, real IdP, real email delivery, cloud hosting (described as an option only), physical / host OS security, developer workstation compromise |
+| Full target topology incl. all bonuses (B-01..B-25): React SPA/PWA, YARP gateway, booking-api (REST, `/api/auth/token`, SignalR hub, outbox, `/internal/*`), pricing-api, notification-worker, analytics-api (M6), loyalty-api (M7), PostgreSQL, Redis, RabbitMQ, Mailpit, OpenTelemetry (Serilog + OTel SDK, collector, telemetry files, optional Datadog export, opt-in local Aspire dashboard viewer - ADR 0012), GitHub Actions -> GHCR; **deployment option B** (local kind cluster, Terragrunt + OpenTofu state, Helm charts, NetworkPolicies - [ADR 0020](../architecture/adr/0020-local-kubernetes-with-terragrunt.md), delivered after M5) | Payments, real IdP, real email delivery, cloud hosting (described as an option only), physical / host OS security, developer workstation compromise |
 
 Assumptions: A-05 mock JWT with hard-coded demo users is a **fixed** constraint;
 deployment target is local: `docker compose` (option A, default) or a local kind
@@ -143,7 +143,7 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 | T-05 | `/api/auth/token` | I | **User enumeration** via error text or timing | Identical 401 ProblemDetails; hash verification against a dummy hash for unknown users (constant work) | F-11 | Low |
 | T-06 | Gateway | S | Client IP spoofed via `X-Forwarded-For` to dodge rate limits | Gateway overwrites forwarding headers; services trust `ForwardedHeaders` only from the gateway (`KnownProxies`) | F-50, F-46 | Low |
 | T-07 | Gateway | E | Identity headers (`X-User-Id`, `X-Role`) injected by a client and trusted downstream | Gateway strips inbound `X-User-*`; services derive identity **only** from the validated JWT | F-50 | Low |
-| T-08 | Gateway | E, I | Internal surfaces reachable (Swagger, `/health/ready` detail, `/metrics`, RabbitMQ / Mailpit / OTel UIs) | Route allow-list; Swagger Development-only; health detail internal; management UIs bound to `127.0.0.1`, never routed | F-50, F-40, F-41 | Low |
+| T-08 | Gateway | E, I | Internal surfaces reachable (Swagger, `/health/ready` detail, `/metrics`, RabbitMQ / Mailpit UIs, the opt-in telemetry viewer) | Route allow-list; Swagger Development-only; health detail internal; management UIs bound to `127.0.0.1`, never routed | F-50, F-40, F-41 | Low |
 | T-09 | Gateway | D | Floods on availability search, login, mutations; slowloris; large bodies | Rate-limit policies, body/header limits, Kestrel timeouts (ADR 0016) | F-46, F-50 | Medium -> RR-10 |
 | T-10 | Identity | R | Shared public demo accounts make actions non-attributable to a person | AuditLog/events record `sub`, role, correlation id; documented limitation | F-18, F-54 | Accepted -> RR-01 |
 
@@ -195,9 +195,9 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 ### 5.5 Observability and supply chain
 | ID | Element | STRIDE | Threat | Mitigation | Owner | Residual |
 |----|---------|--------|--------|------------|-------|----------|
-| T-43 | Logs, traces | I | **PII / secrets in logs**: email, phone, JWT, passwords, connection strings, SQL parameters | Source-generated `[LoggerMessage]` + `Microsoft.Extensions.Compliance` data classification with an erasing redactor for guest PII; no request-body logging on auth/guest routes; no header capture; `Authorization` and `access_token` (`url.query` on `/hubs/*`, `/api/auth/*`) dropped; collector `transform/redact` processor masks e-mail / JWT patterns for every exporter; Npgsql without parameter values; `EnableSensitiveDataLogging` never on outside Development; CI scan of the telemetry files ([ADR 0012](../architecture/adr/0012-observability-opentelemetry.md) section 3) | F-42, F-64 | Low |
+| T-43 | Logs, traces | I | **PII / secrets in logs**: email, phone, JWT, passwords, connection strings, SQL parameters | Logging pipeline per D-18: `[LoggerMessage]` methods with ids, written by **Serilog** (stdout JSON + `Serilog.Sinks.OpenTelemetry`); Serilog destructuring policies mask guest name, e-mail and phone and drop token-like properties, plus a masking enricher for e-mail / JWT-shaped values; `UseSerilogRequestLogging` without query strings; no request-body logging on auth/guest routes; no header capture; `Authorization` and `access_token` (`url.query` on `/hubs/*`, `/api/auth/*`) dropped; collector `transform/redact` processor masks e-mail / JWT patterns for every exporter; Npgsql without parameter values; `EnableSensitiveDataLogging` never on outside Development; CI scan of the telemetry files ([ADR 0012](../architecture/adr/0012-observability-opentelemetry.md) section 3) | F-42, F-64 | Low |
 | T-44 | Logs | T, R | **Log injection** (CRLF, forged entries) via `X-Correlation-ID` or input | JSON formatter escapes; correlation id validated (`^[A-Za-z0-9-]{1,64}$`) else regenerated | F-42 | Low |
-| T-45 | OTel collector | I, S, D | Unauthenticated OTLP receiver: a rogue client reads nothing but can inject forged telemetry or flood it; (no telemetry UI ships - D-07) | Collector ports not published to the host, `observability` network only; `memory_limiter`; the only internet-facing path is the optional `POST /otlp/v1/logs` gateway route (rate limited, 8 KB, attribute allow-list); telemetry is never used for authorisation or audit (AuditLog is the record) | F-64, F-50 | Low -> RR-13 |
+| T-45 | OTel collector, opt-in viewer (Aspire dashboard, D-19) | I, S, D | Unauthenticated OTLP receiver: a rogue client reads nothing but can inject forged telemetry or flood it. With the `viewer` profile: the dashboard UI runs **without authentication** and shows logs, traces and metrics (pseudonymous ids, correlation ids, SQL text) to anyone who can reach its port; its OTLP ingest could be fed forged data | Collector ports not published to the host, `observability` network only; `memory_limiter`; the only internet-facing path is the optional `POST /otlp/v1/logs` gateway route (rate limited, 8 KB, attribute allow-list). Viewer: opt-in profile, never in the default or `full` stack or the cloud design; UI published on `127.0.0.1:18888` only (Kubernetes: `kubectl port-forward` only, no NodePort); OTLP ingest not published and protected by an API key; fed after the collector's `transform/redact` processor; in-memory only; never routed by the gateway. Telemetry is never used for authorisation or audit (AuditLog is the record) | F-64, F-50 | Low -> RR-13 |
 | T-53 | Telemetry files at rest (`observability/data/*.jsonl`, CI artifacts) | I | Files on the host or in CI artifacts expose pseudonymous ids, IPs, SQL text or a missed PII value; files shared in an issue or PR | Redaction at source and in the collector (T-43); directory 0700, collector runs as the host user, git-ignored path, gitleaks covers accidental commits; rotation `max_days: 14`, CI `retention-days: 14`; files never attached unredacted (ADR 0012 rule 3); CI scan for e-mail / phone / JWT / demo-name patterns | F-64, F-43 | Low (local, demo data) |
 | T-54 | Datadog export (DF17) | I, S | **Datadog API key leak** (repo, `docker inspect`, logs) lets others write to the account; telemetry including pseudonymous personal data leaves for a third-party processor | Key never committed (`.env.example` placeholder only, gitleaks); passed only to the collector container, Secrets Manager in cloud; separate `DD_APP_KEY` only for the provisioning script; egress processor drops IPs and user agents; Datadog off by default and enabled per environment by decision; DPA / EU site (`DD_SITE=datadoghq.eu`) before real data | F-64 | Medium when enabled -> RR-15 |
 | T-46 | CI (DF13) | T | **Supply chain**: compromised action, typosquatted or malicious package update | Actions pinned by commit SHA; Dependabot; dependency-review; lock files (`npm ci`, NuGet lock files); CodeQL | F-43, F-02 | Medium -> RR-12 |
@@ -218,9 +218,11 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 | T-60 | kind node, NodePorts, hostPath | E, I | Edge ports exposed to the LAN; the kind node is a **privileged** container (kind design) so a container escape reaches the Docker host; a pod mounting arbitrary `hostPath` reads the host | `extraPortMappings` bound to `127.0.0.1` only, two ports (3000, 8080); management UIs only via `kubectl port-forward` (loopback); no pod spec uses `hostPath` (forbidden by `restricted`); the only host mount is an admin-created PV limited to `<repo>/observability/data`, consumed via PVC by the collector; images non-root | F-47 | Low locally -> RR-16 |
 
 ## 6. Residual risks requiring Anton's acceptance
-Nothing below is silently accepted. Each needs an explicit "accepted" (or a
-change request) at gate **G2**; accepted items are copied into
-`aidlc/spaces/default/memory/project.md` under *Decided*.
+**Accepted by Anton 2026-12-06** at gate G2 (D-11): RR-01..RR-17 as documented
+below, with their revisit triggers, for the local-only assessment; for RR-14
+dietary data is stored as coded values, no free text. Recorded in
+`aidlc/spaces/default/memory/project.md` under *Decided*. A new residual risk, or
+one whose revisit trigger fires, needs a new explicit acceptance.
 
 | ID | Residual risk | Why it remains | Compensating controls | Revisit when |
 |----|---------------|----------------|-----------------------|--------------|
@@ -229,15 +231,15 @@ change request) at gate **G2**; accepted items are copied into
 | RR-03 | **No TLS locally**: HTTP on localhost and plaintext inside the compose network (tokens, PII, SMTP) | Local-only target; cert management adds friction for reviewers | Ports bound to `127.0.0.1`; demo data only; TLS + HSTS designed for cloud | Any hosted environment |
 | RR-04 | **No encryption at rest locally** (Docker volumes for PostgreSQL, RabbitMQ, Redis) | Local-only; demo data | No real PII; volumes on reviewer machine; cloud uses encrypted managed storage | Any hosted environment |
 | RR-05 | **Stateless bearer tokens**: a stolen token works until expiry (30 min); page reload forces re-login (in-memory token, no refresh token) | No refresh/rotation infrastructure in a mock issuer | Short lifetime, `aud` binding, CSP, optional `jti`/subject deny-list | Real IdP or BFF pattern |
-| RR-06 | **403 (not 404)** for another guest's booking reveals that the id exists (F-14/F-16 acceptance criteria) | Product chose explicit 403 | Non-sequential UUIDv7 ids make discovery impractical ([ADR 0017](../architecture/adr/0017-public-identifiers-uuidv7.md)); rate limits | Gate G2 - alternative is 404 |
+| RR-06 | **403 (not 404)** for another guest's booking reveals that the id exists (F-14/F-16 acceptance criteria) | Product chose explicit 403; kept by Anton at G2 (D-04) | Non-sequential UUIDv7 ids make discovery impractical ([ADR 0017](../architecture/adr/0017-public-identifiers-uuidv7.md)); rate limits | Product asks for 404 instead, or ids become guessable |
 | RR-07 | **PWA offline data at rest** in browser storage is unencrypted and readable on a shared device | Browser storage has no usable at-rest encryption without a user secret | Minimal fields, per-user, wiped on logout, 7-day TTL, no token persisted | F-67 refinement |
 | RR-08 | **SignalR `access_token` in query string** (browser WebSocket API cannot set headers) | Platform limitation | Hub-path only, log/trace redaction, 30-min lifetime, TLS in cloud | - |
 | RR-09 | **Network-based service trust locally**: no mTLS, no signed messages; a compromised container with broker/DB credentials can call internal APIs or publish events | Local-only; mesh/PKI out of proportion | Per-service least-privilege credentials, internal network, schema validation, quote bounds | Cloud: client-credentials tokens or mTLS + HMAC message signing |
 | RR-10 | **Rate limits are per instance and IP-based**: bypassable with many IPs; NAT users share a bucket; no WAF / bot protection | No distributed limiter or WAF locally | Per-user limits for authenticated calls; business caps (max active bookings) | Multi-instance deployment -> Redis-backed limiter + WAF |
 | RR-11 | **GDPR erasure is not absolute**: pseudonymous ids stay in event store / AuditLog for the retention period (7 years); already-sent emails, Mailpit, container logs and (cloud) backups are not purged instantly | Append-only audit (B-21) + accounting retention (Art. 17(3)(b)) | PII-free events, anonymised `Guests` row, erased-id tombstone re-applied after restore (ADR 0015) | Legal review before real data |
 | RR-12 | **Supply chain**: third-party actions, packages and base images are trusted after scanning; image signatures/provenance not verified at `docker compose pull` or `kind load`; option B adds Terraform providers, Helm charts and tool binaries (T-59) | No admission control locally | SHA-pinned actions, lock files (incl. `.terraform.lock.hcl`, `Chart.lock`), digest-pinned images, checksum-verified tool downloads, Trivy, SBOM + provenance attestations | Cloud deploy -> verify attestations before deploy (admission policy) |
-| RR-13 | **Management UIs and the OTLP receiver unauthenticated locally** (RabbitMQ management, Mailpit, OTel collector OTLP ports; no telemetry UI ships after D-07) | Developer convenience | UIs bound to `127.0.0.1`; collector ports not published; nothing routed by the gateway except the optional, rate-limited browser-log route | Any hosted environment (collector OTLP with TLS / bearer auth extension) |
-| RR-14 | **Dietary preferences (special-category data) stored in plaintext** in PostgreSQL | Column-level encryption adds key management for a demo | Explicit consent, restricted access, excluded from events / logs / cache / staff export | Before real data |
+| RR-13 | **Local UIs and the OTLP receiver unauthenticated** (RabbitMQ management, Mailpit, OTel collector OTLP ports, and - only with the opt-in `viewer` profile (D-19) - the Aspire dashboard UI in `Unsecured` frontend mode) | Developer convenience; a login token per start would hinder the demo | UIs bound to `127.0.0.1` (option B: `kubectl port-forward` only); collector and viewer OTLP ports not published, viewer OTLP behind an API key; viewer in-memory, fed only redacted telemetry, never in the default/`full` stack or the cloud; nothing routed by the gateway except the optional, rate-limited browser-log route | Any hosted or shared environment (collector OTLP with TLS / bearer auth extension; viewer only with `BrowserToken` or OIDC auth, or not at all) |
+| RR-14 | **Dietary preferences (special-category data) stored in plaintext** in PostgreSQL | Column-level encryption adds key management for a demo | Explicit consent, restricted access, excluded from events / logs / cache / staff export; stored as **coded values, no free text** (condition of the G2 acceptance) | Before real data |
 | RR-15 | **Telemetry leaves to a third party when Datadog is enabled** (human decision D-07: supported, not configured): pseudonymous user ids, correlation ids, SQL text and error messages are processed by Datadog (a GDPR processor; possibly outside the EU) and retained per the account's plan, which may exceed 14 days | Datadog is a SaaS backend by nature | Off by default; redaction before every exporter; IPs and user agents dropped on egress; key only in the collector; per-environment decision; EU site and a DPA before any real data; shortest log retention plan | First time Datadog is enabled for any environment with non-demo data |
 | RR-16 | **Option B local cluster is development-grade**: kind node runs as a privileged container; Kubernetes Secrets unencrypted in etcd; admin kubeconfig on disk; no admission policy engine beyond Pod Security Admission; single node, no HA | kind's architecture; a local demo cluster (D-20) | Loopback-only ports, no SA tokens / RBAC for workloads, PSA restricted for apps, default-deny NetworkPolicies, demo data only, cluster deleted by `scripts/k8s.ps1 down` | Any shared or hosted cluster -> managed control plane (EKS/AKS) with KMS secret encryption, workload identity, External Secrets and admission policies |
 | RR-17 | **Option B IaC state holds generated credentials**; the state-encryption passphrase sits on the same disk; with Terraform (no state encryption) the state is plaintext | Local backend chosen for a zero-setup reviewer run | OpenTofu state encryption against accidental sharing, git-ignore + gitleaks, short-lived local credentials, Datadog key never in state | Any remote or shared state -> remote backend with encryption, locking and access control (e.g. S3 + KMS) |
@@ -245,8 +247,8 @@ change request) at gate **G2**; accepted items are copied into
 ## 7. Security review status of architecture artifacts
 | Artifact | Status |
 |----------|--------|
-| ADR 0014, 0015, 0016 (this role) | Proposed - awaiting G2. ADR 0015 rule 2 amended at consolidation (no PII in notification messages) |
-| ADR 0003-0013, 0017, OpenAPI contract, event schemas | **Cross-checked against ADR 0014-0016 by `arch-architecture-lead` at consolidation (2026-12-06)** - lightweight review: auth policy per operation, ownership rule, PII fields, rate-limit policy, error model. Findings fixed in the same change (list below). A full review by `arch-security-architect` is still due before G2 sign-off |
+| ADR 0014, 0015, 0016 (this role) | **Accepted (G2, 2026-12-06).** ADR 0015 rule 2 amended at consolidation (no PII in notification messages); ADR 0016 nonce contingency pre-approved (D-14) |
+| ADR 0003-0013, 0017-0020, OpenAPI contract, event schemas | **Accepted (G2, 2026-12-06)** after a lightweight cross-check against ADR 0014-0016 by `arch-architecture-lead` at consolidation - auth policy per operation, ownership rule, PII fields, rate-limit policy, error model; findings fixed in the same change (list below). The per-item re-confirmations by `arch-security-architect` (T-43/T-45/T-52..T-60, RR-15..RR-17, Serilog redaction and the viewer profile) are carried as Construction follow-ups and done in the review of F-42, F-47, F-64 and F-10 |
 
 **Contradictions found and fixed at consolidation**
 
@@ -261,7 +263,7 @@ change request) at gate **G2**; accepted items are copied into
 | 7 | Deployment view kept "JWT validation material" (shared HS256 secret) in gateway and pricing-api | Deployment 4.2 and ADR 0010 aligned with ADR 0014: ES256 + JWKS from M5, validators hold no secret |
 | 8 | ADR 0015 erasure step evicted "Redis keys tagged with the guest id", but ADR 0013 caches only anonymous data | Step removed; nothing guest-specific is cached |
 | 9 | Event-store / AuditLog append-only and separate DB roles were stated differently across docs | ADR 0007 and `services.md` now state: `INSERT, SELECT` only for `booking_app` + rejecting trigger; DDL only via `booking_migrator` in the `migrate` container |
-| 10 | Anton's direction (2026-12-06) to consider routine-only data access | [ADR 0018](../architecture/adr/0018-database-access-via-routines.md) (proposed): EF Core + per-table grants, routines for availability and outbox claim only, `SECURITY INVOKER` default; T-16 and T-31 extended, T-52 added. `arch-security-architect` to re-confirm before G2 |
+| 10 | Anton's direction (2026-12-06) to consider routine-only data access | [ADR 0018](../architecture/adr/0018-database-access-via-routines.md) (accepted at G2, D-17): EF Core + per-table grants, routines for availability and outbox claim only, `SECURITY INVOKER` default; T-16 and T-31 extended, T-52 added. `arch-security-architect` to re-confirm before G2 |
 
 **Human decisions applied 2026-12-06:** (a) no MassTransit - ADR 0006 now uses
 the official `RabbitMQ.Client` with an in-house outbox/inbox; T-38/T-39 updated,
@@ -277,8 +279,17 @@ kind cluster provisioned by Terragrunt + OpenTofu next to Compose
 ([ADR 0020](../architecture/adr/0020-local-kubernetes-with-terragrunt.md)) -
 new trust boundary TB7 (developer IaC run and local control plane), new
 asset/PII rows (IaC state, kubeconfig), threats T-55..T-60, residual risks
-RR-16, RR-17; RR-12 extended to providers and charts. `arch-security-architect`
-to re-confirm all four before G2.
+RR-16, RR-17; RR-12 extended to providers and charts.
+
+**G2 decisions applied 2026-12-06 (Anton):** residual risks RR-01..RR-17
+accepted (D-11, section 6); 403 kept (D-04, RR-06); nonce fallback pre-approved
+(D-14, T-27); **Serilog kept** for logging (D-18) - T-43 now names Serilog
+destructuring policies and the masking enricher as the source-side redaction,
+the collector `transform/redact` stays the second line; **opt-in Aspire
+dashboard viewer** (D-19) - no new trust boundary (inside the `observability`
+network, loopback UI), folded into T-45 and RR-13; option B delivered after M5
+(D-24) - T-55..T-60 apply from F-47; Kiota C# clients for service-to-service
+calls (D-15) - no change to DF6/DF15 trust, Kiota retry/redirect handlers off.
 
 Confirmed consistent (no change needed): no PII in events (ADR 0006/0007, schemas);
 same-origin SPA with CORS only for the Vite dev origin (ADR 0009/0010/0016);

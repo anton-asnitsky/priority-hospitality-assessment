@@ -1,6 +1,6 @@
 # ADR 0016: Edge protection - rate limiting, security headers, CORS and request limits
 
-- **Status:** Proposed - awaiting gate G2
+- **Status:** Accepted (G2, 2026-12-06) - CSS nonce contingency pre-approved (D-14)
 - **Date:** 2026-12-06
 - **Deciders:** Anton (approver), `arch-architecture-lead`
 - **Author:** `arch-security-architect` - **Consulted:** `arch-cloud-architect`, `devops-tech-leader`, `security-tech-leader`
@@ -93,7 +93,11 @@ exfiltration, weakens T-27). **Contingency (D-14):** if the M2 spike shows
 injection that cannot be switched off, the frontend nginx emits a per-response
 nonce in `index.html` and in `style-src 'self' 'nonce-<value>'` for the HTML
 document (passed to `ConfigProvider csp={{ nonce }}`); the gateway passes that
-header through for `/` only. This amendment needs `arch-security-architect` sign-off.
+header through for `/` only. **Pre-approved by Anton at G2, 2026-12-06 (D-14):**
+it may be applied without a further decision if the spike triggers it;
+`arch-security-architect` reviews the implementation (nonce >= 128 bit from a
+CSPRNG, fresh per response, `index.html` served `no-store`). `'unsafe-inline'`
+stays rejected.
 SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 **Observability (2026-12-06, after Anton's decision D-07):** no CSP change. The SPA
 loads no third-party telemetry script; the optional browser telemetry posts to
@@ -114,7 +118,7 @@ would need a third-party `connect-src`, is not used ([ADR 0012](0012-observabili
 | Paging / ranges | `pageSize <= 100`; stay <= 30 nights; date window <= 18 months ahead |
 | Timeouts | Request timeout 30 s; Kestrel `RequestHeadersTimeout` 15 s; `MinRequestBodyDataRate` enforced (slowloris) |
 | SignalR | `MaximumReceiveMessageSize` 32 KB; client timeout 30 s |
-| Gateway routing | Explicit route allow-list; `/health/*` detail, `/metrics`, `/swagger`, broker / Mailpit UIs and the collector (except the optional `POST /otlp/v1/logs`) are not routed |
+| Gateway routing | Explicit route allow-list; `/health/*` detail, `/metrics`, `/swagger`, broker / Mailpit UIs, the opt-in telemetry viewer (Aspire dashboard, D-19, loopback-only) and the collector (except the optional `POST /otlp/v1/logs`) are not routed |
 
 ## Consequences
 - Good: F-46 ships in M4 at the service and is reinforced in M5 at the gateway; brute force, scraping and hoarding are bounded; headers make XSS-to-token-theft and clickjacking harder.

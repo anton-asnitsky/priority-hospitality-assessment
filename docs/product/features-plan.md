@@ -3,7 +3,8 @@
 > **Owner:** `product-owner` - **Reviewed by:** `product-leader`, `dev-tech-leader`,
 > `dba-tech-leader`, `security-tech-leader`, `product-ux-specialist`
 > **AI-DLC:** Inception 2.3 Requirements Analysis, 2.4 User Stories, 2.7 Units Generation
-> **Status:** Proposed - awaiting gate **G2** (Inception -> Construction)
+> **Status:** Approved at gate **G2** by Anton on 2026-12-06 (Inception -> Construction;
+> architecture decisions D-01..D-24 applied below - see [architecture README](../architecture/README.md#decisions-requiring-anton-at-g2))
 
 Conventions: `F-xx` feature id (= GitHub issue `[F-xx]`), MoSCoW priority,
 T-shirt size with a focused-hours estimate (AI-assisted; this is the
@@ -18,7 +19,7 @@ from [`requirements.md`](../assignment/requirements.md).
 | E1 Booking API | The Booking microservice and its data | M1 |
 | E2 Guest web app | The three React pages | M2 |
 | E3 Documentation & submission | Everything a reviewer needs | M3 |
-| E4 Platform & quality | DevOps, security and test bonuses | M4 |
+| E4 Platform & quality | DevOps, security and test bonuses | M4 (F-47 in M6) |
 | E5 Distributed architecture | Gateway, cache, notification & pricing services, messaging, event sourcing, CQRS | M5 |
 | E6 Experience & compliance | RTL, filters, GDPR, perf, monitoring, real-time, PWA, analytics | M6 |
 | E7 Guest & business extensions | Preferences, loyalty, multi-property | M7 |
@@ -54,6 +55,7 @@ from [`requirements.md`](../assignment/requirements.md).
 | F-44 | API integration & E2E test suites | E4 | Should | M (2) | B-19 | Dev (QA) |
 | F-45 | Role-based access (Guest / Staff / Admin) | E4 | Should | S (1) | B-16 | Security |
 | F-46 | Rate limiting on availability search | E4 | Should | XS (0.5) | B-18 | Security |
+| F-47 | Local Kubernetes deployment with Terragrunt/OpenTofu (option B) | E4 | Could | L (3.5) | B-01, B-24, S-08 | DevOps |
 | F-50 | API Gateway (YARP) | E5 | Could | S (1) | B-02 | DevOps |
 | F-51 | Redis caching for availability | E5 | Could | S (1) | B-03 | Dev |
 | F-52 | Notification service via RabbitMQ + mock SMTP | E5 | Could | M (2) | B-07, B-23 | Dev |
@@ -77,6 +79,23 @@ Mandatory path (M0-M3) totals about **5.1 focused hours**, in line with the brie
 5-hour framing (3.5 h build + foundation and documentation).
 **All 25 bonuses (B-01..B-25) are in scope** (decided 2026-12-06) and are delivered
 after M3 as milestones M4-M7; every `B-xx` maps to at least one feature.
+
+**F-47 placement (D-20, D-24):** option B is platform work, so it stays in epic
+**E4 Platform & quality**, but Anton scheduled it **after M5** (D-24) so it deploys
+the full distributed topology once instead of being re-worked per service; it is
+therefore planned as the **first item of milestone M6** (after F-40, F-43 and all
+of M5). It is a Could: Compose (option A) remains the default and the only path
+any mandatory acceptance criterion depends on.
+
+**Re-estimates after G2** (Original Estimates above are unchanged; the deltas are
+recorded on the issues and reviewed in the milestone retros):
+
+| Feature / milestone | Re-estimate | Reason |
+|---------------------|-------------|--------|
+| F-52 (M5) | +1-1.5 h (2 -> ~3-3.5 h); M5 240 -> ~300-330 min | D-01: no MassTransit; in-house outbox/inbox on `RabbitMQ.Client` ([ADR 0006](../architecture/adr/0006-async-messaging-with-outbox.md)) |
+| F-64 (M6) | +0.5 h (1 -> 1.5 h) | D-19: opt-in local dashboard viewer profile fed by the same collector |
+| F-64, F-68 (M6), F-71 (M7) | +0.1-0.25 h each | D-24: chart values + NetworkPolicy rules for option B in their Definition of Done (features delivered after F-47) |
+| F-47 (M6, new) | 3.5 h (Original Estimate) | Includes chart values for the M5 services F-50..F-53 that already exist when it starts |
 
 ---
 
@@ -102,19 +121,20 @@ feature lands in the right place.*
 data can never become inconsistent.*
 - Tables `Rooms`, `Guests`, `Bookings`, `AuditLog` with the brief's columns (additive extras allowed: `HotelId`, concurrency token, `Changes`, `CorrelationId`).
 - Constraints: unique `RoomNumber`, unique `Email`, `CHECK (CheckOut > CheckIn)`, FK guest/room, exclusion constraint against overlapping non-cancelled bookings per room.
-- Seed: Grand Hotel rooms (4 Standard, 4 Deluxe, 4 Suite), demo guests matching demo users.
+- Ids: `Guests.Id`, `Bookings.Id` are UUIDv7 ([ADR 0017](../architecture/adr/0017-public-identifiers-uuidv7.md), D-03); `Rooms.Id` stays an integer. Timestamps stored in UTC; stay dates are calendar dates (D-09).
+- Seed: Grand Hotel rooms (4 Standard, 4 Deluxe, 4 Suite), demo guests with fixed UUIDs matching the demo users.
 - **Given** an empty DB **when** migrations apply **then** schema + seed exist and `Down()` reverts cleanly.
 
 ### F-11 Mock JWT authentication
 *As a guest, I sign in with a demo account so that my bookings are private.*
-- `POST /api/auth/token` with demo credentials -> 200 + JWT (sub = guest id, role claim); wrong credentials -> 401.
+- `POST /api/auth/token` with demo credentials -> 200 + JWT (`sub` = user id, role claim; Guest tokens carry a `guest_id` claim (UUIDv7)); wrong credentials -> 401.
 - All booking/guest endpoints require a valid bearer token (401 otherwise); availability search may be anonymous (decision: **anonymous**, to allow browsing before login).
-- A guest calling `/api/guests/{otherId}/bookings` or another guest's booking -> 403 (IDOR protection).
+- A guest calling `/api/guests/{otherId}/bookings` or another guest's booking -> 403 (IDOR protection; 403 kept over 404 per D-04).
 
 ### F-12 Room availability search
 *As a guest, I want to see which rooms are free for my dates.*
 - `GET /api/rooms/availability?checkin=2027-01-10&checkout=2027-01-13` -> 200 with rooms (id, number, type, nightly price 100, total for stay).
-- Missing/invalid dates, `checkout <= checkin`, `checkin < today`, stay > 30 nights -> 400 ProblemDetails with field errors.
+- Missing/invalid dates, `checkout <= checkin`, `checkin < today` ('today' evaluated in the hotel's time zone - configured for Hotel 1, D-09), stay > 30 nights -> 400 ProblemDetails with field errors.
 - A room with a non-cancelled booking overlapping `[checkin, checkout)` is excluded; a booking ending on `checkin` does not block.
 
 ### F-13 Create booking
@@ -126,7 +146,7 @@ data can never become inconsistent.*
 
 ### F-14 Get and update booking
 - `GET /api/bookings/{id}` -> 200 for owner/staff, 404 unknown, 403 other guest.
-- `PUT /api/bookings/{id} {roomId, checkIn, checkOut}` re-validates availability (excluding itself), recalculates total -> 200; cancelled or past booking -> 409/422; audit `Updated`.
+- `PUT /api/bookings/{id} {roomId, checkIn, checkOut}` re-validates availability (excluding itself), recalculates total -> 200; cancelled or past booking -> 409 `booking_not_modifiable` (422 is reserved for `Idempotency-Key` reuse, M5); audit `Updated`.
 
 ### F-15 Cancel booking
 - `DELETE /api/bookings/{id}` -> 204, status becomes `Cancelled`, room freed for those dates, audit `Cancelled`; already cancelled -> 204 (idempotent); unknown -> 404.
@@ -144,7 +164,8 @@ data can never become inconsistent.*
 
 ### F-20 App shell
 - React Router routes `/search`, `/booking/:id`, `/guest/:id`, `/login`; 404 page; protected routes redirect to `/login` and back.
-- Typed API client from the OpenAPI contract; TanStack Query; global error toast for network failures.
+- Typed API client generated from the OpenAPI contract with Orval (D-15); TanStack Query; Ant Design 6 components (D-13); global error toast for network failures.
+- Dates shown in the hotel's time zone; the API stores UTC (D-09).
 
 ### F-21 `/search`
 - Date-range form with validation mirroring the API (inline messages, submit disabled while invalid); loading skeleton; empty state "No rooms available for these dates"; results as cards (number, type, total price) with **Book** -> creates booking -> navigates to `/booking/:id`.
@@ -159,7 +180,7 @@ data can never become inconsistent.*
 with visible errors; every data fetch shows a loading state; keyboard accessible.
 
 ## E3 Documentation & submission
-- **F-30** README: prerequisites, `docker compose up`, local dev loop, demo users, test commands, links to docs.
+- **F-30** README: prerequisites, `docker compose up`, local dev loop, demo users, test commands, links to docs; a "Choose a deployment option" section: A Compose (default) vs B local Kubernetes (completed by F-47), prerequisites and memory per option ([deployment 10.10](../architecture/deployment.md#1010-choosing-between-option-a-and-option-b-for-reviewers)).
 - **F-31** Swagger UI at `/swagger`, every endpoint with status codes and examples; exported `docs/api/openapi.yaml`.
 - **F-32** `docs/architecture/README.md` with C4 context + container diagrams (mermaid), request flow, key ADRs (DB choice, Clean Architecture, double-booking strategy, auth).
 - **F-33** Coverage report generated in CI (ReportGenerator HTML + summary) and summarised in `docs/quality/coverage.md`.
@@ -171,28 +192,34 @@ Each bonus issue carries headline acceptance criteria, refined when its mileston
 scope). Headline criteria:
 - **F-40** `docker compose up` starts db, api, frontend (+ later gateway/redis/rabbitmq/mailpit) with healthchecks; non-root images.
 - **F-41** `/health/live`, `/health/ready` (DB check) used by compose healthchecks.
-- **F-42** Serilog JSON logs; `X-Correlation-ID` accepted/generated, returned and logged on every line; stored on AuditLog.
+- **F-42** Serilog structured JSON logs (D-18: Serilog kept), exported to OpenTelemetry via `Serilog.Sinks.OpenTelemetry` when the collector is configured; `X-Correlation-ID` accepted/generated, returned and logged on every line; stored on AuditLog.
 - **F-43** CodeQL, dependency review, gitleaks, Trivy; images pushed to GHCR on `v*` tags; GitHub Release with coverage report.
 - **F-44** All six endpoints covered by integration tests (happy + negative), concurrency test, Playwright E2E for 3 journeys.
 - **F-45** Policies Guest/Staff/Admin; staff can view/edit any booking; admin can read audit log.
 - **F-46** Availability search limited (e.g. 30 req/min per IP) -> 429 + `Retry-After`.
+- **F-47** (M6, after M5 per D-24; [ADR 0020](../architecture/adr/0020-local-kubernetes-with-terragrunt.md)) Deployment option B: kind + Terragrunt + OpenTofu + umbrella Helm chart, alongside Compose (option A, default).
+  - **Given** a clean clone with Docker, PowerShell 7, kind, kubectl, OpenTofu and Terragrunt **when** I run `pwsh scripts/k8s.ps1 up` **then** the core stack answers on `http://localhost:3000` with the same demo users as Compose.
+  - **Given** the cluster tooling **when** I run `pwsh scripts/k8s.ps1 up -Profile full` **then** the full stack (gateway, pricing, notification, cache, messaging) answers on `http://localhost:8080`; `pwsh scripts/k8s.ps1 down` removes the cluster.
+  - No image, env var name/value, DNS name or application code differs from Compose; secrets are generated at apply time, IaC state is encrypted and git-ignored.
+  - **Given** default-deny NetworkPolicies **when** the CI negative connectivity test runs **then** blocked paths fail; `iac-lint` (fmt/validate, `helm lint`, kubeconform) passes on PRs touching `deploy/k8s/**`; `k8s-smoke` runs path-filtered + nightly (D-23).
+  - README "Choose a deployment option" section completed (A vs B, prerequisites, memory).
 - **F-50** YARP gateway as the single entry point; routes, CORS, rate limiting at the edge.
 - **F-51** Availability results cached in Redis (short TTL), invalidated on booking changes.
-- **F-52** `BookingConfirmed/Cancelled` events over RabbitMQ to a Notification service that emails via Mailpit.
+- **F-52** `BookingCreated` / `BookingDatesChanged` / `BookingCancelled` events (a booking is Confirmed at creation) over RabbitMQ to a Notification service that emails via Mailpit; in-house transactional outbox/inbox on `RabbitMQ.Client`, no MassTransit (D-01, [ADR 0006](../architecture/adr/0006-async-messaging-with-outbox.md)); events documented in AsyncAPI (D-16); `Idempotency-Key` on `POST /api/bookings` enforced (D-08); no PII in messages.
 - **F-60** i18next EN/HE, language switch, `dir="rtl"`, logical CSS.
 - **F-61** Filter by room type and price range (client + API query params).
 - **F-62** `GET /api/guests/{id}/export` (JSON), `DELETE /api/guests/{id}` anonymises PII, keeps bookings/audit.
 - **F-63** k6 scenarios + results in `docs/quality/performance.md`.
-- **F-64** OpenTelemetry traces/metrics, Aspire dashboard or Grafana in compose.
-- **F-53** Pricing service owns the rate: `GET /api/prices/quote?roomType&checkin&checkout` returns a per-night breakdown; default $100/night (A-02), opt-in rules for season and occupancy (e.g. +20 % above 80 % occupancy); Booking calls it via the gateway with a timeout + fallback to the static rate.
+- **F-64** OpenTelemetry traces, metrics and logs from every service via an OTel collector in compose, written as OTLP JSON files (14-day rotation); Datadog exporter supported but not configured (overlay + `DD_API_KEY`), with Datadog dashboards and monitors as code; file-based telemetry report; opt-in local dashboard viewer profile fed by the same collector (D-07, D-19). Definition of Done adds option B chart values + NetworkPolicy rules (F-47).
+- **F-53** Pricing service owns the rate: `GET /api/prices/quote?roomType&checkin&checkout` returns a per-night breakdown; default $100/night (A-02), opt-in rules for season and occupancy (e.g. +20 % above 80 % occupancy); Booking calls it directly on the internal network (Kiota C# client, D-15) with a timeout + fallback to the static $100 rate flagged `PriceSource = Fallback` and metered (D-05); the gateway exposes `/api/prices/*` to the SPA.
 - **F-54** Booking changes stored as domain events (`BookingCreated`, `BookingDatesChanged`, `BookingCancelled`) in an append-only event store table; AuditLog is a projection of the stream; a booking's history can be replayed.
-- **F-55** Commands go through the write model (EF Core aggregates); queries (availability, guest history, analytics) read from denormalised read models updated by projections; read/write handlers separated (MediatR-style) and documented in an ADR.
+- **F-55** Commands go through the write model (EF Core aggregates); queries (availability, guest history, analytics) read from denormalised read models updated by projections; explicit command/query handlers, no MediatR (D-02, [ADR 0003](../architecture/adr/0003-clean-architecture-in-services.md)).
 - **F-65** 3-5 minute walkthrough video linked from README.
 - **F-66** SignalR hub pushes booking status changes; `/booking/:id` and `/guest/:id` update live without refresh; reconnect handled; authorised per guest.
 - **F-67** Installable PWA (manifest, service worker); app shell and last-viewed bookings available offline; clear offline banner; mutations disabled offline.
-- **F-68** Staff/Admin dashboard: occupancy % per day, bookings and cancellations over time, revenue by room type; date-range filter; data from the read models.
+- **F-68** Staff/Admin dashboard: occupancy % per day, bookings and cancellations over time, revenue by room type; date-range filter; data from the analytics-api read side (separate container, D-10), fed by booking events. DoD adds option B chart values + NetworkPolicy rules (F-47).
 - **F-70** Guests save room preferences (type, floor, bed) and dietary restrictions; preferences shown to staff on the booking and pre-fill search filters.
-- **F-71** Points earned per paid night (e.g. 10 pts / $1), tiers Silver/Gold/Platinum with benefits (e.g. late checkout flag, discount via Pricing); points ledger with audit; reversal on cancellation.
+- **F-71** Points earned per paid night (e.g. 10 pts / $1), tiers Silver/Gold/Platinum with benefits (e.g. late checkout flag, discount via Pricing); points ledger with audit; reversal on cancellation; served by a separate `loyalty-api` (D-10). DoD adds option B chart values + NetworkPolicy rules (F-47).
 - **F-72** `Hotels` table and `HotelId` on rooms/bookings; hotel selector in search; all endpoints accept an optional `hotelId` defaulting to 1 ("Grand Hotel") so mandatory behaviour is unchanged; seed a second hotel.
 
 ## Units of work & dependency order (for Construction)
@@ -211,4 +238,13 @@ flowchart LR
   F14 --> F22
   F16 --> F23
   F23 --> F30[F-30..F-34 Docs]
+```
+
+Bonus ordering note: F-47 (option B) depends on the Compose images and CI and on
+the M5 services it deploys.
+```mermaid
+flowchart LR
+  F40[F-40 Docker] & F43[F-43 CI/CD] --> F47[F-47 Local K8s]
+  M5[M5 F-50..F-55] --> F47
+  F47 --> F64[F-64 Monitoring] & F68[F-68 Analytics] & F71[F-71 Loyalty]
 ```

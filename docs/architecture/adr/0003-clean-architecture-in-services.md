@@ -1,6 +1,6 @@
 # ADR 0003 - Clean Architecture inside services
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06)
 - **Date:** 2026-12-06
 - **Deciders:** `arch-architecture-lead` (approver), `arch-software-architect` (author), `dev-tech-leader`, `dba-tech-leader`; Anton at G2
 - **Traces:** R-01, R-03, R-32, B-06, B-21, B-22; F-01, F-13, F-17, F-18, F-53, F-54, F-55
@@ -80,11 +80,14 @@ architecture test on namespaces.
   mitigated by keeping each handler small and avoiding generic abstractions.
 - Neutral: EF Core is visible in Infrastructure only; the DBA team owns the
   configurations and migrations there.
-- **Decision for Anton at G2 (D-02):** no MediatR. MediatR moved to a commercial
-  licence; F-55 says "MediatR-style", which the hand-written
-  `ICommandHandler`/`IQueryHandler` interfaces satisfy. Recommendation: approve;
-  `dev-tech-leader` endorses. If Anton prefers a library, the switch is confined to
+- **Decided by Anton at G2, 2026-12-06 (D-02): no MediatR.** MediatR moved to a
+  commercial licence; F-55 says "MediatR-style", which the hand-written
+  `ICommandHandler`/`IQueryHandler` interfaces satisfy (`dev-tech-leader`
+  endorses). A later switch to a library would be confined to
   `Booking.Application` registrations and `Booking.Api` dispatch.
+- Time (D-09, G2): `IClock` exposes UTC `now` and the hotel-zone `today`
+  (`IClock.TodayFor(hotelId)`, zone from configuration for Hotel 1, `Hotels.TimeZone`
+  from M7); validators use it for `checkIn >= today`, so the rule is unit-testable.
 
 ## Links
 
