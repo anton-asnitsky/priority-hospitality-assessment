@@ -16,6 +16,10 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <!-- Reproducible restores: CI restores in locked mode. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The repository uses SHA-256 object ids; SourceLink / Microsoft.Build.Tasks.Git only
+         understand SHA-1 and fail the build. Re-enable when the SDK supports SHA-256 repos. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <Company>Priority Hospitality (assessment)</Company>
     <Product>Grand Hotel Booking Platform</Product>
   </PropertyGroup>
