@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hotel-booking.example/schemas/events/loyalty-tier-changed.v1.schema.json",
+  "title": "LoyaltyTierChanged v1",
+  "description": "A loyalty member's tier changed (promotion or demotion). Consumed by Pricing (tier discount) and Notification (upgrade e-mail). causationId is the booking event that moved the balance across a threshold. Producer: loyalty. Exchange: loyalty.events, routing key loyalty-tier-changed.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
+  "allOf": [
+    { "$ref": "envelope.v1.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": { "const": "LoyaltyTierChanged" },
+        "version": { "const": 1 },
+        "producer": { "const": "loyalty" },
+        "streamId": { "pattern": "^member-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+        "data": { "$ref": "#/$defs/data" }
+      }
+    }
+  ],
+  "$defs": {
+    "tier": {
+      "type": ["string", "null"],
+      "enum": ["Silver", "Gold", "Platinum", null],
+      "description": "null = no tier yet. New tiers may be added; consumers must treat unknown tiers as no benefit."
+    },
+    "data": {
+      "type": "object",
+      "required": ["guestId", "previousTier", "tier", "pointsBalance", "effectiveAt"],
+      "properties": {
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/publicId" },
+        "previousTier": { "$ref": "#/$defs/tier" },
+        "tier": { "$ref": "#/$defs/tier" },
+        "pointsBalance": { "type": "integer", "minimum": 0 },
+        "effectiveAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "01938fa0-2222-7333-8444-555566667777",
+      "eventType": "LoyaltyTierChanged",
+      "version": 1,
+      "occurredAt": "2027-01-16T00:05:00.000Z",
+      "correlationId": "4f1c2a9e8b7d4c3a",
+      "causationId": "01938f6e-7c4a-7d2e-9b1f-3a2c5e8d9f10",
+      "producer": "loyalty",
+      "streamId": "member-0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3",
+      "streamVersion": 4,
+      "data": {
+        "guestId": "0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3",
+        "previousTier": "Silver",
+        "tier": "Gold",
+        "pointsBalance": 10250,
+        "effectiveAt": "2027-01-16T00:05:00.000Z"
+      }
+    }
+  ]
+}

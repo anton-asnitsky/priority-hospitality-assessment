@@ -2,7 +2,7 @@
 
 > **Owner:** `product-leader` - **Contributors:** `product-owner`, `product-ux-specialist`
 > **AI-DLC:** Ideation 1.1 Intent Capture, 1.3 Feasibility, 1.4 Scope Definition
-> **Status:** Proposed - awaiting human approval at gate **G1** (Ideation -> Inception)
+> **Status:** Approved at gate **G1** (Ideation -> Inception) by Anton on 2026-12-06
 > **Date:** 2026-12-06
 
 ## 1. Intent (one sentence)

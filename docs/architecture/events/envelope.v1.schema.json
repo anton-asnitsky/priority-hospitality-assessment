@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hotel-booking.example/schemas/events/envelope.v1.schema.json",
+  "title": "Integration event envelope v1",
+  "description": "Common envelope for every integration event. Status: Proposed (gate G2). Tolerant reader: consumers must ignore unknown properties.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "version",
+    "occurredAt",
+    "correlationId",
+    "causationId",
+    "producer",
+    "streamId",
+    "streamVersion",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique event id (UUID v7). Idempotency key for consumers; equals the AMQP message-id."
+    },
+    "eventType": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]+$",
+      "description": "Logical event name in PascalCase, e.g. BookingCreated."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Major version of the data schema."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC instant the fact was committed by the producer."
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "X-Correlation-ID of the originating request, propagated unchanged."
+    },
+    "causationId": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "eventId of the message that caused this event, or null when caused by an HTTP request."
+    },
+    "producer": {
+      "type": "string",
+      "enum": ["booking", "pricing", "notification", "analytics", "loyalty"],
+      "description": "Logical name of the publishing service."
+    },
+    "streamId": {
+      "type": "string",
+      "pattern": "^[a-z]+-([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      "description": "Aggregate stream: booking-{uuid}, guest-{uuid}, member-{guestUuid} (UUIDv7 public ids, ADR 0017) or room-{int}."
+    },
+    "streamVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Position of the event within its stream; used to discard stale events."
+    },
+    "data": {
+      "type": "object",
+      "description": "Event-specific payload, defined by each event schema."
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "Hotel-local calendar date YYYY-MM-DD."
+    },
+    "money": {
+      "type": "number",
+      "minimum": 0,
+      "multipleOf": 0.01,
+      "description": "Amount with at most two decimals, in the event's currency."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "default": "USD",
+      "description": "ISO 4217 currency code."
+    },
+    "roomType": {
+      "type": "string",
+      "enum": ["Standard", "Deluxe", "Suite"],
+      "description": "Room type (A-03). New values may be added; consumers must handle unknown values."
+    },
+    "priceSource": {
+      "type": "string",
+      "enum": ["Static", "PricingService", "Fallback"],
+      "description": "Static = built-in $100/night (M1-M4); PricingService = quote from Pricing; Fallback = Pricing unavailable, static rate used."
+    },
+    "positiveId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Integer id of reference data: rooms and hotels."
+    },
+    "publicId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7 id of a booking or guest (ADR 0017)."
+    }
+  }
+}

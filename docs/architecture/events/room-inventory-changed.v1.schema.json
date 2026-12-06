@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hotel-booking.example/schemas/events/room-inventory-changed.v1.schema.json",
+  "title": "RoomInventoryChanged v1",
+  "description": "Event-carried state transfer of one room's inventory record (added, type or status changed, removed). Lets Analytics (occupancy %) and Pricing (occupancy rules) know room counts without reading Booking's tables. Consumers bootstrap from GET /internal/rooms, then follow this event. Producer: booking. Exchange: booking.events, routing key room-inventory-changed.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
+  "allOf": [
+    { "$ref": "envelope.v1.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": { "const": "RoomInventoryChanged" },
+        "version": { "const": 1 },
+        "producer": { "const": "booking" },
+        "streamId": { "pattern": "^room-[0-9]+$" },
+        "data": { "$ref": "#/$defs/data" }
+      }
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": ["hotelId", "roomId", "roomNumber", "roomType", "status", "changeType"],
+      "properties": {
+        "hotelId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "roomId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "roomNumber": { "type": "string", "maxLength": 16 },
+        "roomType": { "$ref": "envelope.v1.schema.json#/$defs/roomType" },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Maintenance", "OutOfService"],
+          "description": "Operational status (R-11 Status). Only Active rooms count as sellable inventory."
+        },
+        "changeType": { "type": "string", "enum": ["Added", "Updated", "Removed"] }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "01938f90-1111-7222-8333-444455556666",
+      "eventType": "RoomInventoryChanged",
+      "version": 1,
+      "occurredAt": "2027-03-01T07:30:00.000Z",
+      "correlationId": "7e7e7e7e7e7e7e7e",
+      "causationId": null,
+      "producer": "booking",
+      "streamId": "room-6",
+      "streamVersion": 2,
+      "data": {
+        "hotelId": 1,
+        "roomId": 6,
+        "roomNumber": "204",
+        "roomType": "Deluxe",
+        "status": "Maintenance",
+        "changeType": "Updated"
+      }
+    }
+  ]
+}

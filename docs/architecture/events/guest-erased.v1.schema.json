@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hotel-booking.example/schemas/events/guest-erased.v1.schema.json",
+  "title": "GuestErased v1",
+  "description": "GDPR erasure (F-62, B-17): Booking anonymised the guest's PII (bookings and audit kept). Every service must delete or pseudonymise data it holds for guestId. Contains no PII by design. Producer: booking. Exchange: booking.events, routing key guest-erased.v1 (docs/api/asyncapi.yaml). Status: Proposed (gate G2).",
+  "allOf": [
+    { "$ref": "envelope.v1.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": { "const": "GuestErased" },
+        "version": { "const": 1 },
+        "producer": { "const": "booking" },
+        "streamId": { "pattern": "^guest-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+        "data": { "$ref": "#/$defs/data" }
+      }
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": ["guestId", "erasedAt", "requestedByRole"],
+      "properties": {
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/publicId" },
+        "erasedAt": { "type": "string", "format": "date-time" },
+        "requestedByRole": {
+          "type": "string",
+          "enum": ["Guest", "Admin"],
+          "description": "Who triggered the erasure: the data subject or an admin on their behalf."
+        },
+        "legalHoldRetained": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional. Data categories kept by the producer under legal obligation, e.g. Bookings, AuditLog."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "01938f80-0000-7000-8000-000000000042",
+      "eventType": "GuestErased",
+      "version": 1,
+      "occurredAt": "2027-02-01T10:00:00.000Z",
+      "correlationId": "c0ffee00c0ffee00",
+      "causationId": null,
+      "producer": "booking",
+      "streamId": "guest-0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f",
+      "streamVersion": 1,
+      "data": {
+        "guestId": "0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f",
+        "erasedAt": "2027-02-01T10:00:00.000Z",
+        "requestedByRole": "Guest",
+        "legalHoldRetained": ["Bookings", "AuditLog"]
+      }
+    }
+  ]
+}

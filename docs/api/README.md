@@ -1,0 +1,46 @@
+# API contracts
+
+> **Owner:** `arch-software-architect` with `dev-tech-leader` - **Status:** Proposed - awaiting gate **G2**
+
+| Artifact | Scope |
+|----------|-------|
+| [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 **draft** of the Booking service mandatory API (R-05..R-10 + `POST /api/auth/token`). Contract-first: F-31 makes `/swagger` match it; every API PR keeps it in sync. |
+| [`asyncapi.yaml`](asyncapi.yaml) | AsyncAPI 3.0 **draft** of the integration events (M5+): RabbitMQ server, topic exchanges and routing keys, consumer quorum queues, retry and dead-letter queues, `send` / `receive` operations per service, AMQP bindings, headers (`X-Correlation-ID`, `traceparent`, `x-event-version`, ...) and `correlationId`. Payloads are `$ref`s to the JSON Schemas below ([ADR 0019](../architecture/adr/0019-asyncapi-event-contracts.md)). |
+| [`../architecture/events/`](../architecture/events/README.md) | Integration event JSON Schemas (M5+) - single source of payload truth; catalogue, envelope, versioning |
+
+## Tooling (CI)
+- `contracts-lint` job: OpenAPI lint of `openapi.yaml` and `asyncapi validate asyncapi.yaml`
+  (pinned `@asyncapi/cli`); fails the PR. From M5, contract tests validate producer
+  samples against the schemas and a topology test compares RabbitMQ with `asyncapi.yaml`.
+- HTTP client generation: Orval for the React SPA ([ADR 0009](../architecture/adr/0009-frontend-architecture.md));
+  Kiota for typed .NET service-to-service clients is an open decision (**D-15** in the
+  [architecture overview](../architecture/README.md#decisions-requiring-anton-at-g2)).
+
+## Contract rules
+Event compatibility rules: [`events/README.md` section 3](../architecture/events/README.md#3-versioning-and-compatibility).
+The rules below are for HTTP.
+- **Backwards compatible by default:** new optional fields, new endpoints and new optional
+  query parameters are fine. Removing/renaming fields, tightening validation or changing
+  status-code semantics is breaking and needs an ADR plus a versioned path (`/api/v2/...`).
+- Clients must tolerate unknown enum values (`status`, `roomType`) and unknown fields.
+- Errors are always `application/problem+json` with `traceId` and a stable `code`.
+- Status-code decisions in this draft: `409` for every state conflict (overlap
+  `room_unavailable`, cancelled/started booking `booking_not_modifiable`, lost update
+  `concurrency_conflict`); `422` only for `Idempotency-Key` reuse; unknown room in a body -> `404 room_not_found`.
+
+## Planned endpoints (later milestones, additive - not in the draft yet)
+
+| Milestone | Feature | Endpoint | Service | Notes |
+|-----------|---------|----------|---------|-------|
+| M4 | F-41 | `GET /health/live`, `GET /health/ready` | every service | Not under `/api`; not routed publicly by the gateway except for probes |
+| M4 | F-45 | `GET /api/audit-log?entityType&entityId&from&to&page` | Booking | Admin only |
+| M5 | F-53 | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` | Pricing | Called by Booking **directly** (internal network) and by the SPA via the gateway (anonymous, rate limited); `guestId` honoured only for the guest themself or a service token; per-night breakdown, `source`; default $100/night |
+| M5 | F-54 | `GET /api/bookings/{id}/history` | Booking | Replayed event stream of one booking (owner/staff) |
+| M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params |
+| M6 | F-62 | `GET /api/guests/{id}/export`, `DELETE /api/guests/{id}` | Booking (+ `GET /api/loyalty/members/{id}/export` in M7) | Export JSON; erase = anonymise PII, keep bookings/audit, publish `GuestErased` |
+| M6 | F-66 | SignalR hub `/hubs/bookings` (message `BookingStatusChanged`) | Booking | JWT via `access_token` query string on WebSocket upgrade |
+| M6 | F-68 | `GET /api/analytics/occupancy`, `/api/analytics/bookings/trend`, `/api/analytics/revenue` | Analytics | Staff/Admin |
+| M7 | F-70 | `GET/PUT /api/guests/{id}/preferences` | Booking | Owner or staff |
+| M7 | F-71 | `GET /api/loyalty/members/{guestId}`, `/ledger` | Loyalty | Owner or staff |
+| M7 | F-72 | `GET /api/hotels`; optional `hotelId` (default `1`) on availability and create | Booking | Mandatory behaviour unchanged |
+| M5 | internal | `GET /internal/guests/{id}/contact`, `/internal/rooms`, `/internal/events?afterPosition&limit`, `/.well-known/jwks.json` | Booking | Service-to-service only, never routed by the gateway; `/internal/*` needs a client-credentials service token ([ADR 0014](../architecture/adr/0014-identity-and-access.md)) |
