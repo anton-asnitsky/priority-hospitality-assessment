@@ -27,7 +27,7 @@ function Invoke-Gh { $out = & gh @args; if ($LASTEXITCODE) { throw "gh $($args -
 
 # Issue for the feature
 $issue = (Invoke-Gh issue list --repo $Repo --state all --search "[$Feature] in:title" --json 'number,title,state,url' --limit 20 |
-  ConvertFrom-Json) | Where-Object { $_.title -like "[$Feature]*" } | Select-Object -First 1
+  ConvertFrom-Json) | Where-Object { $_.title.StartsWith("[$Feature]") }  # not -like: [..] is a wildcard class | Select-Object -First 1
 if (-not $issue) { throw "No issue titled [$Feature] in $Repo" }
 
 # Project, fields, item

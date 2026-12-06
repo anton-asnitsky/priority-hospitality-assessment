@@ -23,7 +23,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-01 | Solution scaffold (.NET Clean Architecture + Vite React TS) | Must | 0.5 | | | | Dev | [#1](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/1) | ⬜ |
-| F-02 | CI baseline (build, test, lint, coverage artifact) | Must | 0.25 | 2026-12-06 | | | DevOps | [#2](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/2) | 🟨 |
+| F-02 | CI baseline (build, test, lint, coverage artifact) | Must | 0.25 | 2026-12-06 | 2026-12-06 | 0.25 | DevOps | [#2](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/2) | ✅ |
 | F-03 | Local PostgreSQL via docker-compose + config/.env.example | Must | 0.25 | | | | DevOps | [#3](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/3) | ⬜ |
 
 ## M1 Backend core
@@ -115,3 +115,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-06 | Added time management fields (Original Estimate, Started At, Ended At, Actual) for planned vs actual tracking |
 | 2026-12-06 | Anton: all 25 bonuses in scope. Added F-53..F-55 (M5), F-66..F-68 (M6), new milestone M7 with F-70..F-72; 46 issues total |
 | 2026-12-06 | F-32 architecture merged (PR #48); **G2 approved by Anton** (D-01..D-24). Added F-47 local Kubernetes option B (M6, after M5 per D-24); re-estimates: F-52 +1-1.5 h (in-house messaging, D-01), F-64 +0.5 h (local viewer, D-19); 47 issues total |
+| 2026-12-06 | F-02 CI baseline merged (PR #51); required check `ci-gate`. Fixed `scripts/task.ps1` issue lookup (`[F-xx]` was read as a wildcard class) |
