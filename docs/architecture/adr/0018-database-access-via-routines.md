@@ -140,6 +140,52 @@ database (staff tool, import, another team), a compliance requirement for
 procedure-only access, or a hosted environment with real PII. Estimated cost at
 that point: ~0.5 h per written entity incl. tests.
 
+### Performance and testability (follow-up to Anton's review, 2026-12-06)
+
+Anton asked whether the analysis accounts for precompiled execution plans of
+routines versus "inline" EF Core SQL, and for testability.
+
+**Plan caching on PostgreSQL works differently from the SQL Server folklore.**
+
+| Claim | PostgreSQL 18 + Npgsql reality |
+|-------|--------------------------------|
+| "Routines are compiled once, with a ready plan" | PostgreSQL has **no shared, server-wide plan cache**. PL/pgSQL caches the plans of its statements **per session (connection)**, on the first call in that session. SQL-language functions are either inlined into the calling query (then planned with it, like any query) or planned per session; PostgreSQL 18 improved their plan caching. |
+| "EF Core queries are compiled and planned on every run" | EF Core caches the **LINQ-to-SQL translation** after the first execution (query cache keyed by the expression tree); hot paths can use `EF.CompileAsyncQuery` to skip even the cache lookup. The SQL is **parameterised**, so the text is stable. |
+| Server-side plan reuse for EF SQL | Npgsql **prepared statements are persistent per physical connection** and survive pool reuse. **Automatic preparation** (`Max Auto Prepare`, `Auto Prepare Min Usages`, default 5) prepares frequently executed statements with no code change - the same per-connection plan reuse a PL/pgSQL routine gets. It is **off by default**, so we turn it on. |
+| Generic plans | Both prepared statements and routine statements switch to a generic plan after 5 executions when it is not more expensive (`plan_cache_mode`). The risk of a poor generic plan (parameter-sensitive queries) is the **same** for both, and is handled the same way. |
+
+For our workload the planning cost is small compared with execution: the
+critical query (availability) is a GiST-indexed range lookup over a handful of
+rooms. The availability function is `LANGUAGE sql STABLE SECURITY INVOKER`
+precisely so it can be **inlined** and use the GiST index; a `SECURITY DEFINER`
+or PL/pgSQL version would block inlining and can be *slower*.
+
+**Decision additions (performance):**
+1. Enable Npgsql automatic preparation in every runtime connection string
+   (`Max Auto Prepare=50;Auto Prepare Min Usages=3`), verified in the F-10 spike
+   with EF Core (Npgsql calls it "somewhat experimental"; fallback: off, no
+   functional impact).
+2. Use `EF.CompileAsyncQuery` for the hot read paths (availability, booking by
+   id, guest history) where it keeps the code readable.
+3. Measure, don't assume: k6 scenarios (F-63) record p95 with and without
+   auto-prepare, and `pg_stat_statements` (`plan_time` vs `exec_time`) is enabled
+   in the compose database. If planning time proves material on a path, that
+   path moves to a routine - the decision is evidence-based, per query.
+
+**Testability.**
+
+| Concern | EF Core + targeted routines (chosen) | All access via routines |
+|---------|--------------------------------------|-------------------------|
+| Business rules | In C# domain/application code: fast xUnit tests, no database, counted by coverlet toward the 80 % target | Partly in PL/pgSQL: every rule needs a database to test; invisible to .NET coverage |
+| Data access | Repository + integration tests on real PostgreSQL (Testcontainers), as already mandated | Same, plus a test per routine path, error code and grant |
+| Routine tests | Only `available_rooms` and `outbox_claim`: integration tests (and optionally pgTAP) | pgTAP or integration tests for every routine; a second test toolchain and language |
+| Refactoring safety | Compiler + typed LINQ catch schema drift at build time | Signature drift between C# and SQL surfaces only at run time |
+| Security tests | Integration tests run as `booking_app` prove the grant matrix | Same, as EXECUTE grants |
+
+Testability therefore also favours keeping rules in C# and routines narrow.
+
+Sources: [PostgreSQL 18 release notes - improved SQL-language function plan caching](https://www.postgresql.org/docs/current/release-18.html), [PL/pgSQL plan caching](https://www.postgresql.org/docs/current/plpgsql-implementation.html#PLPGSQL-PLAN-CACHING), [PREPARE and generic plans / plan_cache_mode](https://www.postgresql.org/docs/current/sql-prepare.html), [Npgsql prepared statements and automatic preparation](https://npgsql.org/doc/prepare.html), [EF Core compiled queries and query caching](https://learn.microsoft.com/ef/core/performance/advanced-performance-topics#compiled-queries).
+
 ### Consequences
 
 - Good: ADR 0005, 0006 and 0007 are unchanged - correctness and the

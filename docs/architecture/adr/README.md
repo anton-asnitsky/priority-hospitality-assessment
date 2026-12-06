@@ -77,7 +77,7 @@ No agent message counts as human approval; approvals are recorded at the AI-DLC 
 | [0009](0009-frontend-architecture.md) | Frontend architecture | Proposed (revised 2026-12-06 after Anton's decision: Ant Design) | arch-software-architect |
 | [0010](0010-api-gateway-yarp.md) | API gateway with YARP | Proposed | arch-cloud-architect |
 | [0011](0011-deployment-topology-and-cloud-target.md) | Deployment topology and reference cloud target | Proposed | arch-cloud-architect |
-| [0012](0012-observability-opentelemetry.md) | Observability with Serilog and OpenTelemetry | Proposed | arch-cloud-architect |
+| [0012](0012-observability-opentelemetry.md) | Observability with OpenTelemetry: file exporter first, Datadog supported but not configured | Proposed (revised 2026-12-06 after Anton's decision D-07) | arch-cloud-architect |
 | [0013](0013-availability-caching-redis.md) | Availability caching with HybridCache and Redis | Proposed | arch-cloud-architect |
 | [0014](0014-identity-and-access.md) | Identity and access architecture | Proposed | arch-security-architect |
 | [0015](0015-gdpr-erasure-with-event-sourcing.md) | GDPR export and erasure with event sourcing | Proposed | arch-security-architect |

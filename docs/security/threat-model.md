@@ -16,7 +16,7 @@ control that has a named verification (test, CI gate or review) in
 ## 1. Scope and assumptions
 | In scope | Out of scope |
 |----------|--------------|
-| Full target topology incl. all bonuses (B-01..B-25): React SPA/PWA, YARP gateway, booking-api (REST, `/api/auth/token`, SignalR hub, outbox, `/internal/*`), pricing-api, notification-worker, analytics-api (M6), loyalty-api (M7), PostgreSQL, Redis, RabbitMQ, Mailpit, OpenTelemetry, GitHub Actions -> GHCR | Payments, real IdP, real email delivery, cloud hosting (described as an option only), physical / host OS security, developer workstation compromise |
+| Full target topology incl. all bonuses (B-01..B-25): React SPA/PWA, YARP gateway, booking-api (REST, `/api/auth/token`, SignalR hub, outbox, `/internal/*`), pricing-api, notification-worker, analytics-api (M6), loyalty-api (M7), PostgreSQL, Redis, RabbitMQ, Mailpit, OpenTelemetry (collector, telemetry files, optional Datadog export - ADR 0012), GitHub Actions -> GHCR | Payments, real IdP, real email delivery, cloud hosting (described as an option only), physical / host OS security, developer workstation compromise |
 
 Assumptions: A-05 mock JWT with hard-coded demo users is a **fixed** constraint;
 deployment target is local `docker compose`; the repository is public; demo data only (no real guest data ever).
@@ -42,7 +42,9 @@ Classification levels: **Public** - **Internal** - **Confidential** (personal da
 | Dietary restrictions (F-70) | `GuestPreferences` | **Restricted** (may reveal health / religion, GDPR Art. 9) | Explicit consent | Until withdrawn / erasure | Never logged, never in events or cache |
 | Loyalty points & tier (F-71) | Loyalty ledger | Confidential | Contract | With account | IDs and amounts only |
 | `AuditLog.UserId`, event metadata `actorId` | `AuditLog`, event store | Internal (pseudonymous) | Legitimate interest / legal obligation | 7 years, configurable | Allowed |
-| IP address, user agent | Rate-limiter state, gateway logs | Confidential | Legitimate interest (security) | Limiter: window length; logs: 14 days | Allowed in security logs only |
+| IP address, user agent | Rate-limiter state, gateway logs, span attributes in local telemetry files | Confidential | Legitimate interest (security) | Limiter: window length; logs and telemetry files: 14 days | Allowed in security logs and local telemetry only; **dropped before export to Datadog** |
+| Telemetry files (`observability/data/{traces,metrics,logs}.jsonl`, CI artifacts) | Host bind mount written by the OTel collector; GitHub Actions artifacts | Confidential (operational data with pseudonymous ids, correlation ids, IPs; no PII by rule) | Legitimate interest (operations, security) | 14 days (exporter rotation `max_days: 14`; artifact `retention-days: 14`) | Redacted at source and in the collector (ADR 0012 section 3) |
+| Datadog API / application keys | Shell env or git-ignored env file locally; Secrets Manager in cloud; collector container only (`DD_APP_KEY` only for the provisioning script) | Restricted (secret) | - | Rotated per environment | Never logged |
 | Email + first name for confirmation e-mails | Fetched by notification-worker from booking-api `/internal/guests/{id}/contact` at send time, held in memory only; **never** in events, queues or DLQ (ADR 0015 rule 2) | Confidential (transient) | Contract (confirmation email) | Duration of the send | Never logged |
 | Sent emails | Mailpit (dev only) | Confidential | Contract | Dev container lifetime | n/a |
 | Offline copies of last-viewed bookings (F-67) | Browser IndexedDB / Cache Storage | Confidential | Contract (offline UX) | 7 days, cleared on logout | n/a |
@@ -69,7 +71,10 @@ flowchart LR
     PA["pricing-api"]
     NW["notification-worker"]
     AL["analytics-api, loyalty-api"]
-    OT["OTel collector + dashboard"]
+    OT["OTel collector<br/>telemetry files"]
+  end
+  subgraph TB6["TB6 - Third-party SaaS, optional"]
+    DD[("Datadog<br/>off by default")]
   end
   subgraph TB3["TB3 - Data network"]
     PG[("PostgreSQL<br/>Guests, Bookings, Rooms,<br/>AuditLog, EventStore,<br/>Outbox, read models")]
@@ -103,6 +108,7 @@ flowchart LR
   PA -. "DF12 OTLP" .-> OT
   NW -. "DF12 OTLP" .-> OT
   GW -. "DF12 OTLP" .-> OT
+  OT -. "DF17 HTTPS, API key, only if enabled" .-> DD
   GH -- "DF13 push on v* tag" --> GHCR
   GHCR -. "DF14 image pull" .-> GW
   GHCR -. "DF14 image pull" .-> BA
@@ -115,6 +121,7 @@ flowchart LR
 | TB2 -> TB3 | Services to stores | Per-service credentials, least-privilege DB roles and broker permissions, stores not published to host |
 | TB2 -> TB4 | Worker to mail | Templated, encoded content; dev-only Mailpit |
 | TB5 -> runtime | Build to deploy | Pinned actions, scanners, SBOM + provenance, digest-pinned base images |
+| TB2 -> TB6 | Collector to Datadog (only when the Datadog overlay is used) | TLS to the Datadog site; API key only in the collector; egress processor drops IPs and user agents; redaction applied before any exporter; decision per environment (RR-15) |
 
 ## 5. Threats
 STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure,
@@ -183,9 +190,11 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 ### 5.5 Observability and supply chain
 | ID | Element | STRIDE | Threat | Mitigation | Owner | Residual |
 |----|---------|--------|--------|------------|-------|----------|
-| T-43 | Logs, traces | I | **PII / secrets in logs**: email, phone, JWT, passwords, connection strings, SQL parameters | Serilog masking destructuring policy; no request-body logging on auth/guest routes; `Authorization` and `access_token` redaction; OTel attribute filter; `EnableSensitiveDataLogging` never on outside Development | F-42, F-64 | Low |
+| T-43 | Logs, traces | I | **PII / secrets in logs**: email, phone, JWT, passwords, connection strings, SQL parameters | Source-generated `[LoggerMessage]` + `Microsoft.Extensions.Compliance` data classification with an erasing redactor for guest PII; no request-body logging on auth/guest routes; no header capture; `Authorization` and `access_token` (`url.query` on `/hubs/*`, `/api/auth/*`) dropped; collector `transform/redact` processor masks e-mail / JWT patterns for every exporter; Npgsql without parameter values; `EnableSensitiveDataLogging` never on outside Development; CI scan of the telemetry files ([ADR 0012](../architecture/adr/0012-observability-opentelemetry.md) section 3) | F-42, F-64 | Low |
 | T-44 | Logs | T, R | **Log injection** (CRLF, forged entries) via `X-Correlation-ID` or input | JSON formatter escapes; correlation id validated (`^[A-Za-z0-9-]{1,64}$`) else regenerated | F-42 | Low |
-| T-45 | OTel dashboard | I | Unauthenticated telemetry UI | Bound to `127.0.0.1`; cloud: behind SSO | F-64 | Low -> RR-13 |
+| T-45 | OTel collector | I, S, D | Unauthenticated OTLP receiver: a rogue client reads nothing but can inject forged telemetry or flood it; (no telemetry UI ships - D-07) | Collector ports not published to the host, `observability` network only; `memory_limiter`; the only internet-facing path is the optional `POST /otlp/v1/logs` gateway route (rate limited, 8 KB, attribute allow-list); telemetry is never used for authorisation or audit (AuditLog is the record) | F-64, F-50 | Low -> RR-13 |
+| T-53 | Telemetry files at rest (`observability/data/*.jsonl`, CI artifacts) | I | Files on the host or in CI artifacts expose pseudonymous ids, IPs, SQL text or a missed PII value; files shared in an issue or PR | Redaction at source and in the collector (T-43); directory 0700, collector runs as the host user, git-ignored path, gitleaks covers accidental commits; rotation `max_days: 14`, CI `retention-days: 14`; files never attached unredacted (ADR 0012 rule 3); CI scan for e-mail / phone / JWT / demo-name patterns | F-64, F-43 | Low (local, demo data) |
+| T-54 | Datadog export (DF17) | I, S | **Datadog API key leak** (repo, `docker inspect`, logs) lets others write to the account; telemetry including pseudonymous personal data leaves for a third-party processor | Key never committed (`.env.example` placeholder only, gitleaks); passed only to the collector container, Secrets Manager in cloud; separate `DD_APP_KEY` only for the provisioning script; egress processor drops IPs and user agents; Datadog off by default and enabled per environment by decision; DPA / EU site (`DD_SITE=datadoghq.eu`) before real data | F-64 | Medium when enabled -> RR-15 |
 | T-46 | CI (DF13) | T | **Supply chain**: compromised action, typosquatted or malicious package update | Actions pinned by commit SHA; Dependabot; dependency-review; lock files (`npm ci`, NuGet lock files); CodeQL | F-43, F-02 | Medium -> RR-12 |
 | T-47 | CI | E | Workflow token abuse (`pull_request_target`, broad `GITHUB_TOKEN`) | Default `permissions: contents: read`; `packages: write` only in the tag release job; no `pull_request_target`; branch protection | F-43 | Low |
 | T-48 | GHCR (DF14) | T | Tampered or vulnerable image | Trivy gate (HIGH/CRITICAL); SBOM + build-provenance attestation; base images pinned by digest; non-root, read-only root FS | F-43, F-40 | Low -> RR-12 |
@@ -212,8 +221,9 @@ change request) at gate **G2**; accepted items are copied into
 | RR-10 | **Rate limits are per instance and IP-based**: bypassable with many IPs; NAT users share a bucket; no WAF / bot protection | No distributed limiter or WAF locally | Per-user limits for authenticated calls; business caps (max active bookings) | Multi-instance deployment -> Redis-backed limiter + WAF |
 | RR-11 | **GDPR erasure is not absolute**: pseudonymous ids stay in event store / AuditLog for the retention period (7 years); already-sent emails, Mailpit, container logs and (cloud) backups are not purged instantly | Append-only audit (B-21) + accounting retention (Art. 17(3)(b)) | PII-free events, anonymised `Guests` row, erased-id tombstone re-applied after restore (ADR 0015) | Legal review before real data |
 | RR-12 | **Supply chain**: third-party actions, packages and base images are trusted after scanning; image signatures/provenance not verified at `docker compose pull` | No admission control locally | SHA-pinned actions, lock files, Trivy, SBOM + provenance attestations | Cloud deploy -> verify attestations before deploy |
-| RR-13 | **Observability and management UIs unauthenticated locally** (OTel dashboard, RabbitMQ management, Mailpit) | Developer convenience | Bound to `127.0.0.1`, not routed by gateway | Any hosted environment |
+| RR-13 | **Management UIs and the OTLP receiver unauthenticated locally** (RabbitMQ management, Mailpit, OTel collector OTLP ports; no telemetry UI ships after D-07) | Developer convenience | UIs bound to `127.0.0.1`; collector ports not published; nothing routed by the gateway except the optional, rate-limited browser-log route | Any hosted environment (collector OTLP with TLS / bearer auth extension) |
 | RR-14 | **Dietary preferences (special-category data) stored in plaintext** in PostgreSQL | Column-level encryption adds key management for a demo | Explicit consent, restricted access, excluded from events / logs / cache / staff export | Before real data |
+| RR-15 | **Telemetry leaves to a third party when Datadog is enabled** (human decision D-07: supported, not configured): pseudonymous user ids, correlation ids, SQL text and error messages are processed by Datadog (a GDPR processor; possibly outside the EU) and retained per the account's plan, which may exceed 14 days | Datadog is a SaaS backend by nature | Off by default; redaction before every exporter; IPs and user agents dropped on egress; key only in the collector; per-environment decision; EU site and a DPA before any real data; shortest log retention plan | First time Datadog is enabled for any environment with non-demo data |
 
 ## 7. Security review status of architecture artifacts
 | Artifact | Status |
@@ -240,8 +250,13 @@ change request) at gate **G2**; accepted items are copied into
 the official `RabbitMQ.Client` with an in-house outbox/inbox; T-38/T-39 updated,
 no new trust boundary or data store. (b) Ant Design as the UI library - CSP
 unchanged (`style-src 'self'`) through AntD zero-runtime CSS; T-27 updated,
-contingency D-14 (style nonce) recorded in ADR 0016. `arch-security-architect`
-to re-confirm both before G2.
+contingency D-14 (style nonce) recorded in ADR 0016. (c) Observability (D-07):
+OpenTelemetry for all signals, text files as the first exporter, Datadog
+supported but not configured ([ADR 0012](../architecture/adr/0012-observability-opentelemetry.md)) -
+no telemetry UI any more; new data store (telemetry files, T-53), new optional
+trust boundary TB6 / DF17 to Datadog (T-54, RR-15); T-43, T-45, RR-13 and the
+PII inventory updated; CSP unchanged. `arch-security-architect` to re-confirm
+all three before G2.
 
 Confirmed consistent (no change needed): no PII in events (ADR 0006/0007, schemas);
 same-origin SPA with CORS only for the Vite dev origin (ADR 0009/0010/0016);

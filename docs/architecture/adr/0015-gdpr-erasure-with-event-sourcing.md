@@ -66,7 +66,7 @@ Client: on 204 the SPA logs out and wipes PWA offline storage.
 | Event store, AuditLog (pseudonymous) | 7 years (configurable `Retention:AuditYears`) | Accounting / legal obligation; then archived or deleted by stream |
 | `Guests` PII | Until erasure | Contract |
 | `ErasedGuests` tombstones | As long as backups exist | Re-apply erasure after restore |
-| Application logs | 14 days (no PII by rule) | Security monitoring |
+| Application logs and telemetry files (OTel collector `traces/metrics/logs.jsonl`, CI artifacts; Datadog if enabled) | 14 days (no PII by rule; pseudonymous ids and, locally, IPs remain) - file rotation `max_days: 14`, Datadog on the shortest plan covering it ([ADR 0012](0012-observability-opentelemetry.md)) | Security monitoring, operations |
 | DLQ messages | 7 days | Operations |
 | PWA offline data | 7 days, cleared on logout | UX |
 

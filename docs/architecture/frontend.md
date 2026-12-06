@@ -30,6 +30,7 @@ the same shell.
 | Offline / PWA | `vite-plugin-pwa` (Workbox) + TanStack Query persister (IndexedDB) | M6 (F-67) | B-14 |
 | i18n / RTL | i18next + react-i18next, `Intl` formatting, `dir` on `<html>`, AntD `ConfigProvider` `direction` + `locale` (`en_US` / `he_IL`), dayjs locale | M6 (F-60) | B-11 |
 | Tests | Vitest + React Testing Library + MSW; Playwright E2E | M2 / M4 | Testing posture |
+| Telemetry | Baseline: no browser SDK - `X-Correlation-ID` per request, shown in error banners. Optional, off by default: `@opentelemetry/browser-instrumentation` (experimental) web vitals + errors as OTLP logs, lazy-loaded after `load`, posted to same-origin `/otlp/v1/logs`, enabled by the frontend container's `BROWSER_TELEMETRY=on` | M2 / M6 stretch | B-25; CSP `connect-src 'self'` unchanged; outside the `/search` JS budget ([ADR 0012](adr/0012-observability-opentelemetry.md) section 7) |
 
 ## 2. Routing
 

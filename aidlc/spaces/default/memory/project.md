@@ -57,10 +57,13 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: No MassTransit; messaging uses RabbitMQ with the official RabbitMQ.Client and an in-house transactional outbox/inbox behind IMessagePublisher / IIntegrationEventHandler (ADR 0006, D-01) (Human decision, 2026-12-06)
 - DECIDED: Ant Design (AntD) is the React component library (ADR 0009, D-13) (Human decision, 2026-12-06)
 - DECIDED: The React SPA API client is generated from OpenAPI with Orval (TanStack Query hooks, Zod, MSW); Kiota not used for the SPA (Human decision, 2026-12-06)
+- DECIDED: Observability is full OpenTelemetry (traces, metrics, logs); the first exporter is text files (OTel Collector file exporter, OTLP JSON lines); a Datadog exporter is supported but not configured (off by default, enabled only by configuration + DD_API_KEY); no Grafana/LGTM or Aspire dashboard (ADR 0012, D-07) (Human decision, 2026-12-06)
 
 ## Proposed (not decided)
 
 - PROPOSED: Data access stays EF Core LINQ + SaveChanges for aggregates with a tested per-table grant matrix for `booking_app`; PostgreSQL routines only for set-based reads and infrastructure (availability function M1, outbox claim M5), `SECURITY INVOKER` by default; sealing all access behind routines is not recommended, sealing writes via EF Core stored-procedure mapping kept as an upgrade path (ADR 0018, in answer to Anton's "consider" direction) (dba-tech-leader, 2026-12-06 - awaiting Anton at G2, D-17)
+- PROPOSED: Logging goes through ILogger -> OpenTelemetry logs (built-in JSON console to stdout + OTLP); Serilog removed from the allow-list; collector not part of the mandatory stack (ADR 0012) (arch-cloud-architect, 2026-12-06 - awaiting Anton at G2, D-18)
+- PROPOSED: B-25 dashboards are answered by Datadog dashboards and monitors as code plus a file-based telemetry report; no local dashboard UI (ADR 0012) (arch-cloud-architect, 2026-12-06 - awaiting Anton at G2, D-19)
 
 ## Forbidden
 

@@ -147,8 +147,8 @@ service is registered - the mandatory scope runs without a broker.
 
 - `RabbitMqConsumerHost` (`BackgroundService`): prefetch 16, async consumer,
   **manual ack after commit**. Per delivery: validate envelope against the schema
-  version, restore `Activity` from `traceparent` and push `CorrelationId` into
-  the Serilog `LogContext`, open a DB transaction, `INSERT INTO "ProcessedMessage" ("EventId","Consumer","ProcessedAt")`
+  version, restore `Activity` from `traceparent` and open an `ILogger` scope with
+  `correlation.id` ([ADR 0012](0012-observability-opentelemetry.md)), open a DB transaction, `INSERT INTO "ProcessedMessage" ("EventId","Consumer","ProcessedAt")`
   (primary key `(EventId, Consumer)`) - a duplicate means "already done": commit
   nothing, ack. Otherwise run the `IIntegrationEventHandler<T>`, commit
   inbox row and effects together, ack.

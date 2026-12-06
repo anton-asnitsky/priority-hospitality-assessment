@@ -20,7 +20,21 @@ NuGet with Central Package Management (`Directory.Packages.props`); npm.
 ## 3. Frameworks and libraries (allow list)
 - API: ASP.NET Core (controllers), Swashbuckle or `Microsoft.AspNetCore.OpenApi` + Swagger UI / Scalar.
 - Validation: FluentValidation. Errors: RFC 7807 `ProblemDetails`.
-- Logging: Serilog (JSON console sink, enrichers for `CorrelationId`).
+- Logging (proposed, ADR 0012 / D-18 - replaces Serilog): `Microsoft.Extensions.Logging`
+  (`ILogger`, source-generated `[LoggerMessage]`) with the built-in JSON console
+  formatter to stdout and the OpenTelemetry logging provider (OTLP);
+  `correlation.id` in a log scope on every record; PII redaction via
+  `Microsoft.Extensions.Compliance.Redaction`. Fallback if Anton keeps Serilog:
+  Serilog JSON console + `Serilog.Sinks.OpenTelemetry`.
+- Observability (human decision 2026-12-06, D-07, ADR 0012): **full OpenTelemetry**
+  (traces, metrics, logs) via the OpenTelemetry .NET SDK (`OpenTelemetry.Extensions.Hosting`,
+  OTLP exporter, ASP.NET Core / HttpClient / runtime instrumentation, `Npgsql`
+  tracing, StackExchange.Redis instrumentation pinned beta; no EF Core
+  instrumentation) -> **OpenTelemetry Collector contrib** (pinned) whose first
+  exporter is the **file exporter** (OTLP JSON lines, 14-day rotation).
+  **Datadog exporter + connector: supported but not configured** (collector
+  config fragment, enabled only with `DD_API_KEY`). No Grafana/LGTM or Aspire
+  dashboard containers.
 - Auth: `Microsoft.AspNetCore.Authentication.JwtBearer` (mock issuer, demo users).
 - Health: `Microsoft.Extensions.Diagnostics.HealthChecks` (+ `AspNetCore.HealthChecks.NpgSql`).
 - Rate limiting: built-in `Microsoft.AspNetCore.RateLimiting`.
@@ -63,6 +77,7 @@ cloud resources unless the human decides otherwise.
 | Editing a merged migration | Breaks deployed databases | New migration |
 | `float`/`double` for money | Rounding errors | `decimal` / `numeric(10,2)` |
 | MassTransit | Human decision 2026-12-06 (v9+ is commercially licensed; v8 support window ends 2026) | `RabbitMQ.Client` + in-house outbox/inbox (ADR 0006) |
+| Vendor telemetry agents or SDKs in service images (`dd-trace-dotnet`, Datadog RUM, App Insights SDK) | Human decision 2026-12-06 (D-07): full OpenTelemetry; Datadog only as an optional collector exporter; RUM would widen CSP | OpenTelemetry SDKs -> OTel Collector (ADR 0012) |
 | Runtime CSS-in-JS that injects `<style>` (AntD runtime mode, `antd-style`, styled-components) | Breaks the strict CSP `style-src 'self'` (ADR 0016) | AntD `zeroRuntime` + extracted CSS, CSS Modules |
 | `FromSqlRaw` / `ExecuteSqlRaw` / `SqlQueryRaw`, or any SQL built by string concatenation / interpolation outside the parameterising APIs (proposed, ADR 0018) | SQL injection (T-16) | LINQ; `FromSql` / `SqlQuery` / `ExecuteSql` with interpolated parameters; `migrationBuilder.Sql` for DDL |
 | Dynamic SQL in PL/pgSQL built by concatenation (`EXECUTE '...' \|\| p`) (proposed, ADR 0018) | Injection inside the database | Static SQL; `format('%I', ...)` + `EXECUTE ... USING` if unavoidable |

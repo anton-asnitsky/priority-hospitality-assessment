@@ -50,6 +50,7 @@ the gateway (`ForwardedHeaders` with `KnownProxies`); the gateway overwrites the
 | `global` | All gateway routes | 300/min per IP; 100 concurrent requests per instance | Sliding window + concurrency | Gateway |
 | `hub-connections` | `/hubs/*` | 5 concurrent connections per user | Concurrency | Service |
 | `internal` | booking-api `/internal/*` (never routed by the gateway) | 600/min per service client (`sub` of the service token) | Token bucket | Service |
+| `browser-telemetry` | `POST /otlp/v1/logs` - only if the optional browser telemetry is switched on ([ADR 0012](0012-observability-opentelemetry.md) section 7) | 30/min per IP, 8 KB body | Fixed window | Gateway |
 
 Business cap (not a rate limit): max **5 active future bookings per guest** (API6, inventory hoarding).
 
@@ -88,6 +89,10 @@ nonce in `index.html` and in `style-src 'self' 'nonce-<value>'` for the HTML
 document (passed to `ConfigProvider csp={{ nonce }}`); the gateway passes that
 header through for `/` only. This amendment needs `arch-security-architect` sign-off.
 SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
+**Observability (2026-12-06, after Anton's decision D-07):** no CSP change. The SPA
+loads no third-party telemetry script; the optional browser telemetry posts to
+same-origin `/otlp/v1/logs` (covered by `connect-src 'self'`); Datadog RUM, which
+would need a third-party `connect-src`, is not used ([ADR 0012](0012-observability-opentelemetry.md)).
 
 ### 3. CORS
 - Compose and cloud: SPA and APIs are **same-origin** behind the gateway -> no CORS headers emitted.
@@ -103,7 +108,7 @@ SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 | Paging / ranges | `pageSize <= 100`; stay <= 30 nights; date window <= 18 months ahead |
 | Timeouts | Request timeout 30 s; Kestrel `RequestHeadersTimeout` 15 s; `MinRequestBodyDataRate` enforced (slowloris) |
 | SignalR | `MaximumReceiveMessageSize` 32 KB; client timeout 30 s |
-| Gateway routing | Explicit route allow-list; `/health/*` detail, `/metrics`, `/swagger`, broker / Mailpit / OTel UIs are not routed |
+| Gateway routing | Explicit route allow-list; `/health/*` detail, `/metrics`, `/swagger`, broker / Mailpit UIs and the collector (except the optional `POST /otlp/v1/logs`) are not routed |
 
 ## Consequences
 - Good: F-46 ships in M4 at the service and is reinforced in M5 at the gateway; brute force, scraping and hoarding are bounded; headers make XSS-to-token-theft and clickjacking harder.

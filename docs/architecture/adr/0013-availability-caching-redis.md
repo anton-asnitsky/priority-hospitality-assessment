@@ -46,7 +46,7 @@
 - **Positive:** expected p95 < 50 ms on warm keys and a measurable hit ratio (k6 `search_load`, cache on vs off); availability search survives a Redis outage; correctness is unaffected by design.
 - **Negative:** search can show a room as available for up to about 10 s on another instance (L1) after it was booked. The user then gets a clear 409 "room just taken" and the UI refreshes results (F-21). This trade-off is accepted and documented.
 - **Testing:** integration tests (Testcontainers PostgreSQL + Redis) cover: miss -> hit; create booking -> the overlapping month's search reflects it; non-overlapping months stay cached; Redis stopped -> 200 from L1/DB; concurrent bookings still produce exactly one 201 (F-13).
-- **Metrics:** `cache_requests_total{result}`, `cache_errors_total`, `cache_invalidations_total` on the Dependencies dashboard.
+- **Metrics:** `cache_requests_total{result}`, `cache_errors_total`, `cache_invalidations_total`, exported via OpenTelemetry to the telemetry files and shown in the Dependencies section of the telemetry report (and the Datadog Dependencies dashboard when Datadog is enabled - [ADR 0012](0012-observability-opentelemetry.md)).
 
 ## Links
 - [Deployment view](../deployment.md) sections 5, 6, 8
