@@ -78,6 +78,12 @@ generated from the OpenAPI draft.
   Feature ID and Milestone fields; views Board (by Status), Roadmap (by
   Milestone) and Table (by Team). Created by `scripts/setup-github-project.ps1`;
   new issues/PRs are added automatically by `.github/workflows/project-sync.yml`.
+- **Planned vs actual.** Each item carries *Original Estimate (h)* (from the
+  features plan, set once and never edited), *Started At*, *Ended At* and
+  *Actual (h)*. `.github/workflows/project-time-tracking.yml` sets *Started At*
+  when an issue is first assigned (= work starts) and *Ended At* + *Actual (h)*
+  when it is closed; reopening clears them. Variance per milestone is reviewed
+  in each retro (`docs/aidlc/retros/`) and feeds the next estimates.
 - `ROADMAP.md` is the human-readable dashboard, updated on every merge.
 - Changes in scope go through the product team and are recorded under
   `## Decided` in `aidlc/spaces/default/memory/project.md`.

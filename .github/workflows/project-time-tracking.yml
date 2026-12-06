@@ -1,0 +1,91 @@
+name: Track planned vs actual delivery on the project board
+
+# Keeps the GitHub Project time fields in step with issue activity:
+#   - issue assigned (first time)  -> "Started At" = today (if empty)
+#   - issue closed                 -> "Ended At" = today, "Actual (h)" = hours from
+#                                     first assignment to close (wall-clock, 0.25 h steps)
+#   - issue reopened               -> "Ended At" and "Actual (h)" cleared
+# "Original Estimate (h)" is set once by scripts/setup-github-project.ps1 and never touched here.
+# Needs the same settings as project-sync.yml: variable PROJECT_URL and secret ADD_TO_PROJECT_PAT.
+on:
+  issues:
+    types: [assigned, closed, reopened]
+
+permissions: {}
+
+concurrency:
+  group: project-time-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  track:
+    if: ${{ vars.PROJECT_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+        with:
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
+          script: |
+            const m = process.env.PROJECT_URL.match(/github\.com\/(users|orgs)\/([^/]+)\/projects\/(\d+)/);
+            if (!m) throw new Error(`PROJECT_URL not understood: ${process.env.PROJECT_URL}`);
+            const [, kind, login, num] = m;
+            const ownerField = kind === 'users' ? 'user' : 'organization';
+            const { [ownerField]: { projectV2: project } } = await github.graphql(`
+              query($login: String!, $num: Int!) {
+                ${ownerField}(login: $login) { projectV2(number: $num) {
+                  id
+                  fields(first: 50) { nodes { ... on ProjectV2FieldCommon { id name } } }
+                } }
+              }`, { login, num: Number(num) });
+            const field = n => project.fields.nodes.find(f => f.name === n)?.id;
+            const fStart = field('Started At'), fEnd = field('Ended At'), fActual = field('Actual (h)');
+            if (!fStart || !fEnd || !fActual) throw new Error('Time fields missing - run scripts/setup-github-project.ps1');
+
+            const issue = context.payload.issue;
+            const { node: { projectItems } } = await github.graphql(`
+              query($id: ID!) { node(id: $id) { ... on Issue {
+                projectItems(first: 20) { nodes { id project { id }
+                  fieldValues(first: 30) { nodes {
+                    ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { name } } }
+                  } } } }
+              } } }`, { id: issue.node_id });
+            let item = projectItems.nodes.find(i => i.project.id === project.id);
+            if (!item) {
+              const r = await github.graphql(`mutation($p: ID!, $c: ID!) {
+                addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }`,
+                { p: project.id, c: issue.node_id });
+              item = { id: r.addProjectV2ItemById.item.id, fieldValues: { nodes: [] } };
+            }
+            const current = n => item.fieldValues.nodes.find(v => v.field?.name === n)?.date;
+            const set = (fieldId, value) => github.graphql(`mutation($p: ID!, $i: ID!, $f: ID!, $v: ProjectV2FieldValue!) {
+              updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f, value: $v}) { projectV2Item { id } } }`,
+              { p: project.id, i: item.id, f: fieldId, v: value });
+            const clear = fieldId => github.graphql(`mutation($p: ID!, $i: ID!, $f: ID!) {
+              clearProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f}) { projectV2Item { id } } }`,
+              { p: project.id, i: item.id, f: fieldId });
+            const day = d => d.toISOString().slice(0, 10);
+
+            const action = context.payload.action;
+            if (action === 'assigned' && !current('Started At')) {
+              await set(fStart, { date: day(new Date()) });
+              core.info('Started At set');
+            } else if (action === 'closed') {
+              const events = await github.paginate(github.rest.issues.listEvents,
+                { owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, per_page: 100 });
+              const firstAssigned = events.filter(e => e.event === 'assigned').map(e => new Date(e.created_at)).sort((a, b) => a - b)[0];
+              const closedAt = new Date(issue.closed_at ?? Date.now());
+              await set(fEnd, { date: day(closedAt) });
+              if (!current('Started At')) await set(fStart, { date: day(firstAssigned ?? closedAt) });
+              if (firstAssigned) {
+                const hours = Math.max(0.25, Math.round(((closedAt - firstAssigned) / 36e5) * 4) / 4);
+                await set(fActual, { number: hours });
+                core.info(`Actual ${hours} h`);
+              } else {
+                core.warning('Issue was never assigned - Actual (h) left for manual entry');
+              }
+            } else if (action === 'reopened') {
+              await clear(fEnd);
+              await clear(fActual);
+            }

@@ -6,7 +6,9 @@
 > **Status:** Proposed - awaiting gate **G2** (Inception -> Construction)
 
 Conventions: `F-xx` feature id (= GitHub issue `[F-xx]`), MoSCoW priority,
-T-shirt size with a focused-hours estimate (AI-assisted), traced requirement ids
+T-shirt size with a focused-hours estimate (AI-assisted; this is the
+**Original Estimate** recorded on the GitHub Project and never changed after
+work starts - re-estimates go in the issue), traced requirement ids
 from [`requirements.md`](../assignment/requirements.md).
 
 ## Epics
@@ -45,31 +47,31 @@ from [`requirements.md`](../assignment/requirements.md).
 | F-32 | Architecture overview, diagram, ADRs | E3 | Must | S (0.25) | R-32, S-07 | Dev |
 | F-33 | Test coverage report | E3 | Must | XS (0.1) | S-06 | Dev (QA) |
 | F-34 | Idempotent SQL migration scripts | E3 | Must | XS (0.05) | S-04 | DBA |
-| F-40 | Full-stack Docker containerisation | E4 | Should | S | B-01, S-08 | DevOps |
-| F-41 | Health check endpoints (live / ready) | E4 | Should | XS | B-04 | DevOps |
-| F-42 | Structured logging with correlation IDs | E4 | Should | S | B-05 | DevOps |
-| F-43 | CI/CD: security scans, images to GHCR, release | E4 | Should | S | B-24 | DevOps |
-| F-44 | API integration & E2E test suites | E4 | Should | M | B-19 | Dev (QA) |
-| F-45 | Role-based access (Guest / Staff / Admin) | E4 | Should | S | B-16 | Security |
-| F-46 | Rate limiting on availability search | E4 | Should | XS | B-18 | Security |
-| F-50 | API Gateway (YARP) | E5 | Could | S | B-02 | DevOps |
-| F-51 | Redis caching for availability | E5 | Could | S | B-03 | Dev |
-| F-52 | Notification service via RabbitMQ + mock SMTP | E5 | Could | M | B-07, B-23 | Dev |
-| F-53 | Pricing microservice (dynamic: occupancy / season) | E5 | Could | M | B-06 | Dev |
-| F-54 | Event-sourced audit trail (event store) | E5 | Could | M | B-21 | DBA |
-| F-55 | CQRS: separate read / write models | E5 | Could | M | B-22 | Dev |
-| F-60 | English + Hebrew with RTL | E6 | Could | M | B-11 | Product (UX) |
-| F-61 | Advanced search filters (room type, price range) | E6 | Could | S | B-12 | Dev |
-| F-62 | GDPR data export & erasure | E6 | Could | S | B-17 | Security |
-| F-63 | Load testing with documented results | E6 | Could | S | B-20, S-09 | Dev (QA) |
-| F-64 | Monitoring: OpenTelemetry + dashboard | E6 | Could | S | B-25 | DevOps |
-| F-65 | Demo video | E6 | Could | XS | S-10 | Product |
-| F-66 | Real-time booking status updates (WebSocket / SignalR) | E6 | Could | S | B-13 | Dev |
-| F-67 | PWA with offline capability | E6 | Could | M | B-14 | Dev |
-| F-68 | Analytics dashboard (booking trends, occupancy) | E6 | Could | M | B-15 | Dev |
-| F-70 | Guest preferences (room, dietary) | E7 | Could | S | B-08 | Dev |
-| F-71 | Loyalty program (points, tiers) | E7 | Could | M | B-09 | Dev |
-| F-72 | Multi-property support | E7 | Could | L | B-10 | DBA |
+| F-40 | Full-stack Docker containerisation | E4 | Should | S (1) | B-01, S-08 | DevOps |
+| F-41 | Health check endpoints (live / ready) | E4 | Should | XS (0.5) | B-04 | DevOps |
+| F-42 | Structured logging with correlation IDs | E4 | Should | S (1) | B-05 | DevOps |
+| F-43 | CI/CD: security scans, images to GHCR, release | E4 | Should | S (1) | B-24 | DevOps |
+| F-44 | API integration & E2E test suites | E4 | Should | M (2) | B-19 | Dev (QA) |
+| F-45 | Role-based access (Guest / Staff / Admin) | E4 | Should | S (1) | B-16 | Security |
+| F-46 | Rate limiting on availability search | E4 | Should | XS (0.5) | B-18 | Security |
+| F-50 | API Gateway (YARP) | E5 | Could | S (1) | B-02 | DevOps |
+| F-51 | Redis caching for availability | E5 | Could | S (1) | B-03 | Dev |
+| F-52 | Notification service via RabbitMQ + mock SMTP | E5 | Could | M (2) | B-07, B-23 | Dev |
+| F-53 | Pricing microservice (dynamic: occupancy / season) | E5 | Could | M (2) | B-06 | Dev |
+| F-54 | Event-sourced audit trail (event store) | E5 | Could | M (2) | B-21 | DBA |
+| F-55 | CQRS: separate read / write models | E5 | Could | M (2) | B-22 | Dev |
+| F-60 | English + Hebrew with RTL | E6 | Could | M (2) | B-11 | Product (UX) |
+| F-61 | Advanced search filters (room type, price range) | E6 | Could | S (1) | B-12 | Dev |
+| F-62 | GDPR data export & erasure | E6 | Could | S (1) | B-17 | Security |
+| F-63 | Load testing with documented results | E6 | Could | S (1) | B-20, S-09 | Dev (QA) |
+| F-64 | Monitoring: OpenTelemetry + dashboard | E6 | Could | S (1) | B-25 | DevOps |
+| F-65 | Demo video | E6 | Could | XS (0.5) | S-10 | Product |
+| F-66 | Real-time booking status updates (WebSocket / SignalR) | E6 | Could | S (1) | B-13 | Dev |
+| F-67 | PWA with offline capability | E6 | Could | M (2) | B-14 | Dev |
+| F-68 | Analytics dashboard (booking trends, occupancy) | E6 | Could | M (2) | B-15 | Dev |
+| F-70 | Guest preferences (room, dietary) | E7 | Could | S (1) | B-08 | Dev |
+| F-71 | Loyalty program (points, tiers) | E7 | Could | M (2) | B-09 | Dev |
+| F-72 | Multi-property support | E7 | Could | L (3) | B-10 | DBA |
 
 Mandatory path (M0-M3) totals about **5.1 focused hours**, in line with the brief's
 5-hour framing (3.5 h build + foundation and documentation).

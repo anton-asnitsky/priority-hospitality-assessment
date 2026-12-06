@@ -11,7 +11,12 @@
 param(
   [string]$Owner = 'anton-asnitsky',
   [string]$Repo  = 'anton-asnitsky/priority-hospitality-assessment',
-  [string]$Title = 'Priority Hospitality - Hotel Booking Platform'
+  [string]$Title = 'Priority Hospitality - Hotel Booking Platform',
+  # Source of Original Estimate (hours) per [F-xx]: local file if present, else this URL.
+  [string]$PlanUrl = 'https://raw.githubusercontent.com/anton-asnitsky/priority-hospitality-assessment/main/docs/product/features-plan.md',
+  # Original Estimate is written only when the field is first created, so it stays "original".
+  # Pass -ForceEstimates to (re)write it for every item.
+  [switch]$ForceEstimates
 )
 $ErrorActionPreference = 'Stop'
 function Invoke-Gh { $out = & gh @args; if ($LASTEXITCODE) { throw "gh $($args -join ' ') failed" }; $out }
@@ -42,6 +47,22 @@ foreach ($name in $wanted.Keys) {
 if (-not ($fields | Where-Object name -eq 'Feature ID')) {
   Invoke-Gh project field-create $num --owner $Owner --name 'Feature ID' --data-type TEXT | Out-Null
 }
+# Time management: planned vs actual
+$writeEstimates = [bool]$ForceEstimates
+foreach ($tf in @(@('Original Estimate (h)','NUMBER'), @('Started At','DATE'), @('Ended At','DATE'), @('Actual (h)','NUMBER'))) {
+  if (-not ($fields | Where-Object name -eq $tf[0])) {
+    Invoke-Gh project field-create $num --owner $Owner --name $tf[0] --data-type $tf[1] | Out-Null
+    if ($tf[0] -eq 'Original Estimate (h)') { $writeEstimates = $true }
+  }
+}
+# Estimates from the features plan table: | F-xx | name | Ex | MoSCoW | S (0.5) | ...
+$planPath = Join-Path $PSScriptRoot '..' 'docs' 'product' 'features-plan.md'
+$plan = if (Test-Path $planPath) { Get-Content $planPath -Raw } else { (Invoke-WebRequest $PlanUrl).Content }
+$estimates = @{}
+foreach ($m in [regex]::Matches($plan, '(?m)^\| (F-\d+) \|[^|]+\|[^|]+\|[^|]+\| \w+ \(([\d.]+)\) \|')) {
+  $estimates[$m.Groups[1].Value] = $m.Groups[2].Value
+}
+Write-Host "Estimates found for $($estimates.Count) features (write: $writeEstimates)"
 $fields = (Invoke-Gh project field-list $num --owner $Owner --format json --limit 50 | ConvertFrom-Json).fields
 $projectId = (Invoke-Gh project view $num --owner $Owner --format json | ConvertFrom-Json).id
 function SetSelect($itemId, $fieldName, $optionName) {
@@ -64,7 +85,12 @@ foreach ($i in $issues | Sort-Object number) {
   }
   if ($i.title -match '^\[(F-\d+)\]') {
     $fid = ($fields | Where-Object name -eq 'Feature ID').id
-    Invoke-Gh project item-edit --id $item.id --project-id $projectId --field-id $fid --text $Matches[1] | Out-Null
+    $featureId = $Matches[1]
+    Invoke-Gh project item-edit --id $item.id --project-id $projectId --field-id $fid --text $featureId | Out-Null
+    if ($writeEstimates -and $estimates[$featureId]) {
+      $eid = ($fields | Where-Object name -eq 'Original Estimate (h)').id
+      Invoke-Gh project item-edit --id $item.id --project-id $projectId --field-id $eid --number $estimates[$featureId] | Out-Null
+    }
   }
   $status = if ($i.state -eq 'CLOSED') { 'Done' } else { 'Todo' }
   SetSelect $item.id 'Status' $status
@@ -72,4 +98,4 @@ foreach ($i in $issues | Sort-Object number) {
 }
 $url = (Invoke-Gh project view $num --owner $Owner --format json | ConvertFrom-Json).url
 Write-Host "`nProject ready: $url"
-Write-Host "Views to add in the UI (GitHub has no API for views): Board (group by Status), Roadmap (by Milestone), Table (group by Team)."
+Write-Host "Views to add in the UI (GitHub has no API for views): Board (group by Status), Roadmap (by Milestone, dates Started At -> Ended At), Table (group by Team, sum Original Estimate / Actual)."

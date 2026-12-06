@@ -100,7 +100,8 @@ R = responsible, A = accountable, C = consulted, I = informed. Anton is the fina
 
 ## Definition of Done
 
-A feature issue is **Done** when:
+A feature issue is **started** when it is assigned (this stamps *Started At* on the
+project board) and **Done** when:
 1. Acceptance criteria are all checked in the issue.
 2. Code merged to `main` via a squash-merged PR that links the issue; CI green.
 3. Unit tests + integration tests (where API/DB is touched) added and passing;
