@@ -1,5 +1,5 @@
 # Keeps SHA-pinned actions and pinned CI tooling current (F-02).
-# NuGet and frontend npm ecosystems are added with the code (F-01 / F-43).
+# NuGet (central package management) and the frontend npm project added with F-01.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -24,3 +24,29 @@ updates:
     groups:
       contracts-tooling:
         patterns: ["*"]
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      dotnet-tests:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet.*", "Shouldly", "NetArchTest.*", "Microsoft.AspNetCore.Mvc.Testing"]
+      dotnet-runtime:
+        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      frontend-tooling:
+        dependency-type: development
+      frontend-runtime:
+        dependency-type: production

@@ -22,7 +22,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
-| F-01 | Solution scaffold (.NET Clean Architecture + Vite React TS) | Must | 0.5 | | | | Dev | [#1](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/1) | ⬜ |
+| F-01 | Solution scaffold (.NET Clean Architecture + Vite React TS) | Must | 0.5 | 2026-12-06 | | | Dev | [#1](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/1) | 🟨 |
 | F-02 | CI baseline (build, test, lint, coverage artifact) | Must | 0.25 | 2026-12-06 | 2026-12-06 | 0.25 | DevOps | [#2](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/2) | ✅ |
 | F-03 | Local PostgreSQL via docker-compose + config/.env.example | Must | 0.25 | | | | DevOps | [#3](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/3) | ⬜ |
 

@@ -96,7 +96,7 @@ only deployment path until then.
 | Host | Docker Desktop (WSL2 on Windows) or Docker Engine; PowerShell 7 | Docker memory 4 GB core / 8 GB full |
 
 ## 5. Test frameworks
-- Backend: xUnit, FluentAssertions (or Shouldly), NSubstitute,
+- Backend: xUnit v3 (VSTest runner), **Shouldly** (FluentAssertions v8+ is commercial - Anton, 2026-12-06), NSubstitute,
   `WebApplicationFactory` + **Testcontainers** (PostgreSQL) for integration tests,
   coverlet + ReportGenerator for coverage.
 - Frontend: Vitest, React Testing Library, MSW; Playwright for E2E.

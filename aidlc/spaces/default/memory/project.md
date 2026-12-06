@@ -82,6 +82,9 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: OpenTofu is the pinned IaC binary under Terragrunt; modules stay Terraform-compatible (ADR 0020, D-22) (Stage G2 approval, 2026-12-06)
 - DECIDED: `k8s-smoke` runs on deploy-path PRs + nightly + manual; `iac-lint` on every PR touching `deploy/k8s/**` (ADR 0020, D-23) (Stage G2 approval, 2026-12-06)
 - DECIDED: Deployment option B (kind + Terragrunt + OpenTofu + umbrella Helm chart, F-47) is delivered after M5, not in M4 (ADR 0020, D-24 - deviation from the M4 recommendation) (Stage G2 approval, 2026-12-06)
+- DECIDED: Test assertions use **Shouldly** (BSD-3); FluentAssertions v8+ is commercially licensed and not used (F-01, PR #55) (Human decision, 2026-12-06)
+- DECIDED: xUnit v3 test projects run through the **VSTest** runner (`IsTestingPlatformApplication=false`) so `dotnet test --collect "XPlat Code Coverage"` + coverlet and trx keep working on the .NET 10 SDK; revisit when CI moves to Microsoft.Testing.Platform (F-01, PR #55) (Human decision, 2026-12-06)
+- DECIDED: Frontend pins **TypeScript 6.0.x** until typescript-eslint supports TypeScript 7 (F-01, PR #55) (Human decision, 2026-12-06)
 
 ## Proposed (not decided)
 

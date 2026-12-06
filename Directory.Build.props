@@ -1,0 +1,37 @@
+<Project>
+  <!-- F-01: shared build settings for every .NET project (ADR 0003). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591: XML docs are not required on every public member. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Reproducible restores: CI restores in locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The repository uses SHA-256 object ids; SourceLink / Microsoft.Build.Tasks.Git only
+         understand SHA-1 and fail the build. Re-enable when the SDK supports SHA-256 repos. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <Company>Priority Hospitality (assessment)</Company>
+    <Product>Grand Hotel Booking Platform</Product>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('Tests'))">
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Test method names use underscores; test classes are public by convention. -->
+    <NoWarn>$(NoWarn);CA1707;CA1515</NoWarn>
+    <!-- Run xUnit v3 through VSTest (xunit.runner.visualstudio) so CI's
+         `dotnet test collect XPlat Code Coverage` with coverlet.collector and trx work (F-02 contract). -->
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+</Project>
