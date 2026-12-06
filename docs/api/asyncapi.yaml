@@ -1,5 +1,5 @@
 # AsyncAPI contract of the integration events (M5+).
-# Status: Proposed - awaiting gate G2. Decision: ADR 0019 (docs/architecture/adr/0019-asyncapi-event-contracts.md).
+# Status: Approved at gate G2 by Anton, 2026-12-06. Decision: ADR 0019 (docs/architecture/adr/0019-asyncapi-event-contracts.md).
 # Payload truth: the JSON Schemas in docs/architecture/events/*.schema.json are referenced,
 # never copied. This file adds the transport view: broker, exchanges, routing keys,
 # queues, who sends and who receives, AMQP properties and headers.
@@ -1108,7 +1108,8 @@ components:
         x-failure-reason:
           type: string
           maxLength: 512
-          description: Set only on messages a consumer dead-letters explicitly (schema failure, unknown eventType, retries exhausted). No PII, no stack traces.
+          pattern: '^[a-z0-9_]{1,64}(;[A-Za-z0-9_.]{1,200})?$'
+          description: Set only on messages a consumer dead-letters explicitly (schema failure, unknown eventType, retries exhausted). A reason code, optionally followed by the .NET exception type (e.g. "schema_invalid;System.Text.Json.JsonException"). Never the exception message, PII or stack traces (threat model T-40).
         x-death:
           type: array
           items:

@@ -1,6 +1,6 @@
 # ADR 0007 - Event-sourced audit trail and CQRS
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06)
 - **Date:** 2026-12-06
 - **Deciders:** `arch-architecture-lead` (approver), `arch-software-architect` (author), `dba-tech-leader`, `dev-tech-leader`, `arch-security-architect` (audit / GDPR)
 - **Traces:** R-13, R-14, B-15, B-17, B-21, B-22; F-18, F-54, F-55, F-62, F-68
@@ -80,7 +80,7 @@ flowchart LR
 
 All five writes commit or roll back together. They stay EF Core `SaveChanges`
 inserts from the interceptor; per [ADR 0018](0018-database-access-via-routines.md)
-(proposed) no write routine is introduced, and any future stored-procedure
+(accepted at G2, D-17) no write routine is introduced, and any future stored-procedure
 mapping must cover every table in this transaction and contain no transaction
 control (a procedure called inside a transaction block cannot `COMMIT`).
 

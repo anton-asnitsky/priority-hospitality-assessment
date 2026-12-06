@@ -1,6 +1,6 @@
 # ADR 0018 - Database access via stored procedures and functions
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06) - D-17: Anton approved the recommendation (EF Core + tested grant matrix + `available_rooms` (M1) and `outbox_claim` (M5) routines, Npgsql auto-prepare, compiled queries); full sealing not adopted
 - **Date:** 2026-12-06
 - **Deciders:** Anton (final word - human direction); `arch-architecture-lead` (approver); `dba-tech-leader` (author); `arch-security-architect`, `dev-tech-leader`, `arch-software-architect` (consulted)
 - **Decision driver:** human direction - Anton, 2026-12-06: *"Database: Consider to seal all data access usage via stored procedures/functions if this complies with EF Core."*
@@ -77,8 +77,9 @@ product and the 5-hour mandatory budget.
 
 ## Decision outcome
 
-**Recommended: option 3 as the baseline, hardened, plus option 4 limited to
-read-side and infrastructure routines - not "all via routines".** Option 2 is
+**Chosen (approved by Anton at G2, 2026-12-06 - D-17): option 3 as the baseline,
+hardened, plus option 4 limited to read-side and infrastructure routines - not
+"all via routines".** Option 2 is
 documented as a ready, Infrastructure-only upgrade path with explicit triggers.
 
 Rationale in one line: the guarantees that matter (no double booking, append-only
@@ -195,13 +196,13 @@ Sources: [PostgreSQL 18 release notes - improved SQL-language function plan cach
   that still composes with LINQ (inlinable `SECURITY INVOKER` SQL function).
 - Good: injection controls are explicit (banned raw APIs, no concatenated dynamic
   SQL) and the runtime role's grants are tested, not just documented.
-- Bad: Anton's "seal everything" is **not** adopted; stolen `booking_app`
+- Bad: Anton's "seal everything" is **not** adopted (Anton agreed at G2); stolen `booking_app`
   credentials can still read owned tables incl. `Guests` (residual risk, local
   demo with fake PII; covered by T-31 and the upgrade triggers).
 - Bad: the availability SQL moves out of C# into a migration; changing it needs a
   new migration, not a code edit.
-- Neutral: if Anton prefers option 1 or 2 at G2, the mapping is supported by EF
-  Core 10 + Npgsql; the F-10 spike must first prove `INOUT xmin` +
+- Neutral: if option 2 is ever triggered (upgrade path above), the mapping is supported by EF
+  Core 10 + Npgsql; a spike must first prove `INOUT xmin` +
   rows-affected on `UpdateUsingStoredProcedure`, `23P01` propagation and
   idempotent-script generation with routine bodies, and M1 must be re-planned
   (+1-2.5 h).

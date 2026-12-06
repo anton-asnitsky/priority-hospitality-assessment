@@ -1,6 +1,6 @@
 # ADR-0013: Availability caching with HybridCache and Redis
 
-- **Status:** Proposed - awaiting gate G2
+- **Status:** Accepted (G2, 2026-12-06)
 - **Date:** 2026-12-06
 - **Deciders:** arch-architecture-lead, arch-cloud-architect (author), dev-tech-leader, dba-tech-leader; approval: Anton (human)
 - **Traces:** B-03, B-20, B-06, B-12, R-05, A-04 - F-12, F-51, F-53, F-61, F-63 - [deployment view](../deployment.md) section 6

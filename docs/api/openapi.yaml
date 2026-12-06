@@ -4,7 +4,7 @@ info:
   version: 1.0.0-draft
   summary: Mandatory Booking microservice contract (R-05..R-10, F-11).
   description: |
-    **Status: DRAFT - Proposed, awaiting gate G2** (AI-DLC Inception 2.8 Contract Design, issue F-32).
+    **Status: Approved at gate G2 by Anton, 2026-12-06** (AI-DLC Inception 2.8 Contract Design, issue F-32).
 
     Contract-first draft of the Booking service. The implementation (F-31) must
     generate an equivalent document at `/swagger`; this file is kept in sync on
@@ -13,6 +13,11 @@ info:
     Conventions
     - JSON, camelCase. Dates are `YYYY-MM-DD` hotel-local calendar dates; a stay
       covers the nights `[checkIn, checkOut)` - the checkout day is free for the next guest (A-04).
+    - Time (D-09): timestamps (`createdAt`, `updatedAt`) are UTC instants (`date-time`
+      with `Z`), stored as `timestamptz` in UTC. "Today" in date rules means the current
+      date in the **hotel's time zone** (IANA id configured for Hotel 1, `Hotels.TimeZone`
+      from M7), never the server's or the browser's; the SPA applies the same rule, so
+      UI and API agree.
     - Money is a decimal number with two decimals plus an ISO 4217 `currency`
       (`USD`, static $100 per night - A-02).
     - Every error is RFC 9457 (RFC 7807) Problem Details with `traceId` and a stable
@@ -126,7 +131,7 @@ paths:
         - name: checkin
           in: query
           required: true
-          description: First night. Must be today or later (hotel time zone).
+          description: First night (hotel-local calendar date). Must be today or later, where "today" is the current date in the hotel's time zone (D-09).
           schema: { type: string, format: date }
           example: '2027-01-10'
         - name: checkout
@@ -555,7 +560,7 @@ components:
       required: [roomId, checkIn, checkOut]
       properties:
         roomId: { type: integer, format: int32, minimum: 1 }
-        checkIn: { type: string, format: date, description: 'Today or later' }
+        checkIn: { type: string, format: date, description: 'Today or later; "today" in the hotel''s time zone (D-09)' }
         checkOut: { type: string, format: date, description: 'After checkIn, at most 30 nights' }
         guestId:
           type: string
@@ -566,8 +571,8 @@ components:
       required: [roomId, checkIn, checkOut]
       properties:
         roomId: { type: integer, format: int32, minimum: 1 }
-        checkIn: { type: string, format: date }
-        checkOut: { type: string, format: date }
+        checkIn: { type: string, format: date, description: 'Today or later; "today" in the hotel''s time zone (D-09)' }
+        checkOut: { type: string, format: date, description: 'After checkIn, at most 30 nights' }
 
     Booking:
       type: object
@@ -584,8 +589,8 @@ components:
         status: { $ref: '#/components/schemas/BookingStatus' }
         totalAmount: { $ref: '#/components/schemas/Money' }
         currency: { type: string, pattern: '^[A-Z]{3}$' }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time, description: 'UTC instant; displayed in the hotel time zone by clients (D-09)' }
+        updatedAt: { type: string, format: date-time, description: 'UTC instant' }
     BookingPage:
       type: object
       required: [items, page, pageSize, totalCount]
@@ -669,7 +674,7 @@ components:
                 code: validation_failed
                 traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
                 errors:
-                  checkIn: [Choose a check-in date from today onwards.]
+                  checkIn: [Choose a check-in date from today onwards (hotel time).]
                 errorCodes:
                   checkIn: [checkin_in_past]
     Unauthorized:

@@ -1,6 +1,6 @@
 # ADR 0006 - Asynchronous messaging with a transactional outbox
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06) - library per D-01; `Idempotency-Key` with the outbox in M5 (D-08); consumer logging via Serilog `LogContext` (D-18)
 - **Date:** 2026-12-06 (revised the same day after the human decision below)
 - **Deciders:** Anton (human, decision driver below), `arch-architecture-lead` (approver), `arch-software-architect` (author), `arch-cloud-architect`, `dev-tech-leader`, `dba-tech-leader`
 - **Traces:** B-07, B-09, B-13, B-15, B-17, B-23; F-52, F-54, F-62, F-66, F-68, F-71
@@ -99,8 +99,9 @@ service is registered - the mandatory scope runs without a broker.
   the async hop continues the original request trace.
 - **`OutboxPublisher`** (`BackgroundService`): wakes on an in-process signal
   after commit and every 1 s otherwise; claims a batch with
-  `SELECT ... WHERE "PublishedAt" IS NULL AND "NextAttemptAt" <= now() ORDER BY "Id" LIMIT 100 FOR UPDATE SKIP LOCKED`
-  (safe with several booking-api replicas); publishes each row with
+  `SELECT ... WHERE "PublishedAt" IS NULL AND "NextAttemptAt" <= now() ORDER BY "Id" LIMIT 100 FOR UPDATE SKIP LOCKED`,
+  wrapped in the DBA-owned `outbox_claim` routine (`SECURITY INVOKER`,
+  [ADR 0018](0018-database-access-via-routines.md), D-17) (safe with several booking-api replicas); publishes each row with
   **publisher confirms** (`CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true)`)
   and the `mandatory` flag; on ack sets `PublishedAt`; on nack, return or
   connection error increments `AttemptCount` and sets `NextAttemptAt` with
@@ -135,20 +136,26 @@ service is registered - the mandatory scope runs without a broker.
   (fanout) -> `{consumer}.dead-letter` (quorum, 7-day TTL, threat T-40). After
   the last delay tier, on a schema/deserialisation error, or for an unknown
   `eventType`, the consumer publishes the message to `{consumer}.dlx` with an
-  `x-failure-reason` header and then acks it (a plain reject cannot add headers;
+  `x-failure-reason` header (a fixed reason code plus the exception type name,
+  e.g. `schema_invalid: JsonException` - never the exception message, PII or a
+  stack trace; threat model T-40) and then acks it (a plain reject cannot add headers;
   the broker only adds `x-death`); quorum `x-delivery-limit` (5) catches poison
   messages that crash the process, which reach the DLQ with `x-death` only.
   Replay from the DLQ is a documented operator action (shovel or small CLI).
 - Topology is declared by each service for **its own** exchanges/queues at
   startup; broker users are least-privilege per service (configure/write/read
-  regex per prefix, [threat model](../../security/threat-model.md) T-38).
+  regex per prefix, [threat model](../../security/threat-model.md) T-38):
+  producers write only to their own `{producer}.events` exchange; consumers
+  get configure/write/read on their own `{consumer}.*` queues and
+  delay/requeue/DLX exchanges and read (bind only) on the producer exchanges
+  they consume from.
 
 ### Consumer: inbox and handlers
 
 - `RabbitMqConsumerHost` (`BackgroundService`): prefetch 16, async consumer,
   **manual ack after commit**. Per delivery: validate envelope against the schema
-  version, restore `Activity` from `traceparent` and open an `ILogger` scope with
-  `correlation.id` ([ADR 0012](0012-observability-opentelemetry.md)), open a DB transaction, `INSERT INTO "ProcessedMessage" ("EventId","Consumer","ProcessedAt")`
+  version, restore `Activity` from `traceparent` and push `correlation.id` into the
+  Serilog `LogContext` for the handler's duration ([ADR 0012](0012-observability-opentelemetry.md), D-18), open a DB transaction, `INSERT INTO "ProcessedMessage" ("EventId","Consumer","ProcessedAt")`
   (primary key `(EventId, Consumer)`) - a duplicate means "already done": commit
   nothing, ack. Otherwise run the `IIntegrationEventHandler<T>`, commit
   inbox row and effects together, ack.

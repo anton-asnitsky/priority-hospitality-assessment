@@ -3,7 +3,7 @@
 > **Owner:** `arch-software-architect` - **Reviewers:** `arch-architecture-lead`,
 > `dev-tech-leader`, `dba-tech-leader`, `arch-security-architect`
 > **AI-DLC:** Inception 2.6 Domain Design, 2.7 Units Generation, 2.8 Contract Design
-> **Issue:** F-32 - **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
+> **Issue:** F-32 - **Status:** Approved at gate **G2** by Anton, 2026-12-06 - **Date:** 2026-12-06
 
 This page answers four questions for every part of the system: *what does it
 own, what does it expose, what does it publish/consume, and when does it
@@ -92,15 +92,15 @@ is enforced, not just documented. DDL runs under a separate owner role
 (EF Core bundle) before the API starts; services never migrate on startup
 ([ADR 0011](adr/0011-deployment-topology-and-cloud-target.md); `dba-tech-leader` consulted, threat T-31).
 
-**Data access style (proposed, [ADR 0018](adr/0018-database-access-via-routines.md)).**
+**Data access style ([ADR 0018](adr/0018-database-access-via-routines.md), approved by Anton at G2 2026-12-06 - D-17).**
 Anton asked (2026-12-06) to consider sealing all data access behind stored
-procedures/functions. Proposed answer: aggregates are read with LINQ and written
+procedures/functions. Decided answer: aggregates are read with LINQ and written
 with `SaveChanges` (so the exclusion constraint, `xmin`, the audit interceptor and
 the same-transaction outbox stay EF-native); PostgreSQL routines only where SQL
 is the right tool - the availability query as an inlinable `SECURITY INVOKER`
-SQL function `available_rooms(...)` (M1) and the outbox claim (M5); runtime grants
+SQL function `available_rooms(...)` (M1) and `outbox_claim` (M5); runtime grants
 per table as in ADR 0018, tested in CI by running integration tests as
-`booking_app`. Sealing writes via EF Core stored-procedure mapping is documented
+`booking_app`; Npgsql auto-prepare and EF compiled queries on hot paths. Sealing writes via EF Core stored-procedure mapping is documented
 there as an Infrastructure-only upgrade path, not planned.
 
 | Service | Store | Database / schema | Tables it owns (writes) | Others may read it? |
@@ -136,7 +136,7 @@ erDiagram
   Hotels {
     int Id PK "M7 - seed 1 Grand Hotel"
     string Name
-    string TimeZone
+    string TimeZone "IANA id - D-09 hotel today and UI display"
     string Currency "USD"
   }
   Rooms {
@@ -221,6 +221,16 @@ erDiagram
 | Availability query | `available_rooms(hotelId, checkIn, checkOut)` SQL function, `NOT EXISTS` with `daterange &&`, served by the exclusion constraint's GiST index; plan verified by the DBA (F-12, ADR 0018) |
 | Event stream ordering | unique `(StreamId, StreamVersion)` |
 
+**Time (D-09, decided by Anton at G2 2026-12-06 - "UTC in DB, Hotels timezone in UI").**
+Every instant (`timestamptz`: `CreatedAt`, `UpdatedAt`, `AuditLog.Timestamp`,
+`OccurredAt`, `ErasedAt`, `ExpiresAt`) is stored and transported in **UTC**. Stay
+dates `CheckIn` / `CheckOut` are **calendar dates** (`date`, no time and no zone)
+in the hotel's local calendar. The SPA displays and validates dates in the
+**hotel's** time zone, and the API applies the same rule: `checkIn >= today`
+where "today" is the current date in the hotel's time zone, from `IClock`
+(configuration `Hotel__TimeZone` for Hotel 1 until M7, then `Hotels.TimeZone`).
+UI and API therefore agree regardless of the browser's or server's zone.
+
 ## 6. Service details
 
 ### 6.1 Booking (core, M1)
@@ -231,7 +241,7 @@ erDiagram
 | APIs (internal, not routed by the gateway) | `GET /internal/guests/{id}/contact` (Notification), `GET /internal/rooms` (inventory bootstrap), `GET /internal/events?afterPosition=&limit=` (catch-up feed for rebuilding downstream read models), `GET /.well-known/jwks.json` (M5, token validators) - `/internal/*` requires a client-credentials service token ([ADR 0014](adr/0014-identity-and-access.md) section 6) |
 | Publishes | `BookingCreated`, `BookingDatesChanged`, `BookingCancelled`, `GuestErased`, `RoomInventoryChanged` |
 | Consumes | its own booking events on `booking.realtime-push` (fan-out to SignalR, M6) |
-| Calls (sync) | Pricing quote (M5) through `IPricingProvider` with fallback to static $100 - **direct** to `http://pricing-api:8080` on the internal network, never through the gateway ([ADR 0008](adr/0008-pricing-integration.md)) |
+| Calls (sync) | Pricing quote (M5) through `IPricingProvider` with fallback to static $100 (D-05) - **direct** to `http://pricing-api:8080` on the internal network, never through the gateway; `PricingServiceClient` wraps a Kiota-generated C# client (D-15) ([ADR 0008](adr/0008-pricing-integration.md)) |
 | Store | PostgreSQL `booking`, Redis `booking:` (M5) |
 
 Internal structure (Clean Architecture, [ADR 0003](adr/0003-clean-architecture-in-services.md)):
@@ -287,7 +297,7 @@ flowchart TB
 | API | none public; `/health/*` only |
 | Publishes | none |
 | Consumes | `BookingCreated` (confirmation), `BookingDatesChanged` (change), `BookingCancelled` (cancellation), `LoyaltyTierChanged` (tier upgrade), `GuestErased` (purge log rows for the guest) |
-| Calls (sync) | `GET /internal/guests/{id}/contact` on Booking at send time with a service token (timeout + retry; on failure the message is redelivered). `404/410` -> guest erased -> notification skipped. Contact data is held in memory only for the send. |
+| Calls (sync) | `GET /internal/guests/{id}/contact` on Booking at send time with a service token, through a Kiota-generated C# client from Booking's internal OpenAPI document (D-15) (timeout + retry; on failure the message is redelivered). `404/410` -> guest erased -> notification skipped. Contact data is held in memory only for the send. |
 | Store | PostgreSQL `notification` (`Notifications` keyed by `SourceEventId` unique - doubles as idempotency) |
 
 > F-52 names the trigger `BookingConfirmed`; in the contract it is
@@ -469,7 +479,7 @@ Details and rejected alternatives: [ADR 0005](adr/0005-double-booking-prevention
 
 | Where | Key | Mechanism | Milestone |
 |-------|-----|-----------|-----------|
-| `POST /api/bookings` | `Idempotency-Key` header (UUID) scoped to the user | `IdempotencyKeys` row written in the booking transaction; same key + same body -> stored response replayed; same key + different body -> `422`; TTL 24 h | M5 (header optional; see Q1) |
+| `POST /api/bookings` | `Idempotency-Key` header (UUID) scoped to the user | `IdempotencyKeys` row written in the booking transaction; same key + same body -> stored response replayed; same key + different body -> `422`; TTL 24 h | M5 (D-08; header optional and ignored before) |
 | `DELETE /api/bookings/{id}` | resource id | Cancelling a cancelled booking -> `204` (F-15) | M1 |
 | `PUT /api/bookings/{id}` | full-state replacement | Re-sending the same body yields the same state | M1 |
 | Event consumers | `eventId` | In-house inbox (`ProcessedMessage`, PK `EventId` + consumer, same transaction as the effect) + natural unique keys (`SourceEventId`) | M5 |
@@ -506,17 +516,17 @@ GDPR erasure (`GuestErased`) is fire-and-forget with idempotent handlers; each
 service confirms completion in its logs/metrics (a tracking saga is an option
 if auditors ever require proof per service - out of scope).
 
-## 9. Open questions (for G2)
+## 9. Open questions (closed at G2)
 
-Status after Architecture Lead consolidation (2026-12-06). Items still open are
-consolidated in the [decisions table for Anton](README.md#decisions-requiring-anton-at-g2).
+All questions closed: G2 approved by Anton on 2026-12-06; outcomes are in the
+[decisions table](README.md#decisions-requiring-anton-at-g2).
 
 | # | Question | Proposal | Status |
 |---|----------|----------|--------|
-| Q1 | Implement `Idempotency-Key` in M1 (F-13) or M5? | M5 with the outbox; the header is documented as optional and ignored before | **Open - Anton** (D-08) |
+| Q1 | Implement `Idempotency-Key` in M1 (F-13) or M5? | M5 with the outbox; the header is documented as optional and ignored before | **Decided by Anton at G2 2026-12-06 (D-08):** M5 with the outbox |
 | Q2 | F-53 says Booking calls Pricing *via the gateway*. | Direct internal call (gateway is north-south only); avoids a second hop and an edge dependency for internal traffic | **Ruled:** direct call; gateway exposes `/api/prices/*` to the SPA only. F-53 wording is a product follow-up |
-| Q3 | Dietary restrictions may reveal health or religion (GDPR special category). | Store as coded values, encrypt at rest or keep free text out; include in export/erasure | Covered by threat model T-20 / RR-14 (Anton accepts or rejects at G2) |
+| Q3 | Dietary restrictions may reveal health or religion (GDPR special category). | Store as coded values, encrypt at rest or keep free text out; include in export/erasure | Covered by threat model T-20 / RR-14 - **accepted by Anton at G2 2026-12-06 (D-11)**; dietary data stored as coded values, no free text |
 | Q4 | Service-to-service auth for `/internal/*`. | Network isolation + a client-credentials JWT from the mock issuer | **Ruled:** client-credentials service token (`aud=booking-internal`) on every `/internal/*` call, because the contact endpoint returns PII ([ADR 0014](adr/0014-identity-and-access.md) section 6) |
-| Q5 | "Today" for `checkIn >= today` | Evaluated in the hotel's time zone (`Hotels.TimeZone`, default config value for Hotel 1) | **Open - Anton / product owner** (D-09) |
+| Q5 | "Today" for `checkIn >= today` | Evaluated in the hotel's time zone (`Hotels.TimeZone`, default config value for Hotel 1) | **Decided by Anton at G2 2026-12-06 (D-09):** "UTC in DB, Hotels timezone in UI" - timestamps in UTC, stay dates as calendar dates, UI and API both use the hotel-zone "today" (section 5) |
 | Q6 | MassTransit licensing: v9 is commercial; v8 (Apache 2.0) security patches were announced only through 2026. | Superseded by the human decision | **Decided by Anton 2026-12-06 (D-01): no MassTransit** - official `RabbitMQ.Client` + in-house outbox/inbox, Wolverine (MIT) as fallback ([ADR 0006](adr/0006-async-messaging-with-outbox.md)) |
-| Q7 | MediatR is moving to a commercial licence. | Hand-written command/query handler interfaces + DI decorators ([ADR 0003](adr/0003-clean-architecture-in-services.md)); no mediator library | **Open - Anton** confirms (D-02); `dev-tech-leader` endorses |
+| Q7 | MediatR is moving to a commercial licence. | Hand-written command/query handler interfaces + DI decorators ([ADR 0003](adr/0003-clean-architecture-in-services.md)); no mediator library | **Decided by Anton at G2 2026-12-06 (D-02):** no MediatR; hand-written handlers |

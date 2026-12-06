@@ -1,9 +1,9 @@
 # ADR-0020: Local Kubernetes deployment option with Terragrunt and OpenTofu/Terraform
 
-- **Status:** Proposed - awaiting gate G2 (the option itself is a human decision, D-20; sub-decisions D-21..D-24 open)
-- **Date:** 2026-12-06
+- **Status:** Accepted (G2, 2026-12-06) - option decided by Anton (D-20); D-21 ECS reference + EKS variant, D-22 OpenTofu, D-23 `k8s-smoke` cadence as recommended; **D-24 deviates: F-47 is delivered after M5, not in M4**
+- **Date:** 2026-12-06 (amended at G2 the same day)
 - **Deciders:** Anton (human, decision driver below), arch-architecture-lead (approver), arch-cloud-architect (author), devops-tech-leader (implements), arch-security-architect (cluster, IaC state and supply-chain threats), dba-tech-leader (consulted: database in the cluster, migrate Job)
-- **Traces:** B-01, B-04, B-24, S-08 - F-40, F-41, F-43, F-64, **F-47 (proposed new feature)** - [deployment view](../deployment.md) section 10
+- **Traces:** B-01, B-04, B-24, S-08 - F-40, F-41, F-43, F-64, **F-47 (new feature, after M5 - D-24)** - [deployment view](../deployment.md) section 10
 - **Decision driver:** human decision 2026-12-06 - **"Deployment: Let's add another deployment option with a locally running K8S cluster and Terragrunt/Terraform IaaC. It will live alongside with Docker Compose option and will let the reviewer decide which one to take."**
 
 ## Context and problem statement
@@ -115,6 +115,7 @@ edge unit.**
 3. **Health contract reused:** `/health/live` -> `livenessProbe` and `startupProbe`; `/health/ready` -> `readinessProbe`; gateway readiness = `/health/live` (no downstreams, [ADR 0010](0010-api-gateway-yarp.md)); frontend `/healthz`.
 4. **Capabilities still switch on by configuration presence** (deployment view P3): a disabled profile simply omits the env var, exactly like compose.
 5. Option B is **feature-complete per milestone, not ahead of it**: it deploys whatever services exist on `main`.
+6. **Timing (D-24, Anton at G2 2026-12-06):** option B is built by F-47 **after M5**, when gateway, cache, messaging, notification and pricing already exist, so the chart and NetworkPolicies are written once for core + M5 services. Before that, Compose is the only deployment path and no M0-M5 feature carries option-B work in its Definition of Done; services added after F-47 (analytics-api M6, loyalty-api M7, the collector/viewer of F-64 if it lands later) bring their chart values and NetworkPolicy rules with them.
 
 ### 2. One command per path
 
@@ -183,6 +184,7 @@ every unit; chart dependencies are locked in `Chart.lock`.
 | `observability` | `HOTEL_PROFILE=observability` / `full` | observability, apps | collector release; `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317` |
 | `full` (`deploy/full.env`) | `HOTEL_PROFILE=full` | all | `values-full.yaml` - the env values are **the same strings** as `deploy/full.env` |
 | Datadog overlay (`compose.datadog.yaml`) | `-Datadog` (needs `DD_API_KEY` in the shell) | observability | collector args add `--config=.../datadog.yaml`; `DD_API_KEY` from Secret `otel-datadog` created by the script with `kubectl create secret` (not by IaC, never in state); `DD_SITE` plain value |
+| Viewer overlay (`compose.viewer.yaml`, D-19) | `-Viewer` | observability | `values-viewer.yaml`: `aspire-dashboard` Deployment + ClusterIP Service in `hotel-observability`, collector args add `--config=.../viewer.yaml`; UI only via `pwsh scripts/k8s.ps1 forward viewer` (`127.0.0.1:18888`), no NodePort ([ADR 0012](0012-observability-opentelemetry.md)) |
 | `loadtest` (k6) | not deployed in-cluster | - | k6 runs on the host or in CI against `http://localhost:8080`, same scripts |
 
 ### 5. Platform rules
@@ -203,7 +205,7 @@ endpoints and Secrets Manager via External Secrets instead of in-cluster stores 
 `gateway` Service, or Envoy Gateway with a cloud LB). Container env values change
 exactly as in the existing ECS mapping (deployment view 9.2).
 
-**Recommendation (D-21, Anton decides):** keep **ECS Fargate** as the documented
+**Decided by Anton at G2, 2026-12-06 (D-21), as recommended:** keep **ECS Fargate** as the documented
 reference cloud target and add **EKS as a documented variant** of option B
 (mapping row and cost delta), not a replacement. Reasons: ECS has no control-plane
 fee (~$73/month on EKS) or cluster upgrades, the costed design and failure modes
@@ -217,8 +219,9 @@ laptop to cloud" over cost and simplicity.
 
 - **Positive:** reviewers choose between a 1-command Compose run and a 1-command production-like Kubernetes run built from the same images and configuration; Kubernetes readiness is demonstrated (probes, PSA restricted, NetworkPolicy, non-root, no SA tokens, IaC with locked providers) instead of argued; the IaC layout is the seed for a real cloud environment; ADR 0011's container contract is validated by a second orchestrator.
 - **Negative:** a second deployment path to maintain - every new service needs chart values and NetworkPolicy rules (~10-15 min per service, added to that feature's Definition of Done); more prerequisites (kind, kubectl, OpenTofu, Terragrunt) and ~1 GiB more memory than Compose; slower cold start (~4-7 min including image side-load vs < 5 min for Compose); local IaC state is a new sensitive artifact; kindnet NetworkPolicy enforcement is newer than Calico's (verified by a negative connectivity test, fallback: kind with `disableDefaultCNI` + Calico).
-- **Neutral:** Compose remains the gate for M0-M3 and for CI's `compose-smoke`; option B gets its own optional `k8s-smoke` CI job (D-23). Option B adds no new runtime dependency to the application.
-- **Follow-ups:** new feature **F-47** "Local Kubernetes deployment with Terragrunt/OpenTofu" (E4, proposed M4 after F-40/F-43, size L ~3.5 h focused + ~0.1-0.25 h per later service) - product-owner to add to the features plan, roadmap and a GitHub issue; `devops-tech-leader` implements; `arch-security-architect` re-confirms threats T-55..T-60 / RR-16..RR-17; spike on Windows (`D:\Git`) for `extraMounts` path handling and CRLF in mounted shell scripts before the full build-out.
+- **Neutral:** Compose remains the gate for M0-M3 and for CI's `compose-smoke`; option B gets its own `k8s-smoke` CI job on deploy-path PRs + nightly + manual (D-23). Option B adds no new runtime dependency to the application.
+- **Timing trade-off (D-24):** delivering after M5 avoids re-working the chart for each M5 service and keeps M4 focused on the mandatory hardening, but option B is not demonstrable in the M4 review window and its `k8s-smoke` / NetworkPolicy fitness functions start only with F-47.
+- **Follow-ups:** new feature **F-47** "Local Kubernetes deployment with Terragrunt/OpenTofu" (E4, **after M5** per D-24, size L ~3.5-4 h focused for core + M5 services, then ~0.1-0.25 h per later service) - product-owner to add to the features plan, roadmap and a GitHub issue; `devops-tech-leader` implements; `arch-security-architect` re-confirmation of threats T-55..T-60 / RR-16..RR-17 **done 2026-12-06** ([threat model section 7](../../security/threat-model.md#security-architect-re-confirmation-2026-12-06-before-g2-merge) - controls F-47 must meet: no SA token or RBAC also for third-party charts, explicit `listenAddress: 127.0.0.1`, enforced state + plan encryption, Datadog egress excluding private ranges); spike on Windows (`D:\Git`) for `extraMounts` path handling and CRLF in mounted shell scripts before the full build-out.
 
 ## Links
 

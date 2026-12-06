@@ -3,7 +3,7 @@
 > **Owner:** `arch-cloud-architect` - **Implemented by:** `devops-tech-leader`
 > **Reviewed by:** `arch-architecture-lead`, `arch-security-architect`, `dba-tech-leader`, `dev-qa-engineer`
 > **AI-DLC:** Construction 3.2/3.3 NFR Requirements & Design, 3.4 Infrastructure Design; Operation 4.2 Environment Provisioning, 4.4 Observability Setup (design)
-> **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
+> **Status:** Approved at gate **G2** by Anton, 2026-12-06 (D-05, D-06, D-18, D-19, D-21..D-24 applied) - **Date:** 2026-12-06
 > **Traces:** R-02, R-32, S-07, S-08, S-09, B-01..B-05, B-07, B-13, B-18, B-20, B-23..B-25 - F-03, F-32, F-40..F-43, F-46, F-50..F-53, F-63, F-64, F-66
 > **ADRs:** [0010 Gateway (YARP)](adr/0010-api-gateway-yarp.md), [0011 Topology & cloud target](adr/0011-deployment-topology-and-cloud-target.md), [0012 Observability](adr/0012-observability-opentelemetry.md), [0013 Availability caching](adr/0013-availability-caching-redis.md), [0020 Local Kubernetes with Terragrunt (option B)](adr/0020-local-kubernetes-with-terragrunt.md). Service boundaries and contracts (software architect): [0003](adr/0003-clean-architecture-in-services.md), [0004](adr/0004-service-decomposition-and-evolution.md), [0005](adr/0005-double-booking-prevention.md), [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0009](adr/0009-frontend-architecture.md); security (security architect): [0014](adr/0014-identity-and-access.md), [0015](adr/0015-gdpr-erasure-with-event-sourcing.md), [0016](adr/0016-edge-protection-rate-limiting-and-headers.md); ids: [0017](adr/0017-public-identifiers-uuidv7.md). Service catalogue: [`services.md`](services.md); overview: [`README.md`](README.md).
 
@@ -11,7 +11,7 @@
 
 | # | Principle | Consequence |
 |---|-----------|-------------|
-| P1 | **One command from a clean clone** | `docker compose up` starts the mandatory stack with no `.env` (all values have dev-safe interpolation defaults). This is **deployment option A, the default**. Option B (local Kubernetes, section 10, human decision D-20) is also one command: `pwsh scripts/k8s.ps1 up`. |
+| P1 | **One command from a clean clone** | `docker compose up` starts the mandatory stack with no `.env` (all values have dev-safe interpolation defaults). This is **deployment option A, the default**. Option B (local Kubernetes, section 10, human decision D-20, delivered after M5 - D-24) is also one command: `pwsh scripts/k8s.ps1 up`. |
 | P2 | **Mandatory scope stands alone** | M0-M3 run with `db + migrate + booking-api + frontend` only. Every bonus service is behind a compose **profile**. |
 | P3 | **Capability is switched on by configuration, not code** | An adapter is active only when its setting is present (`ConnectionStrings__Redis`, `RabbitMq__Host`, `Pricing__BaseUrl`, `OTEL_EXPORTER_OTLP_ENDPOINT`). Empty means a safe in-process fallback. Same images run locally, in CI and in the cloud. |
 | P4 | **12-factor** | Config in env vars, logs to stdout, stateless processes, backing services attached by URL, build once and promote the same digest. |
@@ -48,6 +48,7 @@ flowchart LR
     subgraph obs["network: observability"]
       col["otel-collector<br/>contrib, OTLP 4317/4318<br/>profile: observability"]
       files[("bind ./observability/data<br/>traces, metrics, logs .jsonl")]
+      asp["aspire-dashboard<br/>viewer, 127.0.0.1:18888<br/>profile: viewer"]
     end
   end
   dd["Datadog<br/>optional, off by default"]
@@ -79,6 +80,7 @@ flowchart LR
   api & gw & pr & nw & an & ly -. OTLP .-> col
   col -->|"file exporter"| files
   col -. "datadog fragment" .-> dd
+  col -. "viewer fragment" .-> asp
 ```
 
 Solid edges exist in the mandatory stack or are synchronous; dotted edges are optional or asynchronous.
@@ -102,9 +104,10 @@ All .NET services listen on container port **8080** as a non-root user (the .NET
 | `analytics-api` | `analytics-api` (`aspnet:10.0-alpine`) | 8080 | - | internal, observability | `analytics`, `full` (needs `messaging`) | M6 F-68 |
 | `loyalty-api` | `loyalty-api` (`aspnet:10.0-alpine`) | 8080 | - | internal, observability | `loyalty`, `full` (needs `messaging`) | M7 F-71 |
 | `otel-collector` | `otel/opentelemetry-collector-contrib` (one pinned release, digest in CI) | 4317, 4318, 13133 | - | observability | `observability`, `full` | M6 F-64 - writes `./observability/data/*.jsonl`; Datadog pipeline only with the `compose.datadog.yaml` overlay ([ADR 0012](adr/0012-observability-opentelemetry.md)) |
+| `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard` (tag pinned at F-64) | 18888 (UI), 18889 (OTLP gRPC) | `127.0.0.1:18888` (UI only) | observability | `viewer` only (not in `full`) | M6 F-64 - opt-in live viewer (D-19), fed by the collector's `viewer.yaml` fragment via the `compose.viewer.yaml` overlay; in-memory |
 | `k6` | `grafana/k6` | - | - | edge, observability | `loadtest` | M6 F-63 |
 
-No telemetry UI container ships (human decision D-07, 2026-12-06): the first exporter is text files; Datadog is supported but not configured (section 7).
+No telemetry UI container ships **by default** (human decision D-07, 2026-12-06): the first exporter is text files; Datadog is supported but not configured (section 7). The only UI is the opt-in `viewer` profile (D-19, G2 2026-12-06), loopback-bound.
 
 Notes:
 - **Placement (Architecture Lead ruling, aligned with [`services.md`](services.md)):** the **SignalR hub** (F-66), the **event store** (F-54) and Booking's own **CQRS read models** (F-55: `read.RoomNightOccupancy`, `read.GuestBookingHistory`) live inside `booking-api` and the `booking` database, so they add no container. The **Analytics read side** (F-68) is a separate event-fed `analytics-api` with its own `analytics` database (long-range aggregations must not compete with the booking write path; Staff/Admin only), and **Loyalty** (F-71) is `loyalty-api` - both follow the same container pattern and profiles.
@@ -117,7 +120,7 @@ Notes:
 |---------|---------|---------|
 | `edge` | frontend, gateway, booking-api, k6 | The only network with a published, non-loopback port (3000 core / 8080 full). Models the public subnet. |
 | `internal` | everything except the collector | East-west traffic and data stores. Dev ports are bound to `127.0.0.1` only. It is not `internal: true` because Docker then refuses host port publishing, which developers need for `psql` and Swagger. |
-| `observability` | services emitting OTLP, rabbitmq (metrics scrape), otel-collector | Keeps telemetry traffic separate from business traffic. The collector's ports are not published to the host. |
+| `observability` | services emitting OTLP, rabbitmq (metrics scrape), otel-collector, aspire-dashboard (profile `viewer`) | Keeps telemetry traffic separate from business traffic. The collector's ports are not published to the host; the viewer publishes only its UI on `127.0.0.1:18888`. |
 
 In the cloud the same split is enforced by subnets and security groups (section 9); in deployment option B by pod zone labels and NetworkPolicies (section 10.4).
 
@@ -129,7 +132,7 @@ In the cloud the same split is enforced by subnets and security groups (section 
 | `rabbitmq-data` | rabbitmq | Durable queues | Persistent |
 | bind `./observability/data` (rw) | otel-collector | `traces.jsonl`, `metrics.jsonl`, `logs.jsonl` (OTLP JSON lines) and their rotated backups | Git-ignored; rotated by the file exporter (20 MB, 14 files, **14 days** per signal); deleted with `rm -rf observability/data/*`. Directory mode 0700; on Linux the collector runs as the host user (`OTELCOL_USER=$(id -u):$(id -g)` in `.env`) so the bind mount is writable |
 | bind `./db/init` (ro) | db | `01-create-databases.sh`: per-service databases + least-privilege users from env | Read-only |
-| bind `./deploy/observability` (ro) | otel-collector | Collector config fragments (`otelcol/base.yaml`, `file.yaml`, `datadog.yaml`); Datadog dashboards/monitors as code (`datadog/`, used only by `scripts/datadog-apply.ps1`) | Read-only, versioned |
+| bind `./deploy/observability` (ro) | otel-collector | Collector config fragments (`otelcol/base.yaml`, `file.yaml`, `datadog.yaml`, `viewer.yaml`); Datadog dashboards/monitors as code (`datadog/`, used only by `scripts/datadog-apply.ps1`) | Read-only, versioned |
 
 Redis has no volume on purpose. It is a cache, and starting cold is a valid state.
 
@@ -178,6 +181,7 @@ flowchart LR
 | gateway | 0.5 | 256 MiB | | k6 | 1.0 | 512 MiB |
 | pricing-api | 0.5 | 256 MiB | | analytics-api | 0.5 | 256 MiB |
 | redis | 0.25 | 128 MiB | | loyalty-api | 0.5 | 256 MiB |
+| aspire-dashboard (`viewer`) | 0.25 | 256 MiB | | | | |
 
 Budget: the **core** stack needs < 2 GiB RAM, and the **full** stack about 4 GiB (down from ~5.5 GiB now that no Grafana stack runs - D-07). Both fit a 16 GB laptop and a standard GitHub-hosted runner (4 vCPU / 16 GB).
 
@@ -189,6 +193,7 @@ Budget: the **core** stack needs < 2 GiB RAM, and the **full** stack about 4 GiB
 | **Full** (M5+) | `docker compose --env-file deploy/full.env up` | core + gateway, redis, rabbitmq, notification-worker, mailpit, pricing-api, analytics-api (M6), loyalty-api (M7), otel-collector (writes files) | Full microservices demo |
 | Core + telemetry files | `docker compose --env-file deploy/observability.env up` | core + otel-collector | Telemetry files for the mandatory stack without the other bonuses |
 | Datadog (optional) | `DD_API_KEY=... DD_SITE=... docker compose -f compose.yaml -f deploy/observability/compose.datadog.yaml --env-file deploy/full.env up` | full; the collector also loads `datadog.yaml` | Supported but not configured (section 7.5); files keep being written |
+| Live viewer (optional, D-19) | `docker compose -f compose.yaml -f deploy/observability/compose.viewer.yaml --env-file deploy/full.env --profile viewer up` (or `--env-file deploy/observability.env` for core + collector) | full (or core + collector) + aspire-dashboard; the collector also loads `viewer.yaml` | Open `http://127.0.0.1:18888`; files keep being written (section 7.4) |
 | Single bonus | `docker compose --profile cache up` (+ set the matching env var) | core + that profile | Developing one bonus in isolation |
 | Load test | `docker compose --env-file deploy/full.env --profile loadtest run k6 run /scripts/search_load.js` | full + k6 | F-63 |
 
@@ -246,6 +251,26 @@ services:
       DD_SITE: ${DD_SITE:-datadoghq.com}
 ```
 
+Viewer overlay `deploy/observability/compose.viewer.yaml` (D-19, the whole file, illustrative; combining it with the Datadog overlay needs a command listing all four fragments):
+
+```yaml
+services:
+  otel-collector:
+    command: ["--config=/etc/otelcol/base.yaml", "--config=/etc/otelcol/file.yaml", "--config=/etc/otelcol/viewer.yaml"]
+    environment:
+      VIEWER_OTLP_KEY: ${VIEWER_OTLP_KEY:-dev-only-viewer-key}
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:${ASPIRE_DASHBOARD_VERSION:-<pinned at F-64>}
+    profiles: [viewer]
+    environment:
+      Dashboard__Frontend__AuthMode: Unsecured        # acceptable only because of the loopback binding below (RR-13)
+      Dashboard__Otlp__AuthMode: ApiKey
+      Dashboard__Otlp__PrimaryApiKey: ${VIEWER_OTLP_KEY:-dev-only-viewer-key}
+    ports: ["127.0.0.1:18888:18888"]                  # UI only; OTLP 18889 stays on the observability network
+    networks: [observability]
+    deploy: { resources: { limits: { cpus: "0.25", memory: 256M } } }
+```
+
 ### 2.8 Edge routing (same origin, no CORS in normal use)
 
 | Mode | Browser origin | `/` | `/api/*` | `/hubs/*` (SignalR) |
@@ -259,17 +284,17 @@ The SPA always calls a **relative** `/api` base URL. That is why the same SPA bu
 
 ## 3. Environments
 
-| Aspect | Local - option A (default) | Local - option B (section 10) | CI (GitHub Actions) | Reference cloud (AWS, documentation only) |
+| Aspect | Local - option A (default) | Local - option B (section 10, after M5 - D-24) | CI (GitHub Actions) | Reference cloud (AWS, documentation only) |
 |--------|-------|-------|---------------------|-------------------------------------------|
 | Orchestrator | Docker Compose v2 | kind cluster (1 node) provisioned by Terragrunt + OpenTofu | Compose on `ubuntu-latest` runner; optional `k8s-smoke` job runs option B (D-23) | ECS Fargate (EKS as a documented variant, D-21) |
 | Database | `postgres:18-alpine` container | Same image as a StatefulSet + PVC | Testcontainers (integration tests) + compose (smoke/E2E) | RDS for PostgreSQL 18 |
 | Config source | Interpolation defaults, optional `.env`, `deploy/full.env` | Helm values with the **same** env names and values; Kubernetes Secrets generated by IaC | Workflow env + GitHub encrypted secrets | Task definition env + Secrets Manager |
 | Images | Built locally | Built by `docker compose build`, side-loaded with `kind load`; or pulled from GHCR by digest | Built per PR (not pushed); pushed to GHCR on `main` (`sha-*`) and `v*` tags (semver) | Pulled by digest via ECR pull-through cache for `ghcr.io` |
-| Telemetry backend | otel-collector -> OTLP JSON files in `./observability/data`; Datadog only via the overlay (off by default) | Same collector image and fragments -> the same host folder through a kind mount; Datadog by `-Datadog` switch | Collector -> files, uploaded as a workflow artifact (`retention-days: 14`); config fragments validated (`base+file`, `base+file+datadog` with a dummy key); k6 summary artifact | Same contrib collector (ECS service) -> Datadog when enabled, or a CloudWatch fragment (`awsemf` + `awsxray`); stdout JSON -> CloudWatch Logs always |
+| Telemetry backend | otel-collector -> OTLP JSON files in `./observability/data`; Datadog only via the overlay (off by default); optional live viewer via the `viewer` overlay (D-19) | Same collector image and fragments -> the same host folder through a kind mount; Datadog by `-Datadog`, viewer by `-Viewer` switch | Collector -> files, uploaded as a workflow artifact (`retention-days: 14`); config fragments validated (`base+file`, `base+file+datadog` with a dummy key, `base+file+viewer`); k6 summary artifact | Same contrib collector (ECS service) -> Datadog when enabled, or a CloudWatch fragment (`awsemf` + `awsxray`); stdout JSON -> CloudWatch Logs always |
 | Email | Mailpit | Mailpit | Mailpit | SES (SMTP interface) |
 | `ASPNETCORE_ENVIRONMENT` | `Development` | `Development` | `Ci` | `Production` |
 
-CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`docker compose up --wait` core, then full; Playwright E2E and a k6 smoke against it) -> `publish` (multi-arch `linux/amd64,linux/arm64` images, SBOM + provenance, Trivy scan) on `main` / `v*`. Option B adds `iac-lint` (every PR touching `deploy/k8s/**`) and the optional `k8s-smoke` job (section 10.9).
+CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`docker compose up --wait` core, then full; Playwright E2E and a k6 smoke against it) -> `publish` (multi-arch `linux/amd64,linux/arm64` images, SBOM + provenance, Trivy scan) on `main` / `v*`. Option B (after M5, D-24) adds `iac-lint` (every PR touching `deploy/k8s/**`) and the `k8s-smoke` job on deploy-path PRs + nightly + manual (D-23, section 10.9).
 
 ## 4. Configuration and secrets
 
@@ -283,14 +308,16 @@ CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`do
 
 | Service | Non-secret configuration | Secrets |
 |---------|--------------------------|---------|
-| booking-api | `ASPNETCORE_ENVIRONMENT`, `ConnectionStrings__Redis` (host part), `RabbitMq__Host`, `RabbitMq__VirtualHost`, `Pricing__BaseUrl`, `Jwt__Issuer`, `Jwt__Audience`, `RateLimiting__Availability__PermitLimit`, `ForwardedHeaders__KnownNetworks`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `ConnectionStrings__BookingDb`, `Redis__Password`, `RabbitMq__Password`, `Jwt__SigningKey` (issuer key), `ServiceAuth__Clients__*__SecretHash` (M5) |
+| booking-api | `ASPNETCORE_ENVIRONMENT`, `Hotel__TimeZone` (IANA id of Hotel 1 for the hotel-zone "today", D-09; same compose value as the frontend's `HOTEL_TIME_ZONE`), `ConnectionStrings__Redis` (host part), `RabbitMq__Host`, `RabbitMq__VirtualHost`, `Pricing__BaseUrl`, `Jwt__Issuer`, `Jwt__Audience`, `RateLimiting__Availability__PermitLimit`, `ForwardedHeaders__KnownNetworks`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `ConnectionStrings__BookingDb`, `Redis__Password`, `RabbitMq__Password`, `Jwt__SigningKey` (issuer key), `ServiceAuth__Clients__*__SecretHash` (M5) |
 | migrate | - | `ConnectionStrings__BookingMigrator` (DDL owner) |
 | pricing-api | `Pricing__Rules__*`, `Jwt__JwksUrl`, OTEL vars | `ConnectionStrings__PricingDb` |
 | notification-worker | `RabbitMq__Host`, `Smtp__Host`, `Smtp__Port`, `Smtp__UseTls`, `Smtp__From`, `Booking__InternalUrl`, OTEL vars | `ConnectionStrings__NotificationDb`, `RabbitMq__Password`, `Smtp__Username`, `Smtp__Password`, `ServiceAuth__ClientSecret` |
 | analytics-api, loyalty-api | `RabbitMq__Host`, `Jwt__JwksUrl`, OTEL vars | `ConnectionStrings__AnalyticsDb` / `__LoyaltyDb`, `RabbitMq__Password`, `ServiceAuth__ClientSecret` (catch-up feed) |
 | gateway | `ReverseProxy__Clusters__*__Destinations__*__Address`, `Cors__AllowedOrigins`, `RateLimiting__*`, `Jwt__JwksUrl`, OTEL vars | - |
-| frontend (nginx) | `API_UPSTREAM` (envsubst template), `BROWSER_TELEMETRY` (`off` default; optional M6 stretch, ADR 0012 section 7) | - |
-| otel-collector | `--config` fragment list (`base.yaml` + `file.yaml` by default), `DD_SITE` (only with the Datadog overlay), `OTELCOL_USER` (Linux bind-mount ownership) | `DD_API_KEY` (only with the Datadog overlay; only this container receives it) |
+| frontend (nginx) | `API_UPSTREAM` (envsubst template), `HOTEL_TIME_ZONE` (rendered into a `<meta>` flag; D-09, until M7), `BROWSER_TELEMETRY` (`off` default; optional M6 stretch, ADR 0012 section 7) | - |
+| otel-collector | `--config` fragment list (`base.yaml` + `file.yaml` by default), `DD_SITE` (only with the Datadog overlay), `OTELCOL_USER` (Linux bind-mount ownership) | `DD_API_KEY` (only with the Datadog overlay; only this container receives it); `VIEWER_OTLP_KEY` (only with the viewer overlay; dev-only default) |
+| aspire-dashboard (profile `viewer`) | `Dashboard__Frontend__AuthMode=Unsecured` (loopback only), `Dashboard__Otlp__AuthMode=ApiKey` | `Dashboard__Otlp__PrimaryApiKey` = `VIEWER_OTLP_KEY` |
+| db (local only) | `POSTGRES_USER`, `POSTGRES_DB` | `POSTGRES_PASSWORD`, `BOOKING_DB_PASSWORD`, `BOOKING_MIGRATOR_PASSWORD`, `PRICING_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`, `ANALYTICS_DB_PASSWORD`, `LOYALTY_DB_PASSWORD` |
 | operator / CI job (not a container) | - | `DD_APP_KEY` - only for `scripts/datadog-apply.ps1` (dashboards and monitors as code); never given to a running service |
 
 **OpenTelemetry variables (all .NET services, standard SDK names):**
@@ -303,10 +330,9 @@ CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`do
 | `OTEL_RESOURCE_ATTRIBUTES` | `service.namespace=hotel,service.version=${TAG},deployment.environment.name=local` | Cloud adds `host.name` / task id for Datadog |
 | `OTEL_TRACES_SAMPLER` / `_ARG` | `parentbased_always_on` | Cloud: `parentbased_traceidratio` / `0.1` |
 | `OTEL_METRIC_EXPORT_INTERVAL` | `15000` | ms |
-| `Logging__Console__FormatterName` | `json` | Built-in JSON console formatter to stdout, scopes on |
+| `Serilog__MinimumLevel__Default` | `Information` (`Warning` for `Microsoft.AspNetCore`) | Serilog configuration (D-18); stdout uses the compact JSON formatter; the OTLP sink reads `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` above, so logs and spans share one resource |
 
-`.env.example` lists `DD_API_KEY=` and `DD_APP_KEY=` as **empty placeholders** with a comment that they are only needed for the optional Datadog overlay; `DD_SITE=` defaults to `datadoghq.com` in the overlay.
-| db (local only) | `POSTGRES_USER`, `POSTGRES_DB` | `POSTGRES_PASSWORD`, `BOOKING_DB_PASSWORD`, `BOOKING_MIGRATOR_PASSWORD`, `PRICING_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`, `ANALYTICS_DB_PASSWORD`, `LOYALTY_DB_PASSWORD` |
+`.env.example` lists `DD_API_KEY=` and `DD_APP_KEY=` as **empty placeholders** with a comment that they are only needed for the optional Datadog overlay; `DD_SITE=` defaults to `datadoghq.com` in the overlay. `VIEWER_OTLP_KEY=` is listed the same way for the optional viewer overlay.
 
 **Token signing (aligned with [ADR 0014](adr/0014-identity-and-access.md), RR-02):**
 - **M1-M4:** booking-api is the only issuer **and** the only validator, so an
@@ -365,7 +391,7 @@ Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npg
 | **Datadog** (when enabled) | Unaffected | Unaffected | Unaffected | - | Datadog exporter retries then drops; the file pipeline is independent and keeps writing |
 | **gateway** (full mode) | Core path `:3000` still works locally; in cloud ALB health checks replace the task | same | - | - | ALB 5xx alarm |
 
-The pricing fallback is a **product decision** to confirm (section 12). The alternative is to fail the booking with 503 when the price cannot be quoted.
+The pricing fallback was **decided by Anton at G2, 2026-12-06 (D-05)**: book at the static $100/night rate, flagged `PriceSource = Fallback` and metered (`pricing_fallback_total`); a booking is never rejected with 503 because pricing is down.
 
 ## 6. Caching architecture (F-51, B-03)
 
@@ -386,13 +412,13 @@ Full rationale in [ADR-0013](adr/0013-availability-caching-redis.md). Summary:
 
 ## 7. Observability architecture (F-42, F-64, B-05, B-25)
 
-Full rationale in [ADR-0012](adr/0012-observability-opentelemetry.md). **Human decision (Anton, 2026-12-06, D-07):** "Full OpenTelemetry support. As a first exporter - text files. Optional - DataDog exporter (supported but not configured)."
+Full rationale in [ADR-0012](adr/0012-observability-opentelemetry.md). **Human decision (Anton, 2026-12-06, D-07):** "Full OpenTelemetry support. As a first exporter - text files. Optional - DataDog exporter (supported but not configured)." **G2 decisions (2026-12-06):** D-18 - logs keep **Serilog** (JSON console + `Serilog.Sinks.OpenTelemetry`); D-19 - an opt-in local **viewer** profile (Aspire dashboard) fed by the same collector.
 
 ### 7.1 Signals
 
-| Signal | Producer (every .NET service, OpenTelemetry .NET SDK) | Local pipeline | Cloud pipeline |
+| Signal | Producer (every .NET service; OpenTelemetry .NET SDK for traces and metrics, Serilog for logs) | Local pipeline | Cloud pipeline |
 |--------|----------|----------------|----------------|
-| **Logs** | `ILogger` -> OTel logging provider (OTLP, when the endpoint is set) + built-in JSON console formatter to stdout (always). Scope property `correlation.id`, trace/span ids, resource attributes, user subject id only (no PII); redaction per ADR 0012 section 3 | `docker compose logs`; collector -> `logs.jsonl` | stdout -> CloudWatch Logs (awslogs driver, 14 days); OTLP -> collector -> Datadog (when enabled) |
+| **Logs** | `ILogger<T>` / `[LoggerMessage]` in code -> **Serilog** (D-18): compact JSON to stdout (always) + `Serilog.Sinks.OpenTelemetry` (OTLP, when the endpoint is set). `correlation.id` from `LogContext`, trace/span ids, the same resource attributes as the SDK, user subject id only (no PII); redaction by destructuring policies per ADR 0012 section 3 | `docker compose logs`; collector -> `logs.jsonl` | stdout -> CloudWatch Logs (awslogs driver, 14 days); OTLP -> collector -> Datadog (when enabled) |
 | **Traces** | ASP.NET Core, HttpClient (covers YARP and service-to-service), Npgsql, StackExchange.Redis (pinned beta), RabbitMQ.Client 7 (`RabbitMQ.Client.*` activity sources) + our `outbox.publish` / `message.handle` spans, SignalR | collector -> `traces.jsonl` | collector -> Datadog APM (via `datadog/connector` + exporter), or X-Ray with the CloudWatch fragment |
 | **Metrics** | ASP.NET Core / Kestrel / runtime / HttpClient / rate-limiting meters + custom meter `Hotel.Booking` (`bookings_created_total`, `booking_conflicts_total`, `cache_requests_total`, `pricing_fallback_total`, `outbox_pending`, `outbox_oldest_age_seconds`, `notifications_sent_total`, `notification_dead_letter_total`); trace-based exemplars; RabbitMQ Prometheus endpoint (:15692) scraped by the collector | collector -> `metrics.jsonl` | collector -> Datadog metrics, or CloudWatch (EMF) with the CloudWatch fragment |
 
@@ -415,18 +441,18 @@ sequenceDiagram
   B->>G: POST /api/bookings (optional X-Correlation-ID)
   Note over G: Accept the id if it is 1 to 64 letters, digits or hyphens, else generate a UUIDv7.<br/>Start a new root span - an inbound traceparent from the internet is not trusted.<br/>Add the id to the span and to Baggage.
   G->>A: forward with X-Correlation-ID, traceparent, baggage
-  Note over A: Middleware: ILogger.BeginScope with correlation.id, Activity tag correlation.id
+  Note over A: Middleware: Serilog LogContext property correlation.id, Activity tag correlation.id
   A->>P: GET /api/prices/quote (+ X-Correlation-ID via DelegatingHandler, traceparent)
   P-->>A: quote
   A->>DB: INSERT booking + AuditLog(CorrelationId) + outbox row (one transaction)
   A-->>G: 201 + X-Correlation-ID
   G-->>B: 201 + X-Correlation-ID (errors: ProblemDetails with traceId + correlationId)
   A--)Q: outbox publish: BookingCreated (headers X-Correlation-ID, correlation-id, traceparent from the outbox row)
-  Q--)N: consume -> restore correlation.id into the log scope, continue the trace
+  Q--)N: consume -> restore correlation.id into the Serilog LogContext, continue the trace
   N->>N: send email (span: smtp.send)
 ```
 
-In core mode (no gateway), booking-api's own middleware performs the accept-or-generate step, so the behaviour is identical. Inbound IDs are validated so that log injection is not possible. Every log record carries `correlation.id` through the logger scope; `AuditLog.CorrelationId` stores the same value (F-18).
+In core mode (no gateway), booking-api's own middleware performs the accept-or-generate step, so the behaviour is identical. Inbound IDs are validated so that log injection is not possible. Every log record carries `correlation.id` through Serilog's `LogContext` (`Enrich.FromLogContext`); `AuditLog.CorrelationId` stores the same value (F-18).
 
 ### 7.3 Sampling, retention, privacy
 
@@ -435,11 +461,11 @@ In core mode (no gateway), booking-api's own middleware performs the accept-or-g
 | Local / CI | 100 % (parent-based always-on) | Telemetry files: rotated at 20 MB, max 14 backups, **max 14 days** per signal; CI artifact `retention-days: 14` |
 | Cloud | Parent-based 10 % head sampling + collector **tail sampling** that keeps 100 % of errors and requests slower than 500 ms; the `datadog/connector` computes APM stats **before** sampling | CloudWatch Logs 14 days (stdout); Datadog per the account's plan (logs indexed 15 days at list price) - set to the shortest plan that covers the 14-day rule |
 
-Redaction (ADR 0012 section 3): typed log methods with data classification and an erasing redactor for guest PII; no header capture; `url.query` dropped on `/api/auth/*` and `/hubs/*` (`access_token`); the collector's `transform/redact` processor deletes `http.request.header.authorization`, any `*.email` / `*.phone` attribute and masks e-mail and JWT-shaped substrings in log bodies for **every** exporter; the Datadog pipeline additionally drops `client.address` and `user_agent.original`. Npgsql spans record SQL text without parameter values. Guest PII never appears in telemetry (GDPR, F-62); telemetry files still hold pseudonymous ids and (locally) IP addresses, so they are treated as Confidential operational data ([threat model](../security/threat-model.md) T-53).
+Redaction (ADR 0012 section 3): typed log methods plus Serilog destructuring policies and a masking enricher for guest PII; no header capture; `url.query` dropped on `/api/auth/*` and `/hubs/*` (`access_token`); the collector's `transform/redact` processor deletes `http.request.header.authorization`, any `*.email` / `*.phone` attribute and masks e-mail and JWT-shaped substrings in log bodies for **every** exporter; the Datadog pipeline additionally drops `client.address` and `user_agent.original`. Npgsql spans record SQL text without parameter values. Guest PII never appears in telemetry (GDPR, F-62); telemetry files still hold pseudonymous ids and (locally) IP addresses, so they are treated as Confidential operational data ([threat model](../security/threat-model.md) T-53).
 
 ### 7.4 Reading telemetry locally, and dashboards
 
-No telemetry UI ships by default (D-07). Each line of a `.jsonl` file is one OTLP/JSON export request (`resourceSpans` / `resourceMetrics` / `resourceLogs`; trace and span ids are hex strings; enums such as span status are integers).
+No telemetry UI ships by default (D-07); the opt-in **viewer** profile below adds one (D-19). Each line of a `.jsonl` file is one OTLP/JSON export request (`resourceSpans` / `resourceMetrics` / `resourceLogs`; trace and span ids are hex strings; enums such as span status are integers).
 
 | Question | Recipe (run from the repo root) |
 |----------|---------------------------------|
@@ -460,7 +486,16 @@ The recipes are kept in `docs/quality/observability.md` (F-64) together with **`
 
 Alerts: none locally (no backend to page from). The same rules - availability p95 > 200 ms for 5 min, 5xx rate > 1 %, outbox age > 60 s, DLQ > 0, `ready` failing - are versioned as **Datadog monitors** in `deploy/observability/datadog/` and applied with the dashboards when Datadog is enabled; locally `outbox_oldest_age_seconds` and DLQ depth also surface as `Degraded` readiness (section 5.3).
 
-**B-25 coverage note:** B-25 asks for "monitoring (application insights, dashboards)". Without a Datadog account a reviewer sees files and a generated report, not a live dashboard. Decision for Anton at G2: **D-19** in the [architecture overview](README.md#decisions-requiring-anton-at-g2).
+**Opt-in live viewer (D-19, decided by Anton at G2 2026-12-06).** Compose profile **`viewer`** runs the standalone **Aspire dashboard**, fed by the same collector through the `viewer.yaml` fragment (an extra `otlp/viewer` exporter behind the same `transform/redact` processor); the file exporter stays the default and keeps writing. Start it with the command in 2.7 and open `http://127.0.0.1:18888` (structured logs filterable by `correlation.id`, trace waterfalls, metrics per service).
+
+| Choice | Why |
+|--------|-----|
+| **Aspire dashboard (chosen)** | OTLP-native (no translation), one container, ~100-200 MB RAM, starts in seconds, logs + traces + metrics in one UI, MIT; nothing persisted, so the files stay the record |
+| Grafana LGTM (not chosen) | ~1-1.5 GB RAM, minutes to start, and a second set of dashboards to maintain next to Datadog's |
+
+Security: the UI runs unauthenticated (`Dashboard__Frontend__AuthMode=Unsecured`), which is acceptable only because the port is published on `127.0.0.1` and the profile is never part of `full` or the cloud design; OTLP ingest is not published and requires the `VIEWER_OTLP_KEY` API key (threat model RR-13). Effort: ~+0.5 h on F-64 (config only, no code).
+
+**B-25 coverage (D-19):** Datadog dashboards and monitors as code, the file-based `telemetry-report`, and the opt-in `viewer` profile for a live local view.
 
 ### 7.5 Datadog - supported but not configured
 
@@ -471,7 +506,7 @@ Alerts: none locally (no backend to page from). The same rules - availability p9
 | 3. Dashboards and monitors (optional) | `pwsh scripts/datadog-apply.ps1` with `DD_API_KEY` + `DD_APP_KEY` set - creates or updates the versioned dashboards and monitors |
 | 4. Turn off | Start without the overlay. Files were written all along |
 
-What the fragment contains: `datadog/connector` (APM stats from all spans), `datadog` exporter (`api.key: ${env:DD_API_KEY}`, `api.site: ${env:DD_SITE}`), a `transform/datadog-egress` processor (drops IPs and user agents) and pipelines `traces/datadog`, `metrics/datadog`, `logs/datadog` that share the `otlp` receiver with the file pipelines. Stability: Datadog exporter and connector are **beta**, the file exporter **alpha** - the collector release is pinned and both fragment combinations are validated in CI. Alternative without our collector: a Datadog Agent with OTLP ingest enabled, by pointing `OTEL_EXPORTER_OTLP_ENDPOINT` at it (config only, but no local files).
+What the fragment contains: `datadog/connector` (APM stats from all spans), `datadog` exporter (`api.key: ${env:DD_API_KEY}`, `api.site: ${env:DD_SITE}`), a `transform/datadog-egress` processor (drops IPs and user agents) and pipelines `traces/datadog`, `metrics/datadog`, `logs/datadog` that share the `otlp` receiver with the file pipelines. Stability: Datadog exporter and connector are **beta**, the file exporter **alpha** - the collector release is pinned and every fragment combination (`base+file`, `+datadog`, `+viewer`) is validated in CI. Alternative without our collector: a Datadog Agent with OTLP ingest enabled, by pointing `OTEL_EXPORTER_OTLP_ENDPOINT` at it (config only, but no local files).
 
 ## 8. Performance budget and k6 design (F-63, B-20, S-09)
 
@@ -648,11 +683,11 @@ Option B's `platform`, `observability` and `apps` Terragrunt modules and both He
 | Compute | 2 x `t4g.medium` on-demand nodes instead of Fargate tasks (- 72 + ~ 49) | - 23 |
 | **Total (demo, single-AZ)** | | **~ $315** (vs ~ $265 on ECS) |
 
-Rough list prices for us-east-1; validate in the AWS Pricing Calculator. Whether the reference stays ECS (recommended) or switches to EKS is **D-21** in the [architecture overview](README.md#decisions-requiring-anton-at-g2).
+Rough list prices for us-east-1; validate in the AWS Pricing Calculator. **Decided by Anton at G2, 2026-12-06 (D-21):** ECS Fargate stays the reference; EKS remains this documented variant ([architecture overview](README.md#decisions-requiring-anton-at-g2)). Both are documentation only (D-06).
 
 ## 10. Deployment option B: local Kubernetes (Terragrunt/Terraform)
 
-**Human decision (Anton, 2026-12-06, D-20):** "Deployment: Let's add another deployment option with a locally running K8S cluster and Terragrunt/Terraform IaaC. It will live alongside with Docker Compose option and will let the reviewer decide which one to take." Rationale, options and verified facts: [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md). Delivered by proposed feature **F-47** (M4, after F-40 and F-43).
+**Human decision (Anton, 2026-12-06, D-20):** "Deployment: Let's add another deployment option with a locally running K8S cluster and Terragrunt/Terraform IaaC. It will live alongside with Docker Compose option and will let the reviewer decide which one to take." Rationale, options and verified facts: [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md). Delivered by feature **F-47** **after M5** (Anton's G2 decision D-24, 2026-12-06 - deviation from the M4 recommendation): F-47 starts once the M5 services exist, so the chart is built once for the core and M5 services instead of being re-worked per M5 feature; until then Compose is the only deployment path. Services added after F-47 (M6/M7) bring their chart values and NetworkPolicy rules in their own Definition of Done.
 
 **Ground rules:** Compose (option A) stays the default and the source of truth for the mandatory stack. Option B uses the **same images**, the **same env var names and values** and the **same service DNS names**; nothing in application code knows which orchestrator runs it.
 
@@ -780,7 +815,7 @@ kind's default CNI (kindnet) enforces NetworkPolicy since kind v0.24 ([ADR 0020]
 | `notification-worker` | `mailpit` | 1025 | `internal` |
 | all .NET services | `otel-collector` | 4317, 4318 | `observability` |
 | `otel-collector` | `rabbitmq` | 15692 | metrics scrape on `observability` |
-| `otel-collector` (only with `-Datadog`) | internet, `0.0.0.0/0` except cluster and node CIDRs | 443 | Datadog egress (TB6) |
+| `otel-collector` (only with `-Datadog`) | internet, `0.0.0.0/0` except cluster and node CIDRs, private ranges (10/8, 172.16/12, 192.168/16) and link-local 169.254/16 | 443 | Datadog egress (TB6, T-56) |
 | kubelet (node) | all pods | probe ports | health checks |
 
 No other egress to the internet is allowed from any pod. Developer access to management surfaces is `kubectl port-forward` (binds `127.0.0.1` only): `pwsh scripts/k8s.ps1 forward db|rabbitmq|mailpit|swagger` gives `127.0.0.1:5432`, `:15672`, `:8025`, `:5080` - the same loopback ports as compose, but only while the forward runs. A CI test proves enforcement: from a `frontend` pod a TCP connect to `db:5432` must **fail**, and from `booking-api` it must succeed. If kindnet ever does not enforce, the fallback is a kind config with `disableDefaultCNI: true` + Calico (config only).
@@ -803,6 +838,7 @@ Forwarded headers: by default the gateway receives connections from the node (No
 - **Collector:** the official OpenTelemetry Collector Helm chart in `mode: deployment` (1 replica) with the **same pinned contrib image** as compose. A ConfigMap is generated by the `observability` unit from the **same files** `deploy/observability/otelcol/base.yaml`, `file.yaml`, `datadog.yaml`; the container args are the same `--config=...` list (`base` + `file` by default). No OpenTelemetry Operator and no DaemonSet: services push OTLP, nothing is scraped from nodes and no auto-instrumentation is injected ([ADR 0012](adr/0012-observability-opentelemetry.md)).
 - **Files on the host:** the kind cluster config mounts `<repo>/observability/data` (absolute path computed by OpenTofu, also for `D:\Git\...` on Windows) into the node at `/telemetry`; a static `hostPath` PersistentVolume for `/telemetry` is bound by the collector's PVC, so the pod spec contains only a PVC (Pod Security `restricted` holds). The file exporter writes `/data/{traces,metrics,logs}.jsonl` with the same rotation (20 MB x 14, 14 days). Result: `jq` recipes (7.4), `scripts/telemetry-report.ps1` and the CI telemetry checks work unchanged. On Linux the collector runs as the host UID/GID (`otelcol_user` input, same idea as `OTELCOL_USER`). Fallback if a Windows path cannot be mounted: `pwsh scripts/k8s.ps1 telemetry-pull` copies the files out with `kubectl cp`.
 - **Datadog:** `-Datadog` switches the same fragment on (adds `--config=.../datadog.yaml`, `DD_API_KEY` from the `otel-datadog` Secret, `DD_SITE` from the shell, default `datadoghq.com`); egress NetworkPolicy opened for the collector only. Files keep being written.
+- **Viewer (D-19):** `-Viewer` applies `values-viewer.yaml` in the `observability` unit: an `aspire-dashboard` Deployment + ClusterIP Service (18888, 18889) in `hotel-observability` (same pinned image and env as compose, `VIEWER_OTLP_KEY` in a generated Secret) and `viewer.yaml` appended to the collector's `--config` list. No NodePort: the UI is reached with `pwsh scripts/k8s.ps1 forward viewer` (`kubectl port-forward` on `127.0.0.1:18888`). NetworkPolicy: only `otel-collector` -> `aspire-dashboard:18889`; nothing else reaches it.
 - **Resource attributes:** `deployment.environment.name=local-k8s` lets a reviewer tell the two paths apart in the files or in Datadog; `k8s.pod.name` / `k8s.namespace.name` are added via the Downward API into `OTEL_RESOURCE_ATTRIBUTES` (configuration only).
 - **Stdout logs:** `kubectl logs` is the option-B equivalent of `docker compose logs`.
 
@@ -831,12 +867,12 @@ Laptop: 16 GB RAM recommended for the full path (Docker Desktop at 8 GB plus IDE
 
 **Windows notes (Anton's setup):** clone to a short path without spaces (e.g. `D:\Git\priority-hospitality-assessment`); shell scripts mounted into containers (`db/init/*.sh`) must keep LF endings (`.gitattributes` rule `*.sh text eol=lf`, otherwise PostgreSQL init fails); Docker Desktop must have file sharing for the drive (default with WSL2); run `pwsh`, not Windows PowerShell 5.1.
 
-### 10.9 CI (optional)
+### 10.9 CI (from F-47, after M5)
 
 | Job | Trigger | Steps | Duration (est.) |
 |-----|---------|-------|-----------------|
 | `iac-lint` | PRs touching `deploy/k8s/**` | `tofu fmt -check`, `terragrunt hcl fmt --check`, `tofu validate` per unit, `helm lint`, `helm template \| kubeconform -strict`, Trivy config scan (misconfig) on charts and HCL, provider lock files present | ~2 min |
-| `k8s-smoke` | PRs touching `deploy/k8s/**`, Dockerfiles or `compose.yaml`; nightly; `workflow_dispatch` (cadence = D-23) | `ubuntu-latest`; install pinned kind / OpenTofu (`opentofu/setup-opentofu`) / Terragrunt (checksum-verified download); `pwsh scripts/k8s.ps1 up -Profile full`; same smoke as `compose-smoke` against `localhost:8080` (k6 `smoke`, Playwright subset), NetworkPolicy negative test, telemetry file checks; upload telemetry artifact (14 days); `down` | ~10-15 min |
+| `k8s-smoke` | PRs touching `deploy/k8s/**`, Dockerfiles or `compose.yaml`; nightly; `workflow_dispatch` (cadence decided by Anton at G2, D-23) | `ubuntu-latest`; install pinned kind / OpenTofu (`opentofu/setup-opentofu`) / Terragrunt (checksum-verified download); `pwsh scripts/k8s.ps1 up -Profile full`; same smoke as `compose-smoke` against `localhost:8080` (k6 `smoke`, Playwright subset), NetworkPolicy negative test, telemetry file checks; upload telemetry artifact (14 days); `down` | ~10-15 min |
 
 GitHub-hosted standard runners are free for public repositories, so the cost is wall-clock time, not money. The quality-attribute fitness function "both paths smoke-tested" is recorded in the [architecture overview](README.md#fitness-functions-checked-per-milestone-reported-in-each-retro).
 
@@ -857,7 +893,7 @@ Both paths expose the same URLs (`http://localhost:3000` core, `http://localhost
 | Requirement / feature | Where satisfied in this design |
 |-----------------------|--------------------------------|
 | B-01 / F-40 Docker + compose | Sections 2.1-2.7 |
-| B-01, B-24 / F-47 (proposed) Local Kubernetes option with Terragrunt/OpenTofu (D-20) | Section 10, 9.7, [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md) |
+| B-01, B-24 / F-47 (after M5, D-24) Local Kubernetes option with Terragrunt/OpenTofu (D-20, D-22) | Section 10, 9.7, [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md) |
 | B-02 / F-50 API gateway | Sections 2.8, 5, [ADR 0010](adr/0010-api-gateway-yarp.md) |
 | B-03 / F-51 Redis cache | Section 6, [ADR 0013](adr/0013-availability-caching-redis.md) |
 | B-04 / F-41 Health checks | Section 2.5 |
@@ -867,23 +903,23 @@ Both paths expose the same URLs (`http://localhost:3000` core, `http://localhost
 | B-18 / F-46 Rate limiting | Sections 2.8, 8.2; policies in [ADR 0016](adr/0016-edge-protection-rate-limiting-and-headers.md), gateway enforcement in [ADR 0010](adr/0010-api-gateway-yarp.md) |
 | B-20 / F-63, S-09 Load testing | Section 8 |
 | B-24 / F-43 CI/CD + deployment | Sections 3, 9.6 |
-| B-25 / F-64 Monitoring | Section 7 (OTel -> collector -> files; Datadog dashboards and monitors as code when enabled; file-based report - coverage risk D-19), [ADR 0012](adr/0012-observability-opentelemetry.md) |
+| B-25 / F-64 Monitoring | Section 7 (OTel -> collector -> files; Datadog dashboards and monitors as code when enabled; file-based report; opt-in Aspire `viewer` profile - D-19), [ADR 0012](adr/0012-observability-opentelemetry.md) |
 | S-07 / F-32 Architecture diagram | Diagrams in sections 2.1, 7.2, 9.1, 10.1, 10.3; C4 views in [`README.md`](README.md) |
 
 ## 12. Open questions for the human (gate G2)
 
-Status after Architecture Lead consolidation (2026-12-06); open items are in the
-[decisions table for Anton](README.md#decisions-requiring-anton-at-g2).
+All questions closed: G2 approved by Anton on 2026-12-06; outcomes are in the
+[decisions table](README.md#decisions-requiring-anton-at-g2).
 
 | # | Question | Recommendation | Status |
 |---|----------|----------------|--------|
-| Q1 | Default observability backend (previously: Grafana LGTM or the Aspire dashboard) | - | **Decided by Anton 2026-12-06 (D-07):** full OpenTelemetry, text files as the first exporter, Datadog supported but not configured (section 7, [ADR 0012](adr/0012-observability-opentelemetry.md)). Follow-ups for Anton: D-18 (logging library), D-19 (B-25 dashboards) |
-| Q2 | Should a real cloud deployment be done (paid resources), or is the reference design enough? | Documentation only; if wanted, the cost-optimised variant (~$145/month) torn down after the review | **Open - Anton** (D-06) |
-| Q3 | Pricing outage: book at the static fallback rate, or reject with 503? | Fallback rate, flagged on the booking | **Open - Anton** (D-05) |
+| Q1 | Default observability backend (previously: Grafana LGTM or the Aspire dashboard) | - | **Decided by Anton 2026-12-06 (D-07):** full OpenTelemetry, text files as the first exporter, Datadog supported but not configured (section 7, [ADR 0012](adr/0012-observability-opentelemetry.md)). G2 (2026-12-06): D-18 **Serilog kept** (JSON console + OTel sink), D-19 **opt-in Aspire `viewer` profile** (section 7.4) |
+| Q2 | Should a real cloud deployment be done (paid resources), or is the reference design enough? | Documentation only; if wanted, the cost-optimised variant (~$145/month) torn down after the review | **Decided by Anton at G2 2026-12-06 (D-06):** documentation only |
+| Q3 | Pricing outage: book at the static fallback rate, or reject with 503? | Fallback rate, flagged on the booking | **Decided by Anton at G2 2026-12-06 (D-05):** $100 fallback, `PriceSource = Fallback`, metered |
 | Q4 | F-53 says booking calls pricing "via the gateway". East-west calls through the north-south edge add a hop and couple internal traffic to edge policies. | Call `pricing-api` **directly** over the internal network; the gateway exposes `/api/prices/*` to the SPA only | **Ruled** by Architecture Lead; F-53 wording is a product follow-up |
 | Q5 | JWT signing: shared HS256 key in every validating service, or asymmetric keys + JWKS (security ADRs)? | Asymmetric if the security architect agrees; this removes a secret from gateway and pricing-api | **Resolved** by [ADR 0014](adr/0014-identity-and-access.md): HS256 while booking-api is the only validator (M1-M4), ES256 + JWKS from M5 (section 4.2) |
 | Q6 | Migration execution: one-shot `migrate` container (proposed) vs. migrate on API startup | One-shot container (same pattern as the cloud one-off task); DBA to confirm | **Ruled:** one-shot `migrate` container with a separate DDL role; `dba-tech-leader` consulted, confirmation recorded at G2. Option B runs the same image as a Helm pre-install/pre-upgrade hook Job (section 10.2) |
-| Q7 | Add a local Kubernetes deployment option with Terragrunt/Terraform IaC next to Compose | - | **Decided by Anton 2026-12-06 (D-20)**; design in section 10 and [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md). Follow-ups for Anton: D-21 (ECS vs EKS reference), D-22 (OpenTofu vs Terraform), D-23 (CI cadence of `k8s-smoke`), D-24 (milestone of F-47) |
+| Q7 | Add a local Kubernetes deployment option with Terragrunt/Terraform IaC next to Compose | - | **Decided by Anton 2026-12-06 (D-20)**; design in section 10 and [ADR 0020](adr/0020-local-kubernetes-with-terragrunt.md). G2 (2026-12-06): D-21 ECS Fargate reference + EKS variant; D-22 OpenTofu; D-23 `k8s-smoke` on deploy-path PRs + nightly + manual; D-24 F-47 **after M5** |
 
 ## Sources (cost data, retrieved 2026-12)
 - [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/) and [Vantage - Fargate pricing explained](https://www.vantage.sh/blog/fargate-pricing) (us-east-1 ARM $0.03238 / vCPU-h, $0.00356 / GB-h)

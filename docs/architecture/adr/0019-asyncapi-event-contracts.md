@@ -1,6 +1,6 @@
 # ADR 0019 - AsyncAPI 3.0 contracts for integration events
 
-- **Status:** Proposed (awaiting gate G2)
+- **Status:** Accepted (G2, 2026-12-06)
 - **Date:** 2026-12-06
 - **Deciders:** Anton (human, direction below), `arch-architecture-lead` (approver), `arch-software-architect` (author), `dev-tech-leader` (contract tests, consumers), `devops-tech-leader` (CI job), `arch-security-architect` (consulted: headers, no PII)
 - **Traces:** B-07, B-09, B-15, B-17, B-23; F-32, F-52, F-53, F-62, F-66, F-68, F-71

@@ -1,6 +1,6 @@
 # ADR 0014: Identity and access architecture
 
-- **Status:** Proposed - awaiting gate G2
+- **Status:** Accepted (G2, 2026-12-06) - 403 for another guest's resource kept (D-04)
 - **Date:** 2026-12-06
 - **Deciders:** Anton (approver), `arch-architecture-lead`
 - **Author:** `arch-security-architect` - **Consulted:** `security-tech-leader`, `dev-tech-leader`, `arch-cloud-architect`
@@ -67,7 +67,7 @@ documented upgrade path).
 | Claim | Value | Used for |
 |-------|-------|----------|
 | `iss` | `priority-hospitality-mock-issuer` | Validated |
-| `aud` | `priority-hospitality-api` (user tokens); `pricing-api` (service tokens) | Validated per service; prevents cross-audience replay |
+| `aud` | `priority-hospitality-api` (user tokens); `booking-internal` (service tokens for `/internal/*`, section 6); `pricing-api` (service tokens, cloud option) | Validated per service; prevents cross-audience replay |
 | `sub` | Stable user id (UUID) | Actor in AuditLog / events |
 | `guest_id` | Guest UUID (Guest role only) | Ownership checks |
 | `role` | `Guest` \| `Staff` \| `Admin` (single role per demo user) | Policies |
@@ -96,7 +96,7 @@ Fallback policy = **authenticated user required**; anonymous endpoints are expli
 | `/health/*`, `/metrics`, `/swagger` | internal / Development only, not routed by gateway | | | |
 | `/internal/*` (booking-api), `/.well-known/jwks.json` | never routed by the gateway; `/internal/*` requires a service token (section 6) | | | |
 
-Other guest's resource -> **403** (F-14/F-16 acceptance criteria; RR-06), unknown -> 404.
+Other guest's resource -> **403** (F-14/F-16 acceptance criteria; RR-06; kept by Anton at G2, 2026-12-06 - D-04), unknown -> 404.
 
 ### 4. Enforcement layers (defence in depth)
 | Layer | Responsibility |
