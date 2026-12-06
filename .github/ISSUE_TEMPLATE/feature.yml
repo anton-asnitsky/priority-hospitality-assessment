@@ -1,0 +1,33 @@
+name: Feature
+description: A unit of work on the roadmap ([F-xx])
+title: "[F-xx] "
+labels: ["type:feature"]
+body:
+  - type: input
+    id: traces
+    attributes:
+      label: Traces to requirements
+      description: R-xx / B-xx ids from docs/assignment/requirements.md
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      placeholder: As a <persona>, I want <capability> so that <outcome>.
+    validations:
+      required: true
+  - type: textarea
+    id: ac
+    attributes:
+      label: Acceptance criteria
+      placeholder: "- Given ... when ... then ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: team
+    attributes:
+      label: Lead team
+      options: [Product, Architecture, Development, DevOps, DBA, Security]
+    validations:
+      required: true
