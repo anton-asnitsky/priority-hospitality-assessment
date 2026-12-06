@@ -14,7 +14,7 @@ the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 | Business intent & vision | [docs/product/vision.md](docs/product/vision.md) |
 | Features plan (epics, stories, acceptance criteria) | [docs/product/features-plan.md](docs/product/features-plan.md) |
 | Roadmap & time management strategy | [docs/product/roadmap.md](docs/product/roadmap.md) |
-| Live roadmap tracker | [ROADMAP.md](ROADMAP.md) / [GitHub milestones](https://github.com/anton-asnitsky/priority-hospitality-assessment/milestones) / GitHub Project board (`scripts/setup-github-project.ps1`) |
+| Live roadmap tracker | [ROADMAP.md](ROADMAP.md) / [GitHub milestones](https://github.com/anton-asnitsky/priority-hospitality-assessment/milestones) / [GitHub Project board](https://github.com/users/anton-asnitsky/projects/3) |
 | UX flows & wireframes | [docs/product/ux/](docs/product/ux/README.md) |
 | AI-DLC process, gates, setup | [docs/aidlc/README.md](docs/aidlc/README.md) |
 | Agent teams, RACI, Definition of Done | [docs/teams/README.md](docs/teams/README.md) |

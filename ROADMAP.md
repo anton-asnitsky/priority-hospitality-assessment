@@ -2,7 +2,7 @@
 
 Live status of the delivery plan. Plan and rationale: [`docs/product/roadmap.md`](docs/product/roadmap.md) -
 features: [`docs/product/features-plan.md`](docs/product/features-plan.md) -
-GitHub: [milestones](https://github.com/anton-asnitsky/priority-hospitality-assessment/milestones), [open issues](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues).
+GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [milestones](https://github.com/anton-asnitsky/priority-hospitality-assessment/milestones), [open issues](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues).
 
 **Status legend:** ⬜ To do · 🟦 In progress · 🟨 In review · ✅ Done · ⏸️ Deferred
 
