@@ -815,7 +815,7 @@ kind's default CNI (kindnet) enforces NetworkPolicy since kind v0.24 ([ADR 0020]
 | `notification-worker` | `mailpit` | 1025 | `internal` |
 | all .NET services | `otel-collector` | 4317, 4318 | `observability` |
 | `otel-collector` | `rabbitmq` | 15692 | metrics scrape on `observability` |
-| `otel-collector` (only with `-Datadog`) | internet, `0.0.0.0/0` except cluster and node CIDRs | 443 | Datadog egress (TB6) |
+| `otel-collector` (only with `-Datadog`) | internet, `0.0.0.0/0` except cluster and node CIDRs, private ranges (10/8, 172.16/12, 192.168/16) and link-local 169.254/16 | 443 | Datadog egress (TB6, T-56) |
 | kubelet (node) | all pods | probe ports | health checks |
 
 No other egress to the internet is allowed from any pod. Developer access to management surfaces is `kubectl port-forward` (binds `127.0.0.1` only): `pwsh scripts/k8s.ps1 forward db|rabbitmq|mailpit|swagger` gives `127.0.0.1:5432`, `:15672`, `:8025`, `:5080` - the same loopback ports as compose, but only while the forward runs. A CI test proves enforcement: from a `frontend` pod a TCP connect to `db:5432` must **fail**, and from `booking-api` it must succeed. If kindnet ever does not enforce, the fallback is a kind config with `disableDefaultCNI: true` + Calico (config only).

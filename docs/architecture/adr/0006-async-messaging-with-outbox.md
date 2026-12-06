@@ -136,13 +136,19 @@ service is registered - the mandatory scope runs without a broker.
   (fanout) -> `{consumer}.dead-letter` (quorum, 7-day TTL, threat T-40). After
   the last delay tier, on a schema/deserialisation error, or for an unknown
   `eventType`, the consumer publishes the message to `{consumer}.dlx` with an
-  `x-failure-reason` header and then acks it (a plain reject cannot add headers;
+  `x-failure-reason` header (a fixed reason code plus the exception type name,
+  e.g. `schema_invalid: JsonException` - never the exception message, PII or a
+  stack trace; threat model T-40) and then acks it (a plain reject cannot add headers;
   the broker only adds `x-death`); quorum `x-delivery-limit` (5) catches poison
   messages that crash the process, which reach the DLQ with `x-death` only.
   Replay from the DLQ is a documented operator action (shovel or small CLI).
 - Topology is declared by each service for **its own** exchanges/queues at
   startup; broker users are least-privilege per service (configure/write/read
-  regex per prefix, [threat model](../../security/threat-model.md) T-38).
+  regex per prefix, [threat model](../../security/threat-model.md) T-38):
+  producers write only to their own `{producer}.events` exchange; consumers
+  get configure/write/read on their own `{consumer}.*` queues and
+  delay/requeue/DLX exchanges and read (bind only) on the producer exchanges
+  they consume from.
 
 ### Consumer: inbox and handlers
 

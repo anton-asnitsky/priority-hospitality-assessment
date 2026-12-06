@@ -67,7 +67,7 @@ documented upgrade path).
 | Claim | Value | Used for |
 |-------|-------|----------|
 | `iss` | `priority-hospitality-mock-issuer` | Validated |
-| `aud` | `priority-hospitality-api` (user tokens); `pricing-api` (service tokens) | Validated per service; prevents cross-audience replay |
+| `aud` | `priority-hospitality-api` (user tokens); `booking-internal` (service tokens for `/internal/*`, section 6); `pricing-api` (service tokens, cloud option) | Validated per service; prevents cross-audience replay |
 | `sub` | Stable user id (UUID) | Actor in AuditLog / events |
 | `guest_id` | Guest UUID (Guest role only) | Ownership checks |
 | `role` | `Guest` \| `Staff` \| `Admin` (single role per demo user) | Policies |

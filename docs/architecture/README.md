@@ -402,7 +402,14 @@ rule: only links, typos and status; anything else is a new, superseding ADR.
 | 0019 | Accepted (G2, 2026-12-06) | Endorsed (reviewed at the G2 amendment) | D-16; no change |
 | 0020 | Accepted (G2, 2026-12-06) | Endorsed with changes (reviewed at the G2 amendment) | D-21 ECS + EKS variant, D-22 OpenTofu, D-23 cadence; **amended for D-24** (F-47 after M5, rule 6, timing trade-off); viewer switch `-Viewer` |
 
-Follow-ups carried into Construction (not blocking): `arch-security-architect`
-re-confirms T-43 (Serilog redaction), T-45/RR-13 (viewer), T-52..T-60, RR-15..RR-17
-in the reviews of F-10, F-42, F-47 and F-64; `dba-tech-leader` confirms the
-in-cluster PostgreSQL StatefulSet + migrate hook Job when F-47 starts.
+**Security re-confirmation done (2026-12-06, before the G2 merge):**
+`arch-security-architect` re-confirmed item by item the threats and residual risks
+added or changed by other architects (T-08, T-27, T-38..T-40, T-43, T-45, T-51..T-60,
+RR-13..RR-17, the ADR 0016 browser-telemetry, forwarded-header and nonce edits, the
+ADR 0012 viewer/Datadog changes) - 8 Confirmed, 18 Confirmed with change, 0 needing
+Anton; no residual risk is worse than accepted under D-11
+([threat model section 7](../security/threat-model.md#security-architect-re-confirmation-2026-12-06-before-g2-merge)).
+The resulting controls are checked in the implementation reviews of F-10, F-42,
+F-47, F-50, F-52 and F-64. Follow-up carried into Construction (not blocking):
+`dba-tech-leader` confirms the in-cluster PostgreSQL StatefulSet + migrate hook Job
+when F-47 starts.

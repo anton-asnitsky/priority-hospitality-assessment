@@ -45,6 +45,14 @@ header; only when the optional Envoy Gateway edge unit is enabled is the Envoy p
 CIDR added to the gateway's `ForwardedHeaders__KnownNetworks` (configuration only,
 same pattern as the ALB in the cloud). In-cluster pod IPs are shared NAT-like
 sources locally, so per-IP limits there are demonstrative (RR-10 unchanged).
+*Security re-confirmation 2026-12-06 (clarification, decision unchanged):* kind
+has a single pod CIDR, so the "Envoy pod CIDR" is the whole pod network; when the
+Envoy unit is enabled, the gateway's NodePort ingress rule is therefore replaced
+by ingress from `envoy-gateway-system` only, so Envoy is the only pod that can
+present a trusted header. Services behind the gateway trust the pod CIDR (pod IPs
+are not stable), narrowed by NetworkPolicy to the callers allowed to reach them.
+`ForwardLimit = 1` everywhere. A spoofed header can only move the sender's own
+rate-limit partition; identity never comes from headers ([threat model](../../security/threat-model.md) T-06, T-07).
 
 | Policy | Applies to | Limit (proposed) | Algorithm | Layer |
 |--------|------------|------------------|-----------|-------|
@@ -56,7 +64,7 @@ sources locally, so per-IP limits there are demonstrative (RR-10 unchanged).
 | `global` | All gateway routes | 300/min per IP; 100 concurrent requests per instance | Sliding window + concurrency | Gateway |
 | `hub-connections` | `/hubs/*` | 5 concurrent connections per user | Concurrency | Service |
 | `internal` | booking-api `/internal/*` (never routed by the gateway) | 600/min per service client (`sub` of the service token) | Token bucket | Service |
-| `browser-telemetry` | `POST /otlp/v1/logs` - only if the optional browser telemetry is switched on ([ADR 0012](0012-observability-opentelemetry.md) section 7) | 30/min per IP, 8 KB body | Fixed window | Gateway |
+| `browser-telemetry` | `POST /otlp/v1/logs` - only if the optional browser telemetry is switched on ([ADR 0012](0012-observability-opentelemetry.md) section 7); `POST` with `Content-Type: application/json` only, `Authorization` and cookies stripped before forwarding | 30/min per IP, 8 KB body | Fixed window | Gateway |
 
 Business cap (not a rate limit): max **5 active future bookings per guest** (API6, inventory hoarding).
 
@@ -79,6 +87,13 @@ Rejections are logged as security events (partition key hashed for IPs) and coun
 
 Swagger UI (Development only) gets a route-specific relaxed CSP; production CSP is never weakened globally.
 
+*Security re-confirmation 2026-12-06 (clarification, decision unchanged):* in
+core mode (M2 onwards, no gateway) the **frontend nginx sends the same header set**
+for what it serves (one shared nginx snippet, HSTS only with TLS); behind the
+gateway the gateway sets them and, for `/`, keeps the frontend's CSP instead of
+adding a second one. The Playwright CSP check first asserts that a CSP header is
+present on `/`, so a missing header cannot pass as "zero violations" (T-27).
+
 **CSP and Ant Design (2026-12-06, after Anton chose AntD - [ADR 0009](0009-frontend-architecture.md)).**
 AntD styles components with CSS-in-JS, which by default inserts `<style>`
 elements at runtime and would be blocked by `style-src 'self'`. Chosen: **no
@@ -96,8 +111,10 @@ document (passed to `ConfigProvider csp={{ nonce }}`); the gateway passes that
 header through for `/` only. **Pre-approved by Anton at G2, 2026-12-06 (D-14):**
 it may be applied without a further decision if the spike triggers it;
 `arch-security-architect` reviews the implementation (nonce >= 128 bit from a
-CSPRNG, fresh per response, `index.html` served `no-store`). `'unsafe-inline'`
-stays rejected.
+CSPRNG, e.g. nginx `$request_id`, fresh per response, `style-src` only -
+`script-src 'self'` unchanged, `index.html` served `no-store` and fetched
+network-first by the F-67 service worker so a precached shell never freezes the
+nonce). `'unsafe-inline'` stays rejected.
 SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 **Observability (2026-12-06, after Anton's decision D-07):** no CSP change. The SPA
 loads no third-party telemetry script; the optional browser telemetry posts to
