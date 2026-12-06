@@ -158,7 +158,7 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 | T-24 | DF2 | I | `access_token` query string written to gateway / Kestrel / OTel logs | Query token accepted only on `/hubs/*`; `access_token` redacted in all request logs and span `url.query` | F-66, F-42, F-64 | Low -> RR-08 |
 | T-25 | SignalR hub | S | Cross-site WebSocket hijacking | Bearer token (no cookies) required; Origin allow-list on negotiate | F-66 | Low |
 | T-26 | SignalR hub | E, D | Connection outlives token expiry / erasure; connection exhaustion | `CloseOnAuthenticationExpiration = true`; max 5 connections per user; 32 KB max message | F-66 | Low |
-| T-27 | SPA | T, E | XSS (e.g. stored via guest name) leading to token theft | React escaping; ESLint bans `dangerouslySetInnerHTML`; i18next `escapeValue`; CSP without `unsafe-inline` scripts | F-20, F-60 | Low |
+| T-27 | SPA | T, E | XSS (e.g. stored via guest name) leading to token theft; CSS injection if styles were allowed inline | React escaping; ESLint bans `dangerouslySetInnerHTML`; i18next `escapeValue`; CSP without `unsafe-inline` for **scripts and styles** - Ant Design runs in `zeroRuntime` mode with build-time CSS so `style-src 'self'` holds (ADR 0009, ADR 0016 section 2); E2E fails on any CSP violation; nonce (never `unsafe-inline`) is the only accepted fallback (D-14) | F-20, F-60 | Low |
 | T-28 | DF0 browser storage | I | **PWA offline data at rest** readable on a shared device or after logout | Cache app shell + last 5 viewed bookings with minimal fields (no email/phone); keyed per user; wiped on logout / user switch; 7-day TTL; token never persisted; `/api` responses `no-store` except an explicit allow-list | F-67 | Medium -> RR-07 |
 | T-29 | Service worker | T | Stale or hijacked service worker persists | Same-origin SW served `no-cache`; CSP `worker-src 'self'`; update on navigation; kill-switch release procedure | F-67 | Low |
 | T-30 | Offline queue | T | Replay of queued mutations later | Mutations disabled offline (F-67 AC) | F-67 | Low |
@@ -173,8 +173,8 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 | T-35 | PostgreSQL | I | Unencrypted volume; port published to host | No host port (or `127.0.0.1` only); password from `.env`; cloud: encrypted storage, TLS `verify-full` | F-03, F-40 | Medium locally -> RR-04 |
 | T-36 | Redis | T | **Cache poisoning**: crafted parameters produce key collisions or wrong data; rogue writer | Keys from validated, canonical params only (`avail:v1:h{hotelId}:{in}:{out}:{filterHash}`, ADR 0013); never from raw query/headers; only public data cached; TTL <= 60 s; tag invalidation after each booking commit; booking writes always decided by DB, never cache; Redis ACL user + password, not published | F-51 | Low |
 | T-37 | Redis | D | Stampede or outage | HybridCache stampede protection; fail open to DB behind rate limits | F-51 | Low |
-| T-38 | RabbitMQ | S, T | **Message spoofing**: rogue publisher emits `BookingCreated` to trigger unwanted mail, or alters events | Per-service broker users: booking-api write-only on `booking.events`, worker read-only on its queue; no `guest/guest`; per-env vhost; not published to host; strict schema validation in consumer; optional HMAC envelope signature (cloud) | F-52 | Medium locally -> RR-09 |
-| T-39 | RabbitMQ | R | Lost or duplicated events (no evidence of notification) | Transactional outbox; idempotent consumer (inbox table by message id); correlation id propagated | F-52 | Low |
+| T-38 | RabbitMQ | S, T | **Message spoofing**: rogue publisher emits `BookingCreated` to trigger unwanted mail, or alters events | Per-service broker users: booking-api write-only on the `booking.events` topic exchange, each consumer configure/read only on its own `{consumer}.*` queues and delay/dead-letter exchanges (topology declared at startup, ADR 0006); no `guest/guest`; per-env vhost; not published to host; strict schema validation in consumer; optional HMAC envelope signature (cloud) | F-52 | Medium locally -> RR-09 |
+| T-39 | RabbitMQ | R | Lost or duplicated events (no evidence of notification) | Transactional outbox with publisher confirms (in-house layer on `RabbitMQ.Client`, ADR 0006 - no MassTransit); idempotent consumer (`ProcessedMessage` inbox by `eventId`, ack after commit); DLQ; correlation id propagated; failure-mode tests on Testcontainers RabbitMQ | F-52 | Low |
 | T-40 | RabbitMQ | I | PII retained in queues / DLQ | No PII on the wire by construction: events carry `guestId` only, contact fetched at send time (ADR 0015 rule 2); payload PII scan test; DLQ TTL 7 days; erased guest -> contact lookup 410 -> mail skipped | F-52, F-54, F-62 | Low |
 | T-41 | notification-worker | T | Email header / HTML injection via guest name | MailKit `MailboxAddress` APIs; HTML-encode template values | F-52 | Low |
 | T-42 | Mailpit | I | All emails visible in Mailpit UI | Dev only, UI bound to `127.0.0.1`; cloud: authenticated SMTP with STARTTLS | F-52 | Low (dev) |
@@ -233,6 +233,13 @@ change request) at gate **G2**; accepted items are copied into
 | 7 | Deployment view kept "JWT validation material" (shared HS256 secret) in gateway and pricing-api | Deployment 4.2 and ADR 0010 aligned with ADR 0014: ES256 + JWKS from M5, validators hold no secret |
 | 8 | ADR 0015 erasure step evicted "Redis keys tagged with the guest id", but ADR 0013 caches only anonymous data | Step removed; nothing guest-specific is cached |
 | 9 | Event-store / AuditLog append-only and separate DB roles were stated differently across docs | ADR 0007 and `services.md` now state: `INSERT, SELECT` only for `booking_app` + rejecting trigger; DDL only via `booking_migrator` in the `migrate` container |
+
+**Human decisions applied 2026-12-06:** (a) no MassTransit - ADR 0006 now uses
+the official `RabbitMQ.Client` with an in-house outbox/inbox; T-38/T-39 updated,
+no new trust boundary or data store. (b) Ant Design as the UI library - CSP
+unchanged (`style-src 'self'`) through AntD zero-runtime CSS; T-27 updated,
+contingency D-14 (style nonce) recorded in ADR 0016. `arch-security-architect`
+to re-confirm both before G2.
 
 Confirmed consistent (no change needed): no PII in events (ADR 0006/0007, schemas);
 same-origin SPA with CORS only for the Vite dev origin (ADR 0009/0010/0016);

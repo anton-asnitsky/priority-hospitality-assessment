@@ -29,7 +29,7 @@ Reviewers must be able to run the solution from a clean clone with one command. 
 | Option | Pros | Cons |
 |--------|------|------|
 | **AWS ECS Fargate + RDS + ElastiCache + Amazon MQ + SES + CloudFront/S3 + Secrets Manager + ADOT** | Serverless containers, no cluster to run; every compose service has a managed 1:1 counterpart, including RabbitMQ (Amazon MQ), so no transport change; Service Connect keeps compose DNS names; mature GitHub OIDC + ECS deploy actions | Amazon MQ is the costliest item; AWS-specific IaC |
-| Azure Container Apps + PostgreSQL Flexible + Azure Managed Redis + Service Bus + ACS Email + Key Vault + App Insights | Very fast to start; KEDA scaling built in; good .NET affinity | No managed RabbitMQ: needs a self-hosted broker or a MassTransit transport switch (config-selectable, but more to test) |
+| Azure Container Apps + PostgreSQL Flexible + Azure Managed Redis + Service Bus + ACS Email + Key Vault + App Insights | Very fast to start; KEDA scaling built in; good .NET affinity | No managed RabbitMQ: needs a self-hosted broker or an Azure Service Bus adapter behind our `IMessageTransport` seam (config-selectable via `Messaging__Transport`, but one more adapter to write and test - [ADR 0006](0006-async-messaging-with-outbox.md)) |
 | Kubernetes (EKS / AKS) + Helm | Portable, rich ecosystem, standard at scale | Control-plane cost (~$73/month on EKS) and ops burden (upgrades, ingress, CNI, secrets operators) not justified for 4 services; slows delivery of the assessment |
 | PaaS per service (App Runner / App Service) | Simplest | Weak fit for a worker plus internal-only services; private networking and per-service scaling are less flexible |
 

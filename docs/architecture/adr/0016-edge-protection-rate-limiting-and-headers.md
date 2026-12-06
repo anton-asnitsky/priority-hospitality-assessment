@@ -71,6 +71,22 @@ Rejections are logged as security events (partition key hashed for IPs) and coun
 | Removed | `Server`, `X-Powered-By`, `X-AspNet-Version` |
 
 Swagger UI (Development only) gets a route-specific relaxed CSP; production CSP is never weakened globally.
+
+**CSP and Ant Design (2026-12-06, after Anton chose AntD - [ADR 0009](0009-frontend-architecture.md)).**
+AntD styles components with CSS-in-JS, which by default inserts `<style>`
+elements at runtime and would be blocked by `style-src 'self'`. Chosen: **no
+change to the policy.** The SPA runs AntD 6 in `zeroRuntime` mode and loads a
+build-time CSS file extracted from the same theme tokens
+(`@ant-design/static-style-extract`), with the wave effect disabled, so
+nothing is injected at runtime. React `style` props are applied through the
+CSSOM, which CSP does not block. Verification: Playwright fails on any
+`securitypolicyviolation` event or runtime `<style>` element on the three
+pages (ASVS V3). Rejected: `style-src 'unsafe-inline'` (CSS injection /
+exfiltration, weakens T-27). **Contingency (D-14):** if the M2 spike shows
+injection that cannot be switched off, the frontend nginx emits a per-response
+nonce in `index.html` and in `style-src 'self' 'nonce-<value>'` for the HTML
+document (passed to `ConfigProvider csp={{ nonce }}`); the gateway passes that
+header through for `/` only. This amendment needs `arch-security-architect` sign-off.
 SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 
 ### 3. CORS
@@ -93,7 +109,7 @@ SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 - Good: F-46 ships in M4 at the service and is reinforced in M5 at the gateway; brute force, scraping and hoarding are bounded; headers make XSS-to-token-theft and clickjacking harder.
 - Good: limits are configuration (`RateLimiting:*`), tuned by the k6 results (F-63) without code changes.
 - Bad: per-instance in-memory counters; IP partitioning is unfair behind NAT and bypassable from many IPs (RR-10); no WAF / bot protection.
-- Bad: strict CSP forbids inline scripts/styles - frontend must not rely on them (Vite production build complies).
+- Bad: strict CSP forbids inline scripts/styles - frontend must not rely on them (Vite production build complies; Ant Design complies only in `zeroRuntime` mode with extracted CSS - an extra build step, see section 2).
 - Follow-ups: F-46 (service policies + IT for 429/`Retry-After`), F-50 (gateway policies, headers, CORS, route allow-list), F-66 (hub limits), F-62 (export limit), F-63 (load test validates thresholds), F-64 (rejection metrics).
 
 ## Links

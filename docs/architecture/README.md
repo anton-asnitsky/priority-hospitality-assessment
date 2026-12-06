@@ -208,10 +208,10 @@ only adapters are added. Full target flow:
 |-----------|-------|------|--------------------------|
 | **M0** Foundation | 4-project solution, Vite SPA, PostgreSQL in compose, CI; one end-to-end call `GET /api/rooms/availability` | [0001](adr/0001-record-architecture-decisions.md), [0002](adr/0002-postgresql-as-database.md), [0003](adr/0003-clean-architecture-in-services.md) | - |
 | **M1** Backend core | 6 endpoints; mock issuer (HS256); exclusion constraint + `xmin`; AuditLog from domain events; UUIDv7 ids; **seams:** `IPricingProvider` (static), `IAvailabilityQuery`, domain events, `hotelId` default 1 | [0004](adr/0004-service-decomposition-and-evolution.md), [0005](adr/0005-double-booking-prevention.md), [0014](adr/0014-identity-and-access.md), [0017](adr/0017-public-identifiers-uuidv7.md) | Mandated tables R-11..R-14 keep their columns forever |
-| **M2** Frontend core | Three pages; Orval client from OpenAPI; TanStack Query; in-memory token; logical CSS; all strings via `t()` | [0009](adr/0009-frontend-architecture.md) | Relative `/api` base URL - works behind nginx or gateway |
+| **M2** Frontend core | Three pages; Ant Design 6 components + theme tokens (static CSS, strict CSP); Orval client from OpenAPI; TanStack Query; React Hook Form + Zod; in-memory token; logical CSS; all strings via `t()` | [0009](adr/0009-frontend-architecture.md) | Relative `/api` base URL - works behind nginx or gateway |
 | **M3** Docs | README, OpenAPI, this overview, coverage, SQL script | [0001](adr/0001-record-architecture-decisions.md) | - |
 | **M4** Platform and quality | Full containerisation (core profile), health checks, Serilog + correlation ids, RBAC policies + matrix test, service-level rate limits, CI security scans, integration/E2E suites | [0011](adr/0011-deployment-topology-and-cloud-target.md), [0012](adr/0012-observability-opentelemetry.md), [0014](adr/0014-identity-and-access.md), [0016](adr/0016-edge-protection-rate-limiting-and-headers.md) | No new deployable; middleware and configuration only |
-| **M5** Distributed | YARP gateway; HybridCache + Redis; RabbitMQ + MassTransit outbox; notification-worker + Mailpit; pricing-api; event store with AuditLog projection; CQRS read models; ES256 + JWKS; service tokens; `Idempotency-Key` | [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0010](adr/0010-api-gateway-yarp.md), [0013](adr/0013-availability-caching-redis.md) | Use cases and mandatory API: adapters plug into M1 ports; `Bookings` stays the state table so ADR 0005 still guards writes |
+| **M5** Distributed | YARP gateway; HybridCache + Redis; RabbitMQ (`RabbitMQ.Client` 7) + in-house outbox/inbox (`BuildingBlocks.Messaging`, ~+1-1.5 h on F-52); notification-worker + Mailpit; pricing-api; event store with AuditLog projection; CQRS read models; ES256 + JWKS; service tokens; `Idempotency-Key` | [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0010](adr/0010-api-gateway-yarp.md), [0013](adr/0013-availability-caching-redis.md) | Use cases and mandatory API: adapters plug into M1 ports; `Bookings` stays the state table so ADR 0005 still guards writes |
 | **M6** Experience and compliance | analytics-api; SignalR hub in booking-api; PWA; EN/HE + RTL; GDPR export/erasure; advanced filters; OTel + LGTM; k6 | [0004](adr/0004-service-decomposition-and-evolution.md), [0009](adr/0009-frontend-architecture.md), [0012](adr/0012-observability-opentelemetry.md), [0015](adr/0015-gdpr-erasure-with-event-sourcing.md) | Analytics is a new subscriber (no producer change); SPA adds providers, not page rewrites |
 | **M7** Business extensions | loyalty-api; preferences and multi-property as **modules** in Booking (`Hotels`, `HotelId` default 1) | [0004](adr/0004-service-decomposition-and-evolution.md), [0008](adr/0008-pricing-integration.md), [0014](adr/0014-identity-and-access.md) | `hotelId` is in every event from v1; Hotel 1 keeps all mandatory behaviour |
 
@@ -219,7 +219,8 @@ only adapters are added. Full target flow:
 
 | Check | Mechanism | From |
 |-------|-----------|------|
-| Layering / dependency rule | Architecture test: Domain references nothing; Application has no EF Core, ASP.NET Core or MassTransit | M0 |
+| Layering / dependency rule | Architecture test: Domain references nothing; Application has no EF Core, ASP.NET Core or `RabbitMQ.Client` | M0 |
+| Strict CSP holds with Ant Design | Playwright E2E fails on any `securitypolicyviolation` event; no runtime `<style>` injected (ADR 0009 / 0016) | M2 |
 | Double-booking guarantee | Parallel-create integration test on real PostgreSQL | M1 |
 | HTTP contract compatibility | Generated OpenAPI == `docs/api/openapi.yaml`; breaking-change diff; Orval regeneration has no diff | M1 / M2 |
 | Authorisation coverage | Route x role matrix test fails on any un-policied endpoint | M4 |
@@ -254,17 +255,17 @@ All ADRs except 0001 and 0002 are **Proposed** until gate G2.
 | [0003](adr/0003-clean-architecture-in-services.md) | Clean Architecture inside services | Proposed | arch-software-architect | Domain / Application / Infrastructure / Api with ports; hand-written handlers, no MediatR or AutoMapper |
 | [0004](adr/0004-service-decomposition-and-evolution.md) | Service decomposition and evolution | Proposed | arch-software-architect | Booking first; Pricing, Notification, Analytics, Loyalty added at bonus milestones; preferences and multi-property stay modules |
 | [0005](adr/0005-double-booking-prevention.md) | Double-booking prevention | Proposed | arch-software-architect | PostgreSQL exclusion constraint on room + date range, `23P01` -> 409; `xmin` for lost updates |
-| [0006](adr/0006-async-messaging-with-outbox.md) | Async messaging with transactional outbox | Proposed | arch-software-architect | RabbitMQ + MassTransit v8 outbox/inbox; at-least-once delivery, idempotent consumers |
+| [0006](adr/0006-async-messaging-with-outbox.md) | Async messaging with transactional outbox | Proposed (library per Anton's decision D-01, 2026-12-06) | arch-software-architect | RabbitMQ + official `RabbitMQ.Client` 7 + in-house outbox/inbox behind `IMessagePublisher` / `IIntegrationEventHandler<T>`; no MassTransit; at-least-once delivery, idempotent consumers |
 | [0007](adr/0007-event-sourced-audit-and-cqrs.md) | Event-sourced audit and CQRS | Proposed | arch-software-architect | Hybrid: `Bookings` stays the write model, events appended in the same transaction; AuditLog and read models projected inline |
 | [0008](adr/0008-pricing-integration.md) | Pricing integration | Proposed | arch-software-architect | Direct sync quote with timeout, retry, breaker; fallback to $100/night recorded as `PriceSource` |
-| [0009](adr/0009-frontend-architecture.md) | Frontend architecture | Proposed | arch-software-architect | Orval client from OpenAPI, TanStack Query, RHF + Zod, in-memory token, logical CSS |
+| [0009](adr/0009-frontend-architecture.md) | Frontend architecture | Proposed (component library per Anton's decision D-13, 2026-12-06) | arch-software-architect | Ant Design 6 (tokens via `ConfigProvider`, zero-runtime static CSS), Orval client from OpenAPI, TanStack Query, RHF + Zod with AntD as presentation, in-memory token, logical CSS |
 | [0010](adr/0010-api-gateway-yarp.md) | API gateway with YARP | Proposed | arch-cloud-architect | YARP for north-south routing, rate limits, headers and JWT pre-check; no retries at the edge |
 | [0011](adr/0011-deployment-topology-and-cloud-target.md) | Deployment topology and cloud target | Proposed | arch-cloud-architect | Compose with profiles; config-activated adapters; AWS ECS Fargate reference, documentation only |
 | [0012](adr/0012-observability-opentelemetry.md) | Observability with OpenTelemetry | Proposed | arch-cloud-architect | Serilog JSON + OTel via a collector; Grafana LGTM locally, ADOT in cloud |
 | [0013](adr/0013-availability-caching-redis.md) | Availability caching | Proposed | arch-cloud-architect | HybridCache L1 10 s + Redis L2 60 s, month tags invalidated after commit; never on the write path |
 | [0014](adr/0014-identity-and-access.md) | Identity and access | Proposed | arch-security-architect | Mock issuer; HS256 to M4, ES256 + JWKS from M5; gateway + policy + application-layer ownership; service tokens |
 | [0015](adr/0015-gdpr-erasure-with-event-sourcing.md) | GDPR erasure with event sourcing | Proposed | arch-security-architect | PII-free events, PII only in `Guests`; erasure anonymises the row, events and audit retained |
-| [0016](adr/0016-edge-protection-rate-limiting-and-headers.md) | Edge protection | Proposed | arch-security-architect | Rate limits at gateway and service, strict CSP and headers, same-origin (no CORS), request limits |
+| [0016](adr/0016-edge-protection-rate-limiting-and-headers.md) | Edge protection | Proposed | arch-security-architect | Rate limits at gateway and service, strict CSP (`style-src 'self'` kept with Ant Design zero-runtime CSS) and headers, same-origin (no CORS), request limits |
 | [0017](adr/0017-public-identifiers-uuidv7.md) | Public identifiers | Proposed | arch-architecture-lead | `Guests.Id` and `Bookings.Id` are UUIDv7; rooms and hotels keep integers |
 
 ## Consolidation rulings (2026-12-06)
@@ -279,7 +280,8 @@ All ADRs except 0001 and 0002 are **Proposed** until gate G2.
 | 6 | Placement of analytics, hub, event store | Hub, event store and Booking read models **inside booking-api**; Analytics (`analytics-api`, M6) and Loyalty (`loyalty-api`, M7) are **separate containers** | deployment.md (topology, profiles, limits, cloud, cost), ADR 0010, 0011, threat model DFD |
 | 7 | Migrations | One-shot **`migrate`** container with a separate DDL role; APIs never migrate on startup; `dba-tech-leader` consulted (confirmation recorded at G2) | services.md, deployment.md, ADR 0002, 0007, 0011, threat model T-31 |
 | 8 | Security review of ADR 0003-0013 and OpenAPI | Lightweight cross-check done; 9 contradictions fixed (notably: no PII in notification messages, `/internal/*` service tokens, quote `guestId` leak, 429s and token lifetime in OpenAPI) | [threat model section 7](../security/threat-model.md#7-security-review-status-of-architecture-artifacts) |
-| 9 | MassTransit and MediatR licensing | Proposals kept, flagged as **D-01** and **D-02** below | ADR 0003, ADR 0006, services.md Q6/Q7 |
+| 9 | MassTransit and MediatR licensing | Flagged as **D-01** and **D-02** below; **D-01 decided by Anton 2026-12-06: no MassTransit** - ADR 0006 rewritten around `RabbitMQ.Client` + in-house outbox/inbox | ADR 0003, 0004, 0006, 0011, 0012, services.md Q6/Q7, events/README.md, deployment.md, technical-environment.md |
+| 10 | UI component library (human decision 2026-12-06, **D-13**) | **Ant Design 6** with theme tokens via `ConfigProvider`; RHF + Zod keep form state and validation; zero-runtime static CSS so ADR 0016's strict `style-src 'self'` is unchanged | ADR 0009, frontend.md, ADR 0016, threat model T-27, technical-environment.md |
 
 ## Decisions requiring Anton at G2
 
@@ -288,7 +290,7 @@ threat model. Residual risks are referenced, not repeated.
 
 | # | Decision | Source | Recommendation |
 |---|----------|--------|----------------|
-| D-01 | MassTransit: pin the last v8 (Apache 2.0, security patches announced only through 2026), buy a v9 licence, or switch to Wolverine (MIT) | [ADR 0006](adr/0006-async-messaging-with-outbox.md), services Q6 | **Pin v8** for this local assessment, verify on .NET 10 in the M5 spike; library confined to Infrastructure, wire format library-neutral, Wolverine as exit path |
+| D-01 | ~~MassTransit: pin v8, buy a v9 licence, or switch library~~ | [ADR 0006](adr/0006-async-messaging-with-outbox.md), services Q6 | **Decided by Anton 2026-12-06: no MassTransit.** Outcome: official `RabbitMQ.Client` 7 + in-house outbox/inbox (`BuildingBlocks.Messaging`) behind `IMessagePublisher` / `IIntegrationEventHandler<T>`; Wolverine (MIT) as documented fallback; ~+1-1.5 focused hours on F-52 (M5) |
 | D-02 | No MediatR (commercial licence); hand-written command/query handlers | [ADR 0003](adr/0003-clean-architecture-in-services.md), services Q7 | **Approve** - satisfies F-55 "MediatR-style" without a licensed dependency |
 | D-03 | UUIDv7 ids for bookings and guests (changes the draft contract) | [ADR 0017](adr/0017-public-identifiers-uuidv7.md) | **Approve** |
 | D-04 | 403 vs 404 for another guest's resource | RR-06, F-14/F-16 | **Keep 403** (product AC); UUIDv7 makes probing impractical |
@@ -299,7 +301,9 @@ threat model. Residual risks are referenced, not repeated.
 | D-09 | "Today" for `checkIn >= today` evaluated in the hotel's time zone | services Q5 | **Hotel time zone** (config for Hotel 1, `Hotels.TimeZone` from M7) |
 | D-10 | Two additional deployables: `analytics-api` (M6), `loyalty-api` (M7) | [ADR 0004](adr/0004-service-decomposition-and-evolution.md) | **Approve** - meets the extraction criteria; each is a profile, core stays 3 containers |
 | D-11 | Accept residual risks **RR-01..RR-14** | [threat model section 6](../security/threat-model.md#6-residual-risks-requiring-antons-acceptance) | **Accept** for the local-only assessment with the stated revisit triggers; for RR-14 store dietary data as coded values, no free text |
-| D-12 | Approve ADRs 0003-0017 as a set, with the outcomes of D-01..D-11 | this page | **Approve** - see sign-off below |
+| D-12 | Approve ADRs 0003-0017 as a set, with the outcomes of D-01..D-11, D-13 and D-14 | this page | **Approve** - see sign-off below |
+| D-13 | ~~UI component library~~ | [ADR 0009](adr/0009-frontend-architecture.md), [`frontend.md`](frontend.md) | **Decided by Anton 2026-12-06: Ant Design (AntD).** Outcome: AntD 6, tokens via `ConfigProvider`, RTL via `direction` + `he_IL`, React Hook Form + Zod for form state (AntD `Form.Item` for layout only), dayjs date pickers, zero-runtime static CSS |
+| D-14 | Contingency only - if the M2 spike shows AntD still injecting runtime `<style>` tags under zero-runtime mode | [ADR 0016](adr/0016-edge-protection-rate-limiting-and-headers.md) section 2, [ADR 0009](adr/0009-frontend-architecture.md) | **Pre-approve** a per-response style nonce emitted by the frontend nginx (`ConfigProvider csp={{ nonce }}`); `'unsafe-inline'` for styles is **not** proposed |
 
 ## Follow-ups for the product owner
 
@@ -316,6 +320,8 @@ for the features plan, to be applied by `product-owner` before or at G2:
 | F-55 | "(MediatR-style)" | "explicit command/query handlers (ADR 0003)" |
 | F-68 | "data from the read models" | "data from the analytics-api read side, fed by booking events" |
 | F-64 | "Aspire dashboard or Grafana" | Per D-07 |
+| M5 plan (F-52) | 240 min for M5 assumed a messaging framework | Re-plan F-52 with ~+1-1.5 focused hours for the in-house outbox/inbox layer (D-01 outcome, [ADR 0006](adr/0006-async-messaging-with-outbox.md)) |
+| UX mockups (`ux/README.md`) | Library-neutral wireframes; "44 px touch targets", "contrast >= 4.5:1", "Toast" | No conflict with Ant Design; `product-ux-specialist` to record the component mapping (Skeleton, Alert banner, `message` for toasts, two `DatePicker`s on phones / `RangePicker` from `md`) and that AntD's default primary `#1677ff` with white text is ~4.1:1, so the brand primary token must be darker (e.g. `#0958d9`, ~6.2:1) and `controlHeight` is set to 44 px ([ADR 0009](adr/0009-frontend-architecture.md)) |
 
 ## Architecture sign-off
 
@@ -329,15 +335,15 @@ Architecture Lead verdict at consolidation. All ADRs other than 0001/0002 remain
 | 0003 | Needs decision by Anton | D-02 (no MediatR); structure endorsed |
 | 0004 | Needs decision by Anton | D-10 (two extra deployables); east-west rule added |
 | 0005 | Endorsed | Links added |
-| 0006 | Needs decision by Anton | D-01 (MassTransit licence); PII rule added |
+| 0006 | Endorsed with changes | D-01 decided by Anton 2026-12-06 (no MassTransit); rewritten for `RabbitMQ.Client` + in-house outbox/inbox; PII rule kept; M5 effort note added |
 | 0007 | Endorsed with changes | Append-only trigger and DB roles stated; retention linked to ADR 0015 |
 | 0008 | Endorsed with changes | Resilience values aligned to deployment view; direct call ruled; quote validation; D-05 open |
-| 0009 | Endorsed with changes | Cookie option closed by ADR 0014; relative `/api` |
+| 0009 | Endorsed with changes | Cookie option closed by ADR 0014; relative `/api`; D-13 decided by Anton 2026-12-06 (Ant Design), form-library and CSP approach recorded |
 | 0010 | Endorsed with changes | Analytics/loyalty routes, route allow-list, ADR 0016 policies, identity-header stripping, JWKS |
 | 0011 | Endorsed with changes | Analytics/loyalty profiles, migrate ruling, cost updated; D-06 open |
 | 0012 | Needs decision by Anton | D-07 (backend); design endorsed |
 | 0013 | Endorsed with changes | `PriceRulesChanged` deferred; supersedes the generation-counter assumption |
 | 0014 | Endorsed with changes | `/internal/*` service tokens, quote `guestId` rule, signing timeline |
 | 0015 | Endorsed with changes | Rule 2 amended (no PII in notification messages) - security architect to re-confirm |
-| 0016 | Endorsed with changes | `internal` rate-limit policy added |
+| 0016 | Endorsed with changes | `internal` rate-limit policy added; CSP unchanged for Ant Design (zero-runtime CSS), nonce contingency D-14 |
 | 0017 | Needs decision by Anton | D-03 (contract change); authored at consolidation |

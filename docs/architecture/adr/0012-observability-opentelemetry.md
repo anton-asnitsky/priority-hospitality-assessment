@@ -20,7 +20,7 @@ B-05 requires structured logging with correlation IDs, and B-25 requires monitor
 ### Instrumentation / logging
 | Option | Pros | Cons |
 |--------|------|------|
-| **Serilog (JSON console + OTLP sink) + OpenTelemetry .NET for traces/metrics** | Serilog is in the technical environment; rich enrichers (`CorrelationId`); JSON stdout works everywhere; OTel gives automatic HTTP/EF/Npgsql/Redis/MassTransit spans and W3C propagation | Two libraries to configure (Serilog for logs, OTel for traces/metrics) |
+| **Serilog (JSON console + OTLP sink) + OpenTelemetry .NET for traces/metrics** | Serilog is in the technical environment; rich enrichers (`CorrelationId`); JSON stdout works everywhere; OTel gives automatic HTTP/EF/Npgsql/Redis/RabbitMQ.Client spans and W3C propagation | Two libraries to configure (Serilog for logs, OTel for traces/metrics) |
 | OpenTelemetry only (ILogger -> OTLP) | One SDK | Loses Serilog enrichers and readable console JSON; diverges from the agreed stack |
 | Vendor SDKs (App Insights, X-Ray SDK) | Turnkey in one cloud | Lock-in; a code change to move clouds |
 
@@ -34,8 +34,8 @@ B-05 requires structured logging with correlation IDs, and B-25 requires monitor
 
 ## Decision outcome
 - **Logs:** Serilog, JSON to **stdout** always, plus the OpenTelemetry sink when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Every line carries `CorrelationId`, `TraceId`, `SpanId`, `service.name`, `deployment.environment`, and the user subject id (no names, emails or phones).
-- **Traces and metrics:** OpenTelemetry .NET with ASP.NET Core, HttpClient, YARP, EF Core/Npgsql, StackExchange.Redis, MassTransit and runtime instrumentation, plus a custom `Hotel.Booking` meter (bookings, conflicts, cache, pricing fallback, outbox lag, notifications).
-- **Correlation:** W3C `traceparent` is the technical link. `X-Correlation-ID` is the human-facing ID, accepted or generated at the edge (gateway, or booking-api in core mode), echoed in responses and ProblemDetails, propagated over HTTP and as a MassTransit header, and stored on `AuditLog.CorrelationId`.
+- **Traces and metrics:** OpenTelemetry .NET with ASP.NET Core, HttpClient, YARP, EF Core/Npgsql, StackExchange.Redis, `RabbitMQ.Client` 7 activity sources plus our own `outbox.publish` / `message.handle` spans ([ADR 0006](0006-async-messaging-with-outbox.md); no MassTransit) and runtime instrumentation, plus a custom `Hotel.Booking` meter (bookings, conflicts, cache, pricing fallback, outbox lag, notifications).
+- **Correlation:** W3C `traceparent` is the technical link. `X-Correlation-ID` is the human-facing ID, accepted or generated at the edge (gateway, or booking-api in core mode), echoed in responses and ProblemDetails, propagated over HTTP and as AMQP headers (`X-Correlation-ID`, `correlation-id`, `traceparent`, captured in the outbox row at enqueue time), and stored on `AuditLog.CorrelationId`.
 - **Pipeline:** apps -> **our OTel Collector (contrib)** -> backend. The collector owns batching, PII scrubbing, tail sampling (cloud) and exporters. The cloud uses ADOT (an OTel collector distribution) with the same pipeline shape -> CloudWatch Logs/Metrics + X-Ray.
 - **Local backend:** **Grafana LGTM** in profile `observability` (part of `full`), with dashboards (Service RED, Dependencies, Business, Load test) and alert rules provisioned from `deploy/observability/`. **Aspire dashboard** is offered as the optional `aspire` profile for a lightweight developer loop. The final choice is a **decision for Anton at G2 (D-07)**; recommendation: LGTM.
 

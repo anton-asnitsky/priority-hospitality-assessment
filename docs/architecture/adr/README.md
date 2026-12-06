@@ -71,10 +71,10 @@ No agent message counts as human approval; approvals are recorded at the AI-DLC 
 | [0003](0003-clean-architecture-in-services.md) | Clean Architecture inside services | Proposed | arch-software-architect |
 | [0004](0004-service-decomposition-and-evolution.md) | Service decomposition and evolution | Proposed | arch-software-architect |
 | [0005](0005-double-booking-prevention.md) | Double-booking prevention | Proposed | arch-software-architect |
-| [0006](0006-async-messaging-with-outbox.md) | Asynchronous messaging with a transactional outbox | Proposed | arch-software-architect |
+| [0006](0006-async-messaging-with-outbox.md) | Asynchronous messaging with a transactional outbox | Proposed (revised 2026-12-06 after Anton's decision: no MassTransit) | arch-software-architect |
 | [0007](0007-event-sourced-audit-and-cqrs.md) | Event-sourced audit trail and CQRS | Proposed | arch-software-architect |
 | [0008](0008-pricing-integration.md) | Pricing integration | Proposed | arch-software-architect |
-| [0009](0009-frontend-architecture.md) | Frontend architecture | Proposed | arch-software-architect |
+| [0009](0009-frontend-architecture.md) | Frontend architecture | Proposed (revised 2026-12-06 after Anton's decision: Ant Design) | arch-software-architect |
 | [0010](0010-api-gateway-yarp.md) | API gateway with YARP | Proposed | arch-cloud-architect |
 | [0011](0011-deployment-topology-and-cloud-target.md) | Deployment topology and reference cloud target | Proposed | arch-cloud-architect |
 | [0012](0012-observability-opentelemetry.md) | Observability with Serilog and OpenTelemetry | Proposed | arch-cloud-architect |

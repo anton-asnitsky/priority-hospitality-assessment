@@ -25,8 +25,16 @@ NuGet with Central Package Management (`Directory.Packages.props`); npm.
 - Health: `Microsoft.Extensions.Diagnostics.HealthChecks` (+ `AspNetCore.HealthChecks.NpgSql`).
 - Rate limiting: built-in `Microsoft.AspNetCore.RateLimiting`.
 - Gateway (bonus): **YARP**. Cache (bonus): **Redis** via `IDistributedCache`/`HybridCache`.
-  Messaging (bonus): **RabbitMQ** (MassTransit). Mock SMTP (bonus): **Mailpit**.
-- Frontend: React Router, TanStack Query, React Hook Form + Zod, i18next (bonus RTL).
+  Messaging (bonus): **RabbitMQ** via the official **`RabbitMQ.Client` 7.x**
+  (Apache-2.0 / MPL-2.0) with an in-house transactional outbox / inbox
+  (`BuildingBlocks.Messaging`, ADR 0006). **No MassTransit** (human decision,
+  2026-12-06). Mock SMTP (bonus): **Mailpit**.
+- Frontend: **Ant Design 6** (`antd`, `@ant-design/icons`; component library,
+  human decision 2026-12-06) themed by design tokens via `ConfigProvider` in
+  zero-runtime mode with build-time CSS (`@ant-design/static-style-extract`);
+  React Router, TanStack Query, Orval, **React Hook Form + Zod** for form state
+  and validation (AntD `Form.Item` for layout only, no AntD `rules`), dayjs
+  (AntD date pickers), i18next + AntD `direction`/`he_IL` (bonus RTL). ADR 0009.
 
 ## 4. Deployment model
 **Local only** for the assessment: `docker compose up` runs the full stack.
@@ -51,6 +59,8 @@ cloud resources unless the human decides otherwise.
 | AutoMapper-style reflection mappers in domain | Hidden coupling, hard to review | Explicit mapping extensions |
 | Editing a merged migration | Breaks deployed databases | New migration |
 | `float`/`double` for money | Rounding errors | `decimal` / `numeric(10,2)` |
+| MassTransit | Human decision 2026-12-06 (v9+ is commercially licensed; v8 support window ends 2026) | `RabbitMQ.Client` + in-house outbox/inbox (ADR 0006) |
+| Runtime CSS-in-JS that injects `<style>` (AntD runtime mode, `antd-style`, styled-components) | Breaks the strict CSP `style-src 'self'` (ADR 0016) | AntD `zeroRuntime` + extracted CSS, CSS Modules |
 
 ## 7. Security basics
 - Users sign in via `POST /api/auth/token` with hard-coded demo users (assignment

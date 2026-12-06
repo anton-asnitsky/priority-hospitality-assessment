@@ -84,9 +84,13 @@ consolidation).
 - Good: M0-M3 remains a crisp single-service submission; any later milestone
   can be the last one shipped (roadmap risk "full bonus scope vs. deadline").
 - Good: no shared database; each service can be rebuilt from events.
-- Bad: duplicated plumbing per service (health, logging, auth, MassTransit
-  config); mitigated by a small `BuildingBlocks` library limited to
-  infrastructure helpers (no shared domain code).
+- Bad: duplicated plumbing per service (health, logging, auth, messaging
+  setup); mitigated by a small `BuildingBlocks` library limited to
+  infrastructure helpers (no shared domain code). It includes
+  `BuildingBlocks.Messaging` - the in-house outbox, inbox and RabbitMQ
+  adapter that replaces MassTransit after Anton's decision of 2026-12-06
+  ([ADR 0006](0006-async-messaging-with-outbox.md)); written once in M5 and
+  reused by every producer and consumer.
 - Bad: more containers locally from M5 (gateway, Redis, RabbitMQ, Mailpit, 4
   more services); the cloud architect keeps compose profiles so reviewers can
   run `core` only.

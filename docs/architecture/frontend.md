@@ -6,7 +6,8 @@
 > **Issue:** F-32 - **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
 > **Decision record:** [ADR 0009](adr/0009-frontend-architecture.md)
 
-React 19 + TypeScript (strict) + Vite single-page app. M2 delivers the three
+React 19 + TypeScript (strict) + Vite single-page app with **Ant Design 6** as
+the component library (Anton's decision, 2026-12-06). M2 delivers the three
 mandatory pages (R-20..R-26); M6 adds real-time, PWA, i18n/RTL and analytics
 **without restructuring** - each is a provider or a feature folder plugged into
 the same shell.
@@ -19,12 +20,15 @@ the same shell.
 | API client | **Generated from `docs/api/openapi.yaml`** with Orval: typed fetch functions, TanStack Query hooks, Zod response schemas and MSW mock handlers | M2 | One source of truth; frontend can start against mocks before the API exists |
 | Server state | **TanStack Query** | M2 | Caching, retries, loading/error states, invalidation, offline persistence later |
 | Client state | React state + context only (auth session, UI language) | M2 | No global store needed |
-| Forms | React Hook Form + **Zod** schemas mirroring API validation | M2 | R-24; same rules and copy as the API |
+| UI components | **Ant Design 6** (`antd`, React 19 native) + `@ant-design/icons` - **human decision 2026-12-06** | M2 | Complete, accessible-by-default widget set incl. date range picking; built-in RTL and `he_IL` locale |
+| Theming | AntD **design tokens** in `src/app/theme.ts` via one `ConfigProvider` (`cssVar` on, **`zeroRuntime`**, wave disabled); CSS extracted at build time with `@ant-design/static-style-extract` | M2 | Brand and contrast by tokens; no runtime `<style>` injection, so the strict CSP of ADR 0016 is unchanged |
+| Forms | React Hook Form + **Zod** schemas mirroring API validation; AntD inputs via `Controller`, AntD `Form.Item` for label/help/status only (no AntD `rules`) | M2 | R-24; one rule set, same rules and copy as the API |
+| Dates | AntD `DatePicker` / `RangePicker` on **dayjs**; stay dates as `YYYY-MM-DD` calendar dates | M2 | Check-in/out ranges; no time-zone shift |
 | Auth token | **In memory only** (never `localStorage` - prohibited) | M2 | XSS token theft |
-| Styling | CSS Modules + design tokens (CSS custom properties), **logical properties only** | M2 | Mobile-first (R-23); RTL is configuration, not a rewrite |
+| Layout styling | AntD `Grid` / `Flex` / `Space` + CSS Modules for page layout using `var(--ant-*)` tokens, **logical properties only** | M2 | Mobile-first (R-23); RTL is configuration, not a rewrite |
 | Real-time | `@microsoft/signalr` client, invalidates queries | M6 (F-66) | B-13 |
 | Offline / PWA | `vite-plugin-pwa` (Workbox) + TanStack Query persister (IndexedDB) | M6 (F-67) | B-14 |
-| i18n / RTL | i18next + react-i18next, `Intl` formatting, `dir` on `<html>` | M6 (F-60) | B-11 |
+| i18n / RTL | i18next + react-i18next, `Intl` formatting, `dir` on `<html>`, AntD `ConfigProvider` `direction` + `locale` (`en_US` / `he_IL`), dayjs locale | M6 (F-60) | B-11 |
 | Tests | Vitest + React Testing Library + MSW; Playwright E2E | M2 / M4 | Testing posture |
 
 ## 2. Routing
@@ -85,6 +89,17 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
   messages (copy from the UX validation table).
 - React Hook Form with `zodResolver`, `mode: 'onTouched'`; submit disabled while
   invalid or pending; errors linked via `aria-describedby`.
+- **AntD is the presentation layer only** ([ADR 0009](adr/0009-frontend-architecture.md)):
+  `shared/ui/FormField` renders AntD `Form.Item` (label, `validateStatus`,
+  `help`) around an RHF `Controller` and sets `id`, `aria-invalid` and
+  `aria-describedby` explicitly. AntD `Form` `rules`/`name` binding is not used,
+  so there is one validation rule set (Zod).
+- **Stay dates:** `shared/ui/StayDatesField` uses AntD `RangePicker` from `md`
+  up and two `DatePicker`s on phones (`xs`/`sm`, 360 px); values are dayjs
+  objects in the form and `YYYY-MM-DD` strings in the Zod output and API
+  request. `disabledDate` blocks past days (hotel time zone, D-09) and dates
+  beyond 18 months; the 30-night rule is enforced by Zod and shown as a hint.
+  Typed input in the displayed format is allowed (keyboard and screen readers).
 - **Server errors are merged into the form:** `ValidationProblemDetails.errorCodes`
   -> `setError(field, { message: t('errors.' + code) })`; `409 room_unavailable`
   -> inline message on the form + refresh availability; `409 concurrency_conflict`
@@ -147,12 +162,17 @@ device is mitigated by user-keyed storage, wipe on logout and a 7-day max age.
 
 - i18next with namespaces per feature (`search`, `booking`, `guest`, `common`,
   `errors`), JSON resources `src/i18n/locales/{en,he}/*.json`, lazy-loaded.
-- Language switch sets `<html lang dir>` (`he` -> `rtl`); choice persisted in
-  `localStorage` (not sensitive).
+- Language switch sets `<html lang dir>` (`he` -> `rtl`) **and** the AntD
+  `ConfigProvider` in `AntdProvider`: `direction={i18n.dir()}`,
+  `locale={lang === 'he' ? he_IL : en_US}` (from `antd/locale`), plus
+  `dayjs.locale('he')` for the pickers. Locale packs are lazy-loaded with the
+  language. Choice persisted in `localStorage` (not sensitive).
 - **Logical CSS only** from M2 (`margin-inline-start`, `inset-inline-end`,
   `text-align: start`); a lint rule (stylelint) rejects physical properties, so
-  RTL needs no CSS rework later. Direction-sensitive icons are mirrored via a
-  `[dir='rtl']` utility.
+  RTL needs no CSS rework later. AntD 6 components already use logical
+  `start`/`end` positions and ship RTL styles in the extracted CSS.
+  Direction-sensitive icons (arrows, chevrons) are mirrored via a small
+  `DirIcon` helper.
 - Dates, numbers and currency through `Intl.DateTimeFormat` / `Intl.NumberFormat`
   with the active locale; stay dates stay as calendar dates (no time-zone shift).
 - **Server messages are never shown raw:** the SPA maps ProblemDetails `code` and
@@ -165,7 +185,8 @@ device is mitigated by user-keyed storage, wipe on logout and a 7-day max age.
 frontend/
   src/
     app/                 # bootstrap: providers, router, QueryClient, error boundaries, layout
-      providers/         # AuthProvider, QueryProvider, I18nProvider (M6), RealtimeProvider (M6)
+      providers/         # AntdProvider (ConfigProvider + AntD App), AuthProvider, QueryProvider, I18nProvider (M6), RealtimeProvider (M6)
+      theme.ts           # AntD design tokens - single source for runtime config and CSS extraction
       router.tsx
     api/
       generated/         # Orval output - do not edit (types, fetchers, hooks, zod, msw)
@@ -183,24 +204,35 @@ frontend/
     pwa/                 # M6 - SW registration, offline banner, persister config
     i18n/                # i18next setup, locales/en, locales/he (M6)
     shared/
-      ui/                # Button, Field, DateRangeInput, Skeleton, Banner, Toast, EmptyState
-      lib/               # dates (StayPeriod helpers), money, format
-      styles/            # tokens.css, global.css (logical properties)
-    test/                # MSW server setup, render helpers, fixtures
-  e2e/                   # Playwright journeys (search-book, edit-cancel, history)
+      ui/                # thin wrappers over AntD: FormField (RHF Controller + Form.Item), StayDatesField,
+                         # PageState (Skeleton / Empty / Alert + Retry), LiveRegion, DirIcon
+      lib/               # dates (StayPeriod helpers, dayjs setup), money, format
+      styles/            # global.css (logical properties, uses var(--ant-*) tokens); generated/antd.css (build output, git-ignored)
+    test/                # MSW server setup, render helpers (AntdProvider), matchMedia stub, fixtures
+  e2e/                   # Playwright journeys (search-book, edit-cancel, history) + axe + CSP-violation check
+  scripts/
+    extract-antd-css.ts  # @ant-design/static-style-extract with app/theme.ts, runs before vite build
   orval.config.ts
   vite.config.ts
 ```
 
 Rules: features import from `shared` and `api`, never from each other (shared
 pieces move down to `shared`); pages are thin and compose feature components;
-only `api/http.ts` talks to the network.
+only `api/http.ts` talks to the network. Features use AntD components directly
+for display (`Card`, `Typography`, `Button`, `Tag`, `Descriptions`, `Modal`);
+form fields and page states go through the `shared/ui` wrappers so validation,
+ARIA wiring and RTL behaviour live in one place. No static `message.*` /
+`Modal.confirm` calls - use the hooks from AntD `App` (theme, locale and
+direction aware). No runtime CSS-in-JS of our own and no global `.ant-*`
+overrides; customisation is by tokens.
 
 ## 10. Quality budgets
 
 | Budget | Target |
 |--------|--------|
-| Initial JS (gzip) for `/search` | <= 150 kB; charts and SignalR lazy-loaded |
-| Lighthouse mobile accessibility | >= 90 on the three pages |
-| Usable at | 360 px width, keyboard only |
+| Initial JS (gzip) for `/search` | <= 150 kB; charts, SignalR and heavy AntD components (`Table`, `Upload`) lazy-loaded; AntD imported per component and icon; checked by `rollup-plugin-visualizer` in CI from the first M2 build (tight with AntD - see ADR 0009 rule 7) |
+| Initial CSS (gzip) | <= 50 kB (themed AntD subset + global CSS) |
+| CSP | Zero `securitypolicyviolation` events and no runtime-inserted `<style>` in the production build (Playwright) |
+| Lighthouse mobile accessibility | >= 90 on the three pages; axe in Playwright; primary colour token >= 4.5:1 with white text |
+| Usable at | 360 px width, keyboard only; touch targets 44 px (`controlHeight` token) |
 | Component test coverage | features/* and api/http.ts covered with MSW-backed tests |

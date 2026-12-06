@@ -286,7 +286,7 @@ AWS Secrets Manager holds one secret per credential (`/hotel/<env>/booking-db`, 
 
 ## 5. Resilience
 
-Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npgsql/EF Core execution strategy for the database, and MassTransit retry/redelivery/outbox for messaging. All values are configuration (`Resilience__*`), so they can be tuned per environment.
+Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npgsql/EF Core execution strategy for the database, and the in-house messaging layer (`BuildingBlocks.Messaging` on `RabbitMQ.Client`: outbox publisher with confirms, in-process retry, TTL delay queues, dead-letter queue - [ADR 0006](adr/0006-async-messaging-with-outbox.md); no MassTransit per Anton's decision of 2026-12-06) for messaging. All values are configuration (`Resilience__*`), so they can be tuned per environment.
 
 ### 5.1 Timeout budget (outer > inner)
 
@@ -298,7 +298,7 @@ Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npg
 | booking-api -> pricing-api | attempt 300 ms, total 1 s | 2 (GET, idempotent), exponential backoff 50 ms base + full jitter | Fallback to static rate (5.3) |
 | booking-api -> Redis | connect 500 ms, sync/async op 250 ms | 0 | Any error is treated as a cache miss |
 | booking-api -> RabbitMQ | async via outbox | Outbox dispatcher retries forever with backoff, capped at 30 s | Never on the request path |
-| notification-worker -> SMTP | 10 s | Immediate 3 x (1 s, 2 s, 4 s + jitter), then delayed redelivery 30 s, 2 min, 10 min, then `_error` queue | Consumer is idempotent (inbox keyed by `MessageId`) |
+| notification-worker -> SMTP | 10 s | Immediate 3 x (1 s, 2 s, 4 s + jitter), then TTL delay queues 10 s, 1 min, 5 min, then `notification.dead-letter` | Consumer is idempotent (inbox `ProcessedMessage` keyed by `eventId` = AMQP `message-id`) |
 
 ### 5.2 Circuit breakers
 
@@ -317,7 +317,7 @@ Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npg
 | **RabbitMQ** | Unaffected | Unaffected; events persist in the **transactional outbox** (same DB transaction as the booking) and flush on recovery | Delayed, not lost | Degraded | `outbox_pending` gauge, outbox age |
 | **pricing-api** | Prices from static rate $100/night (A-02), result flagged `priceSource: "Fallback"` | Booking uses the static rate and records `PriceSource = Fallback`; no booking fails because of pricing | Unaffected | Degraded | `pricing_fallback_total` |
 | **analytics-api / loyalty-api** | Unaffected | Unaffected (events wait in their queues) | Unaffected | Their own readiness only | Queue depth |
-| **SMTP (Mailpit / SES)** | Unaffected | Unaffected | Retried then dead-lettered (`notification_dead_letter_total`); replayable from the `_error` queue | Worker Degraded | Alert: warning |
+| **SMTP (Mailpit / SES)** | Unaffected | Unaffected | Retried then dead-lettered (`notification_dead_letter_total`); replayable from `notification.dead-letter` | Worker Degraded | Alert: warning |
 | **otel-collector** | Unaffected | Unaffected | Unaffected | - | OTLP exporter drops after its bounded queue; stdout JSON logs remain |
 | **gateway** (full mode) | Core path `:3000` still works locally; in cloud ALB health checks replace the task | same | - | - | ALB 5xx alarm |
 
@@ -349,14 +349,14 @@ Full rationale in [ADR-0012](adr/0012-observability-opentelemetry.md).
 | Signal | Producer | Local pipeline | Cloud pipeline |
 |--------|----------|----------------|----------------|
 | **Logs** | Serilog: JSON to stdout (always) + OTLP sink (when endpoint set). Enrichers: `CorrelationId`, `TraceId`, `SpanId`, `service.name`, `UserId` (subject id only, no PII) | `docker compose logs`; collector -> Loki | stdout -> CloudWatch Logs (awslogs driver); OTLP -> ADOT -> CloudWatch |
-| **Traces** | OpenTelemetry .NET: ASP.NET Core, HttpClient, YARP, Npgsql, EF Core, StackExchange.Redis, MassTransit (`ActivitySource "MassTransit"`), SignalR | collector -> Tempo | ADOT -> X-Ray |
+| **Traces** | OpenTelemetry .NET: ASP.NET Core, HttpClient, YARP, Npgsql, EF Core, StackExchange.Redis, RabbitMQ.Client 7 (`RabbitMQ.Client.*` activity sources) + our `outbox.publish` / `message.handle` spans, SignalR | collector -> Tempo | ADOT -> X-Ray |
 | **Metrics** | OTel: ASP.NET Core / Kestrel / runtime / HttpClient meters + custom meter `Hotel.Booking` (`bookings_created_total`, `booking_conflicts_total`, `cache_requests_total`, `pricing_fallback_total`, `outbox_pending`, `notifications_sent_total`); RabbitMQ Prometheus plugin (:15692) | collector -> Prometheus (in lgtm) | ADOT -> CloudWatch metrics (EMF) or Amazon Managed Prometheus |
 
 Applications only know `OTEL_EXPORTER_OTLP_ENDPOINT`. Changing the backend is a collector configuration change (P3).
 
 ### 7.2 Correlation ID propagation
 
-W3C **`traceparent`** is the technical correlation backbone and is propagated automatically by OTel over HTTP and by MassTransit over AMQP headers. **`X-Correlation-ID`** is the human-facing ID required by B-05. It is shown in error messages, stored on `AuditLog.CorrelationId` (F-18) and searchable in logs.
+W3C **`traceparent`** is the technical correlation backbone and is propagated automatically by OTel over HTTP; over AMQP our messaging layer captures it into the outbox row at enqueue time and writes it as `traceparent` / `tracestate` message headers, and the consumer host restores it ([ADR 0006](adr/0006-async-messaging-with-outbox.md)). **`X-Correlation-ID`** is the human-facing ID required by B-05. It is shown in error messages, stored on `AuditLog.CorrelationId` (F-18) and searchable in logs.
 
 ```mermaid
 sequenceDiagram
@@ -377,7 +377,7 @@ sequenceDiagram
   A->>DB: INSERT booking + AuditLog(CorrelationId) + outbox row (one transaction)
   A-->>G: 201 + X-Correlation-ID
   G-->>B: 201 + X-Correlation-ID (errors: ProblemDetails with traceId + correlationId)
-  A--)Q: outbox dispatch: BookingCreated (header X-Correlation-ID, MassTransit CorrelationId, traceparent)
+  A--)Q: outbox publish: BookingCreated (headers X-Correlation-ID, correlation-id, traceparent from the outbox row)
   Q--)N: consume -> restore CorrelationId into LogContext, continue the trace
   N->>N: send email (span: smtp.send)
 ```
@@ -487,7 +487,7 @@ flowchart LR
 | `migrate` | One-off ECS task run by the pipeline before the service update | Container Apps Job | Connection string |
 | `db` | RDS for PostgreSQL 18, gp3, a database + user per service | Azure Database for PostgreSQL Flexible Server | Endpoint + secret. The image includes the public RDS CA bundle (a Dockerfile step, not code) for `VerifyFull`. |
 | `redis` | ElastiCache for Valkey (Redis OSS-compatible), TLS + AUTH | Azure Managed Redis | `ConnectionStrings__Redis=<endpoint>:6379,ssl=true,password=...` |
-| `rabbitmq` | Amazon MQ for RabbitMQ (`amqps://` 5671) | No managed RabbitMQ: RabbitMQ on Container Apps, or Azure Service Bus via a configuration-selected MassTransit transport (`Messaging__Transport`, to be built in from day one) | `RabbitMq__Host` (amqps URI), credentials |
+| `rabbitmq` | Amazon MQ for RabbitMQ (`amqps://` 5671) | No managed RabbitMQ: RabbitMQ on Container Apps, or Azure Service Bus via a second `IMessageTransport` adapter selected by `Messaging__Transport` (seam built in from day one, adapter written only if needed - [ADR 0006](adr/0006-async-messaging-with-outbox.md)) | `RabbitMq__Host` (amqps URI), credentials |
 | `mailpit` | Amazon SES (SMTP interface; sandbox mode for the demo) | Azure Communication Services Email (SMTP) | SMTP host/port/credentials |
 | `otel-collector` + `lgtm` | ADOT collector (ECS service) -> CloudWatch Logs/Metrics + X-Ray (or Amazon Managed Prometheus + Managed Grafana) | OTel collector -> Azure Monitor / Application Insights | Collector config file only; app keeps `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | `.env` / interpolation defaults | Secrets Manager + task-definition `environment` | Key Vault + Container Apps secrets | Same variable names |

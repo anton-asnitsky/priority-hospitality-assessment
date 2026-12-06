@@ -45,8 +45,9 @@ cache TTL ([ADR 0013](../adr/0013-availability-caching-redis.md)). Adding it lat
 
 ## 2. Envelope
 
-Every message body on the wire is exactly this JSON (MassTransit configured
-with the raw JSON serializer, so the body is broker- and library-neutral):
+Every message body on the wire is exactly this JSON, serialised by our own
+messaging layer with `System.Text.Json` (no library-specific wrapper), so the
+body is broker- and library-neutral ([ADR 0006](../adr/0006-async-messaging-with-outbox.md)):
 
 ```json
 {
@@ -93,20 +94,23 @@ notification path too: there is **no** PII-carrying exception
 |--------|-------------|------|
 | Add an optional field to `data` or envelope | Yes | Same `version`. Consumers are **tolerant readers**: ignore unknown fields (schemas do not set `additionalProperties: false`). |
 | Add a new enum value (e.g. booking status) | Conditionally | Consumers must handle unknown values with a safe default. Documented in the schema `description`. |
-| Remove / rename a field, change a type or meaning, make optional required | **No - breaking** | New major: `version: 2`, new exchange `...v2`. Producer publishes **v1 and v2 side by side** until every consumer has migrated (tracked in the ADR), then v1 is retired. Requires an ADR. |
-| New event type | Yes | New exchange; nobody is affected until they subscribe |
+| Remove / rename a field, change a type or meaning, make optional required | **No - breaking** | New major: `version: 2`, new routing key `...v2` (and new consumer queues `...v2`). Producer publishes **v1 and v2 side by side** until every consumer has migrated (tracked in the ADR), then v1 is retired. Requires an ADR. |
+| New event type | Yes | New routing key on the producer's exchange; nobody is affected until they bind a queue |
 
 Producers validate outgoing samples against the schema in CI (contract tests);
 consumers keep a sample-based test for each version they consume.
 
 ## 4. Delivery semantics and idempotency
 
-- **Producer side:** transactional outbox (MassTransit EF Core outbox). The
-  event row is committed with the business change, then relayed. Guarantees
-  *at least once*, never "event without commit".
+- **Producer side:** transactional outbox (in-house `OutboxMessage` table
+  written through the same EF Core transaction, relayed by `OutboxPublisher`
+  with publisher confirms - [ADR 0006](../adr/0006-async-messaging-with-outbox.md);
+  no MassTransit). The event row is committed with the business change, then
+  relayed. Guarantees *at least once*, never "event without commit".
 - **Consumer side:** every consumer is idempotent:
-  1. **Inbox**: MassTransit `InboxState` keyed by `eventId` + consumer, in the
-     consumer's own database transaction (exactly-once *effect* per consumer).
+  1. **Inbox**: `ProcessedMessage` row keyed by `eventId` + consumer, inserted
+     in the consumer's own database transaction together with the effect;
+     the message is acked only after commit (exactly-once *effect* per consumer).
   2. **Natural keys**: e.g. `PointsLedger.SourceEventId` and
      `Notifications.SourceEventId` are unique - a duplicate insert is a no-op.
   3. **Stale-event guard**: read models store the last `streamVersion` applied
@@ -114,33 +118,39 @@ consumers keep a sample-based test for each version they consume.
 - **Ordering:** not guaranteed across redeliveries; the `streamVersion` guard
   makes consumers order-insensitive for the same stream.
 - **Retries:** in-process retry (3 attempts, exponential with jitter), then
-  delayed redelivery (e.g. 10 s, 1 min, 5 min; needs the RabbitMQ delayed
-  message exchange plugin or MassTransit's scheduler - cloud architect), then
-  the `_error` queue. Unrecognised message types go to `_skipped`.
+  delayed redelivery through per-consumer **TTL delay queues** (10 s, 1 min,
+  5 min; no broker plugin needed), then the consumer's dead-letter queue.
+  Unrecognised message types and schema failures go straight to the
+  dead-letter queue with a reason header.
 - **Replay / rebuild:** downstream read models can be rebuilt from Booking's
   catch-up feed `GET /internal/events?afterPosition=&limit=` (same envelope),
   which serves the event store (ADR 0007).
 
 ## 5. Routing (RabbitMQ)
 
+Topology is declared idempotently at startup by each service for its own
+exchanges and queues ([ADR 0006](../adr/0006-async-messaging-with-outbox.md)).
+
 | Element | Convention | Example |
 |---------|------------|---------|
 | Virtual host | one per environment | `/hotel` |
-| Exchange (fanout, durable), one per event type and major version | `{producer}.{event-kebab}.v{major}` | `booking.booking-created.v1` |
+| Exchange (**topic**, durable), one per producer | `{producer}.events` | `booking.events`, `loyalty.events` |
+| Routing key, one per event type and major version | `{event-kebab}.v{major}` | `booking-created.v1` |
 | Queue (quorum, durable), one per consumer service and event type | `{consumer}.{event-kebab}.v{major}` | `notification.booking-created.v1` |
-| Error / skipped queues | MassTransit conventions | `notification.booking-created.v1_error`, `..._skipped` |
-| Message headers | `message-id` = `eventId`, `content-type` = `application/json`, `correlation-id` = `correlationId` | - |
+| Retry (TTL delay) | fanout exchange + queue per tier, dead-lettered back via `{consumer}.requeue` | `notification.delay.10s`, `.1m`, `.5m` |
+| Dead-letter | `{consumer}.dlx` (fanout) -> `{consumer}.dead-letter` (7-day TTL) | `notification.dead-letter` |
+| Message properties / headers | `message-id` = `eventId`, `type` = `eventType`, `content-type` = `application/json`, `correlation-id` = `correlationId`; headers `X-Correlation-ID`, `traceparent`, `tracestate`, `x-event-version`, `x-retry-count` | - |
 
 Bindings (M5-M7):
 
-| Exchange | Bound queues |
-|----------|--------------|
-| `booking.booking-created.v1` | `notification.*`, `analytics.*`, `loyalty.*`, `pricing.*`, `booking.realtime-push` |
-| `booking.booking-dates-changed.v1` | same as above |
-| `booking.booking-cancelled.v1` | same as above |
-| `booking.guest-erased.v1` | `notification.guest-erased.v1`, `loyalty.guest-erased.v1`, `pricing.guest-erased.v1` |
-| `booking.room-inventory-changed.v1` | `analytics.room-inventory-changed.v1`, `pricing.room-inventory-changed.v1` |
-| `loyalty.loyalty-tier-changed.v1` | `pricing.loyalty-tier-changed.v1`, `notification.loyalty-tier-changed.v1` |
+| Exchange | Routing key | Bound queues |
+|----------|-------------|--------------|
+| `booking.events` | `booking-created.v1` | `notification.booking-created.v1`, `analytics.booking-created.v1`, `loyalty.booking-created.v1`, `pricing.booking-created.v1`, `booking.realtime-push` |
+| `booking.events` | `booking-dates-changed.v1` | same consumers (`...booking-dates-changed.v1`), `booking.realtime-push` |
+| `booking.events` | `booking-cancelled.v1` | same consumers (`...booking-cancelled.v1`), `booking.realtime-push` |
+| `booking.events` | `guest-erased.v1` | `notification.guest-erased.v1`, `loyalty.guest-erased.v1`, `pricing.guest-erased.v1` |
+| `booking.events` | `room-inventory-changed.v1` | `analytics.room-inventory-changed.v1`, `pricing.room-inventory-changed.v1` |
+| `loyalty.events` | `loyalty-tier-changed.v1` | `pricing.loyalty-tier-changed.v1`, `notification.loyalty-tier-changed.v1` |
 
 `booking.realtime-push` is a single competing-consumer queue; the Booking
 instance that receives the event pushes it to SignalR, and the SignalR Redis

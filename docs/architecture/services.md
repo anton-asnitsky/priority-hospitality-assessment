@@ -94,7 +94,7 @@ is enforced, not just documented. DDL runs under a separate owner role
 
 | Service | Store | Database / schema | Tables it owns (writes) | Others may read it? |
 |---------|-------|-------------------|--------------------------|---------------------|
-| Booking | PostgreSQL | `booking` / `public` | `Rooms`, `Guests`, `Bookings`, `AuditLog` (R-11..R-14); `Hotels`, `GuestPreferences` (M7); `IdempotencyKeys`, `BookingEvents`, MassTransit `OutboxMessage`/`OutboxState`/`InboxState` (M5) | No - only via API / events |
+| Booking | PostgreSQL | `booking` / `public` | `Rooms`, `Guests`, `Bookings`, `AuditLog` (R-11..R-14); `Hotels`, `GuestPreferences` (M7); `IdempotencyKeys`, `BookingEvents`, `OutboxMessage`, `ProcessedMessage` (inbox for `booking.realtime-push`) (M5, [ADR 0006](adr/0006-async-messaging-with-outbox.md)) | No - only via API / events |
 | Booking (read side) | PostgreSQL | `booking` / `read` | `RoomNightOccupancy`, `GuestBookingHistory`, `ProjectionCheckpoints` (M5, F-55) | No |
 | Booking (cache) | Redis | keys `avail:v1:*`, tags `avail:h{hotelId}[:m{yyyy-MM}]` | Anonymous availability results only (HybridCache cache-aside, [ADR 0013](adr/0013-availability-caching-redis.md)) | No |
 | Pricing | PostgreSQL | `pricing` | `RatePlans`, `SeasonRules`, `OccupancyRules`, `OccupancyByNight` (projection), `MemberTiers` (projection), inbox | No |
@@ -233,7 +233,7 @@ flowchart TB
   subgraph App["Booking.Application"]
     CMD["Command handlers<br/>CreateBooking, ChangeBooking, CancelBooking"]
     QRY["Query handlers<br/>SearchAvailability, GetBooking, GuestHistory"]
-    PORTS["Ports<br/>IBookingRepository, IUnitOfWork,<br/>IPricingProvider, IAvailabilityCache,<br/>IClock, ICurrentUser"]
+    PORTS["Ports<br/>IBookingRepository, IUnitOfWork,<br/>IPricingProvider, IAvailabilityCache,<br/>IClock, ICurrentUser, IMessagePublisher - M5"]
   end
   subgraph Dom["Booking.Domain"]
     AGG["Booking aggregate, Room, Guest"]
@@ -245,7 +245,7 @@ flowchart TB
     INT["SaveChanges interceptor<br/>audit, event store, outbox"]
     PRC["StaticPricingProvider - M1<br/>PricingServiceClient - M5"]
     RED["Redis cache - M5"]
-    MT["MassTransit + RabbitMQ - M5"]
+    MT["Outbox publisher + RabbitMQ.Client - M5<br/>BuildingBlocks.Messaging"]
   end
   C --> CMD & QRY
   CMD --> AGG
@@ -371,8 +371,9 @@ sequenceDiagram
     BK->>BK: after commit - HybridCache RemoveByTag for touched month tags, ADR 0013
   end
   OB->>DB: poll undelivered outbox rows
-  OB->>MQ: publish BookingCreated v1 to exchange booking.booking-created.v1
-  OB->>DB: mark delivered
+  OB->>MQ: publish BookingCreated v1 to topic exchange booking.events, key booking-created.v1
+  MQ-->>OB: publisher confirm
+  OB->>DB: set PublishedAt
   par fan-out
     MQ->>NT: notification.booking-created.v1
     NT->>NT: inbox check on eventId
@@ -458,14 +459,16 @@ Details and rejected alternatives: [ADR 0005](adr/0005-double-booking-prevention
 | `POST /api/bookings` | `Idempotency-Key` header (UUID) scoped to the user | `IdempotencyKeys` row written in the booking transaction; same key + same body -> stored response replayed; same key + different body -> `422`; TTL 24 h | M5 (header optional; see Q1) |
 | `DELETE /api/bookings/{id}` | resource id | Cancelling a cancelled booking -> `204` (F-15) | M1 |
 | `PUT /api/bookings/{id}` | full-state replacement | Re-sending the same body yields the same state | M1 |
-| Event consumers | `eventId` | MassTransit EF inbox (`InboxState`) + natural unique keys (`SourceEventId`) | M5 |
+| Event consumers | `eventId` | In-house inbox (`ProcessedMessage`, PK `EventId` + consumer, same transaction as the effect) + natural unique keys (`SourceEventId`) | M5 |
 | Out-of-order events | `streamVersion` | Read models store last applied version per booking and ignore older events | M5 |
 
 ### 8.3 Transactional outbox and messaging
 
 Integration events are written to `OutboxMessage` **in the same transaction**
-as the booking row, the event-store append and the audit row; the MassTransit
-delivery service publishes them to RabbitMQ afterwards. Result: no event
+as the booking row, the event-store append and the audit row; an in-house
+`OutboxPublisher` background service (official `RabbitMQ.Client`, publisher
+confirms, retry with backoff) publishes them to RabbitMQ afterwards - no
+MassTransit (Anton, 2026-12-06). Result: no event
 without a committed booking, no committed booking without an event, delivery
 **at least once** - so every consumer is idempotent. Details: [ADR 0006](adr/0006-async-messaging-with-outbox.md),
 event contracts: [`events/README.md`](events/README.md).
@@ -501,5 +504,5 @@ consolidated in the [decisions table for Anton](README.md#decisions-requiring-an
 | Q3 | Dietary restrictions may reveal health or religion (GDPR special category). | Store as coded values, encrypt at rest or keep free text out; include in export/erasure | Covered by threat model T-20 / RR-14 (Anton accepts or rejects at G2) |
 | Q4 | Service-to-service auth for `/internal/*`. | Network isolation + a client-credentials JWT from the mock issuer | **Ruled:** client-credentials service token (`aud=booking-internal`) on every `/internal/*` call, because the contact endpoint returns PII ([ADR 0014](adr/0014-identity-and-access.md) section 6) |
 | Q5 | "Today" for `checkIn >= today` | Evaluated in the hotel's time zone (`Hotels.TimeZone`, default config value for Hotel 1) | **Open - Anton / product owner** (D-09) |
-| Q6 | MassTransit licensing: v9 is commercial; v8 (Apache 2.0) security patches were announced only through 2026. | Pin last v8 for this local assessment; record exit path (v9 licence or Wolverine, MIT) - [ADR 0006](adr/0006-async-messaging-with-outbox.md) | **Open - Anton** (D-01) |
+| Q6 | MassTransit licensing: v9 is commercial; v8 (Apache 2.0) security patches were announced only through 2026. | Superseded by the human decision | **Decided by Anton 2026-12-06 (D-01): no MassTransit** - official `RabbitMQ.Client` + in-house outbox/inbox, Wolverine (MIT) as fallback ([ADR 0006](adr/0006-async-messaging-with-outbox.md)) |
 | Q7 | MediatR is moving to a commercial licence. | Hand-written command/query handler interfaces + DI decorators ([ADR 0003](adr/0003-clean-architecture-in-services.md)); no mediator library | **Open - Anton** confirms (D-02); `dev-tech-leader` endorses |

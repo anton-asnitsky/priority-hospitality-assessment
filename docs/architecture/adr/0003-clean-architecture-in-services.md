@@ -42,8 +42,8 @@ Booking projects and the dependency rule (inner layers know nothing of outer one
 | Project | Contains | References |
 |---------|----------|------------|
 | `Booking.Domain` | `Booking` aggregate (`Create`, `ChangeStay`, `Cancel`), `Room`, `Guest`, value objects `StayPeriod`, `Money`, domain events (`BookingCreated` ...), domain errors | nothing |
-| `Booking.Application` | Command handlers (`CreateBooking`, `ChangeBooking`, `CancelBooking`), query handlers (`SearchAvailability`, `GetBooking`, `GetGuestBookings`), FluentValidation validators, DTOs (records) + explicit mapping, **ports**: `IBookingRepository`, `IUnitOfWork`, `IAvailabilityQuery`, `IPricingProvider`, `IAvailabilityCache`, `IClock`, `ICurrentUser` | Domain |
-| `Booking.Infrastructure` | EF Core `DbContext` + Npgsql configurations and migrations, repositories, SaveChanges interceptor (audit -> later event store + outbox), `StaticPricingProvider` (M1) / `PricingServiceClient` (M5), Redis cache (M5), MassTransit (M5) | Application, Domain |
+| `Booking.Application` | Command handlers (`CreateBooking`, `ChangeBooking`, `CancelBooking`), query handlers (`SearchAvailability`, `GetBooking`, `GetGuestBookings`), FluentValidation validators, DTOs (records) + explicit mapping, **ports**: `IBookingRepository`, `IUnitOfWork`, `IAvailabilityQuery`, `IPricingProvider`, `IAvailabilityCache`, `IClock`, `ICurrentUser`; from M5 `IMessagePublisher` (outbox enqueue) | Domain |
+| `Booking.Infrastructure` | EF Core `DbContext` + Npgsql configurations and migrations, repositories, SaveChanges interceptor (audit -> later event store + outbox), `StaticPricingProvider` (M1) / `PricingServiceClient` (M5), Redis cache (M5), outbox + RabbitMQ adapters from `BuildingBlocks.Messaging` (M5, [ADR 0006](0006-async-messaging-with-outbox.md)) | Application, Domain |
 | `Booking.Api` | Thin controllers, JWT auth + policies, ProblemDetails / exception mapping (`23P01` -> 409), Swagger, health, SignalR hub (M6), composition root | all (composition only) |
 | `Booking.Contracts` (M5) | Integration event records matching `docs/architecture/events/*.schema.json` | nothing |
 
@@ -62,7 +62,8 @@ Rules:
   event sourcing additive (ADR 0007).
 - Enforced by an **architecture test** (NetArchTest or ArchUnitNET) in
   `Booking.UnitTests`: Domain has no references; Application does not reference
-  EF Core, ASP.NET Core or MassTransit.
+  EF Core, ASP.NET Core or `RabbitMQ.Client` (messaging only through the
+  `IMessagePublisher` / `IIntegrationEventHandler<T>` ports, ADR 0006).
 
 Other services follow the same dependency rule at a **proportionate size**:
 Pricing and Loyalty (real rules) use Domain/Application/Infrastructure/Api;

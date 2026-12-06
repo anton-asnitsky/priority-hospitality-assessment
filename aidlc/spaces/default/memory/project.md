@@ -54,6 +54,8 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: All 25 bonuses (B-01..B-25) are in the product scope, delivered as milestones M4-M7 after the mandatory scope (Stage scope-definition, 2026-12-06)
 - DECIDED: Team structure = Product, Architecture, Development, DevOps, DBA, Security + AI-DLC steward (Stage team-formation, 2026-12-06)
 - DECIDED: Gate G1 (vision, scope, team formation) approved by Anton (Stage approval-handoff, 2026-12-06)
+- DECIDED: No MassTransit; messaging uses RabbitMQ with the official RabbitMQ.Client and an in-house transactional outbox/inbox behind IMessagePublisher / IIntegrationEventHandler (ADR 0006, D-01) (Human decision, 2026-12-06)
+- DECIDED: Ant Design (AntD) is the React component library (ADR 0009, D-13) (Human decision, 2026-12-06)
 
 ## Forbidden
 
