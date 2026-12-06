@@ -16,7 +16,7 @@ the **AWS AI-DLC** process by agent-based teams.
 - Follow AI-DLC: no Construction without approved Inception artifacts; stop at
   approval gates for the human. Use the `ai-dlc-steward` agent to check gates.
 - Route work to the team agents in `.claude/agents/` (see routing table).
-- Mandatory scope (milestones M0-M3) before bonuses (M4-M6).
+- Mandatory scope (milestones M0-M3) before bonuses (M4-M7).
 - Every change: issue `[F-xx]` -> `feature/F-xx-*` branch -> PR (`Closes #n`) ->
   squash merge. Conventional Commits.
 - EF Core migrations are committed and never edited after merge.

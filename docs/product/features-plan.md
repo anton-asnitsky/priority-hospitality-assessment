@@ -17,8 +17,9 @@ from [`requirements.md`](../assignment/requirements.md).
 | E2 Guest web app | The three React pages | M2 |
 | E3 Documentation & submission | Everything a reviewer needs | M3 |
 | E4 Platform & quality | DevOps, security and test bonuses | M4 |
-| E5 Distributed architecture | Gateway, cache, second service, messaging | M5 |
-| E6 Experience & compliance | RTL, filters, GDPR, perf, monitoring | M6 |
+| E5 Distributed architecture | Gateway, cache, notification & pricing services, messaging, event sourcing, CQRS | M5 |
+| E6 Experience & compliance | RTL, filters, GDPR, perf, monitoring, real-time, PWA, analytics | M6 |
+| E7 Guest & business extensions | Preferences, loyalty, multi-property | M7 |
 
 ## Feature summary
 | ID | Feature | Epic | MoSCoW | Size (h) | Traces | Lead team |
@@ -54,15 +55,26 @@ from [`requirements.md`](../assignment/requirements.md).
 | F-50 | API Gateway (YARP) | E5 | Could | S | B-02 | DevOps |
 | F-51 | Redis caching for availability | E5 | Could | S | B-03 | Dev |
 | F-52 | Notification service via RabbitMQ + mock SMTP | E5 | Could | M | B-07, B-23 | Dev |
+| F-53 | Pricing microservice (dynamic: occupancy / season) | E5 | Could | M | B-06 | Dev |
+| F-54 | Event-sourced audit trail (event store) | E5 | Could | M | B-21 | DBA |
+| F-55 | CQRS: separate read / write models | E5 | Could | M | B-22 | Dev |
 | F-60 | English + Hebrew with RTL | E6 | Could | M | B-11 | Product (UX) |
 | F-61 | Advanced search filters (room type, price range) | E6 | Could | S | B-12 | Dev |
 | F-62 | GDPR data export & erasure | E6 | Could | S | B-17 | Security |
 | F-63 | Load testing with documented results | E6 | Could | S | B-20, S-09 | Dev (QA) |
 | F-64 | Monitoring: OpenTelemetry + dashboard | E6 | Could | S | B-25 | DevOps |
 | F-65 | Demo video | E6 | Could | XS | S-10 | Product |
+| F-66 | Real-time booking status updates (WebSocket / SignalR) | E6 | Could | S | B-13 | Dev |
+| F-67 | PWA with offline capability | E6 | Could | M | B-14 | Dev |
+| F-68 | Analytics dashboard (booking trends, occupancy) | E6 | Could | M | B-15 | Dev |
+| F-70 | Guest preferences (room, dietary) | E7 | Could | S | B-08 | Dev |
+| F-71 | Loyalty program (points, tiers) | E7 | Could | M | B-09 | Dev |
+| F-72 | Multi-property support | E7 | Could | L | B-10 | DBA |
 
 Mandatory path (M0-M3) totals about **5.1 focused hours**, in line with the brief's
 5-hour framing (3.5 h build + foundation and documentation).
+**All 25 bonuses (B-01..B-25) are in scope** (decided 2026-12-06) and are delivered
+after M3 as milestones M4-M7; every `B-xx` maps to at least one feature.
 
 ---
 
@@ -151,8 +163,8 @@ with visible errors; every data fetch shows a loading state; keyboard accessible
 - **F-33** Coverage report generated in CI (ReportGenerator HTML + summary) and summarised in `docs/quality/coverage.md`.
 - **F-34** `db/scripts/booking.sql` idempotent script generated from migrations.
 
-## E4-E6 Bonuses
-Each bonus issue carries its own acceptance criteria when its milestone starts
+## E4-E7 Bonuses
+Each bonus issue carries headline acceptance criteria, refined when its milestone starts
 (AI-DLC runs it as a separate intent - `infra`, `feature` or `security-patch`
 scope). Headline criteria:
 - **F-40** `docker compose up` starts db, api, frontend (+ later gateway/redis/rabbitmq/mailpit) with healthchecks; non-root images.
@@ -170,7 +182,16 @@ scope). Headline criteria:
 - **F-62** `GET /api/guests/{id}/export` (JSON), `DELETE /api/guests/{id}` anonymises PII, keeps bookings/audit.
 - **F-63** k6 scenarios + results in `docs/quality/performance.md`.
 - **F-64** OpenTelemetry traces/metrics, Aspire dashboard or Grafana in compose.
+- **F-53** Pricing service owns the rate: `GET /api/prices/quote?roomType&checkin&checkout` returns a per-night breakdown; default $100/night (A-02), opt-in rules for season and occupancy (e.g. +20 % above 80 % occupancy); Booking calls it via the gateway with a timeout + fallback to the static rate.
+- **F-54** Booking changes stored as domain events (`BookingCreated`, `BookingDatesChanged`, `BookingCancelled`) in an append-only event store table; AuditLog is a projection of the stream; a booking's history can be replayed.
+- **F-55** Commands go through the write model (EF Core aggregates); queries (availability, guest history, analytics) read from denormalised read models updated by projections; read/write handlers separated (MediatR-style) and documented in an ADR.
 - **F-65** 3-5 minute walkthrough video linked from README.
+- **F-66** SignalR hub pushes booking status changes; `/booking/:id` and `/guest/:id` update live without refresh; reconnect handled; authorised per guest.
+- **F-67** Installable PWA (manifest, service worker); app shell and last-viewed bookings available offline; clear offline banner; mutations disabled offline.
+- **F-68** Staff/Admin dashboard: occupancy % per day, bookings and cancellations over time, revenue by room type; date-range filter; data from the read models.
+- **F-70** Guests save room preferences (type, floor, bed) and dietary restrictions; preferences shown to staff on the booking and pre-fill search filters.
+- **F-71** Points earned per paid night (e.g. 10 pts / $1), tiers Silver/Gold/Platinum with benefits (e.g. late checkout flag, discount via Pricing); points ledger with audit; reversal on cancellation.
+- **F-72** `Hotels` table and `HotelId` on rooms/bookings; hotel selector in search; all endpoints accept an optional `hotelId` defaulting to 1 ("Grand Hotel") so mandatory behaviour is unchanged; seed a second hotel.
 
 ## Units of work & dependency order (for Construction)
 ```mermaid

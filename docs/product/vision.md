@@ -67,8 +67,11 @@ validation & error handling, JWT auth middleware, audit log; React app with
 states; README, Swagger, architecture explanation + diagram, test coverage report,
 migration scripts.
 
-### Recommended bonus selection (product team proposal)
-Chosen to evidence the **Team Leader** criteria (SDLC, DevOps, security,
+### Bonus scope - **all 25 bonuses are in the product scope**
+> DECIDED by Anton on 2026-12-06: every bonus in the brief is in scope.
+> Priority below sets the **order** of delivery, not whether an item ships.
+
+Ordered to evidence the **Team Leader** criteria (SDLC, DevOps, security,
 quality) and the brief's "microservices architecture" theme, ranked by
 value / effort:
 
@@ -78,7 +81,9 @@ value / effort:
 | Should | Integration tests (B-19), RBAC (B-16), Rate limiting (B-18) | Quality + security evidence, protects the main endpoint |
 | Could | API Gateway with YARP (B-02), Redis cache for availability (B-03), Notification service over RabbitMQ + mock SMTP (B-07, B-23) | Shows real *microservices*: gateway, async messaging, a second service |
 | Could | Hebrew + RTL (B-11), Advanced search filters (B-12), GDPR export/erase (B-17), Load testing (B-20), Monitoring with OpenTelemetry (B-25) | Local market fit (Israel), compliance, performance evidence |
-| Won't (this submission) | Dynamic pricing (B-06), Preferences (B-08), Loyalty (B-09), Multi-property (B-10, *design-ready only*), WebSockets (B-13), PWA (B-14), Analytics (B-15), Event sourcing (B-21), CQRS (B-22) | Low assessment signal per hour or high risk to core quality; documented as future roadmap |
+| Could | Pricing microservice (B-06), Event sourcing (B-21), CQRS (B-22) | Completes the microservices / advanced architecture story (M5) |
+| Could | Real-time updates over WebSockets (B-13), PWA with offline mode (B-14), Analytics dashboard (B-15) | Richer guest and staff experience (M6) |
+| Could | Guest preferences (B-08), Loyalty program (B-09), Multi-property support (B-10) | Business extensions on top of the stable core (M7) |
 
 ### Out of scope
 Payments, real email delivery, real identity provider, cloud hosting costs,
@@ -102,10 +107,13 @@ channel managers / OTAs, housekeeping.
 | 2 | Double-booking race conditions | DB exclusion constraint + transaction + integration test with parallel requests |
 | 3 | Mock auth looks "insecure" to reviewers | Documented as a fixed assumption; real JWT validation, policies, IDOR tests |
 | 4 | Microservices overhead hurts clarity | One well-built service first; gateway / notification only after M3 |
+| 7 | Full bonus scope (25 items) is far beyond the brief's 5-hour framing | Mandatory M0-M3 first and always shippable; bonuses delivered as independent milestones M4-M7, each releasable on its own; README states exactly what was built |
+| 8 | Multi-property (B-10) relaxes fixed assumption A-01 | Additive: `Hotels` table, `HotelId` on rooms, Hotel 1 "Grand Hotel" stays the default so all mandatory behaviour is unchanged |
+| 9 | Dynamic pricing (B-06) relaxes A-02 | Pricing service returns $100/night by default; dynamic rules are opt-in per hotel/season, so mandatory tests keep passing |
 | 5 | Public repository | No secrets; brief paraphrased, not copied |
 | 6 | Stack choice (PostgreSQL vs SQL Server) | PostgreSQL chosen (range/exclusion constraints, free container); EF Core keeps the switch cheap |
 
 ## 10. Decision requested at G1
-Approve this vision, the business rules in section 6 and the **bonus selection**
-in section 7 (or adjust it). On approval the Product Owner's features plan and
+Bonus scope is decided (all bonuses in). Approve this vision and the business
+rules in section 6. On approval the Product Owner's features plan and
 roadmap become the Inception baseline.

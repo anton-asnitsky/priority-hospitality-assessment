@@ -10,8 +10,9 @@
 |---------|-----------|---------|
 | **Now** - mandatory | M0 Foundation -> M1 Backend core -> M2 Frontend core -> M3 Docs & submission | A complete, reviewable submission meeting every mandatory requirement |
 | **Next** - should-have bonuses | M4 Platform & quality | DevOps, security and test evidence for the Team Leader profile |
-| **Later** - could-have bonuses | M5 Distributed architecture, M6 Experience & compliance | Real microservices topology, localisation, compliance, performance |
-| **Future (not this submission)** | Dynamic pricing, loyalty, multi-property, preferences, WebSockets, PWA, analytics, event sourcing, CQRS | Documented as evolution paths in the architecture doc |
+| **Later** - could-have bonuses | M5 Distributed architecture, M6 Experience & compliance, M7 Guest & business extensions | Full microservices topology (gateway, pricing, notification, event sourcing, CQRS), localisation, real-time, PWA, analytics, compliance, performance, preferences, loyalty, multi-property |
+
+**Scope decision (2026-12-06, Anton):** all 25 bonuses in the brief are in the product scope. Order is mandatory first, then M4 -> M5 -> M6 -> M7.
 
 ## Timeline
 ```mermaid
@@ -26,8 +27,9 @@ gantt
   M3 Docs & submission       :m3, after m2, 30m
   section Bonuses
   M4 Platform & quality      :m4, after m3, 120m
-  M5 Distributed architecture:m5, after m4, 120m
-  M6 Experience & compliance :m6, after m5, 120m
+  M5 Distributed architecture:m5, after m4, 240m
+  M6 Experience & compliance :m6, after m5, 240m
+  M7 Guest & business ext.   :m7, after m6, 180m
 ```
 Elapsed calendar time is set by Anton's availability; the plan is expressed in
 focused hours so progress is measurable per milestone. Bonus milestones are
@@ -51,8 +53,9 @@ The brief leaves "Hour X" blanks for the candidate to plan; this is our plan.
 | **M2 Frontend core** | F-20 .. F-23 | R-20..R-26 met; component tests green |
 | **M3 Docs & submission** | F-30 .. F-34 | S-01..S-07 met; G4 submission review; retro written |
 | **M4 Platform & quality** | F-40 .. F-46 | One-command `docker compose up`; scanners in CI; RBAC + rate-limit tests |
-| **M5 Distributed architecture** | F-50 .. F-52 | Gateway is the single entry point; notification flow demoable via Mailpit |
-| **M6 Experience & compliance** | F-60 .. F-65 | Hebrew RTL toggle; GDPR endpoints; k6 + monitoring results documented |
+| **M5 Distributed architecture** | F-50 .. F-55 | Gateway is the single entry point; notification flow demoable via Mailpit; pricing service quoted; event store replays a booking; read/write models separated |
+| **M6 Experience & compliance** | F-60 .. F-68 | Hebrew RTL toggle; GDPR endpoints; k6 + monitoring results; live status updates; installable PWA; analytics dashboard |
+| **M7 Guest & business extensions** | F-70 .. F-72 | Preferences saved and used; loyalty points and tiers; second hotel bookable with Hotel 1 unchanged |
 
 ## Dependencies & critical path
 F-01 -> F-03 -> F-10 -> F-12 -> F-13 -> F-14 -> F-22 -> F-30..F-34.
@@ -65,6 +68,7 @@ generated from the OpenAPI draft.
 | Backend overrun | M1 > 2.5 h | Defer F-16 paging and `status` filter; keep AC core |
 | Testcontainers / Docker issues on Windows | CI or local failures | Run integration tests in CI (Linux) as source of truth |
 | Bonus creep | Any M4+ work before M3 closes | Steward blocks; PO re-plans |
+| Full bonus scope vs. deadline | Submission date approaches with M5-M7 open | Each milestone is releasable on its own; submit at the last green milestone and list the remaining items as roadmap in README |
 
 ## How the roadmap is managed
 - Each feature is a GitHub issue `[F-xx]` in its milestone, labelled by team,

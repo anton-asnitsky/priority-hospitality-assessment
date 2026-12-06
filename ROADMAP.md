@@ -11,7 +11,7 @@ GitHub: [milestones](https://github.com/anton-asnitsky/priority-hospitality-asse
 | Gate | Status | Date |
 |------|--------|------|
 | G0 Project setup (AI-DLC, teams, .gitignore) | 🟨 In review (setup PR) | 2026-12-06 |
-| G1 Ideation -> Inception (vision, bonus selection) | 🟨 Awaiting approval | |
+| G1 Ideation -> Inception (vision; bonus scope decided: all 25 in) | 🟨 Awaiting vision approval | |
 | G2 Inception -> Construction (features plan, roadmap) | ⬜ | |
 | G4 Submission | ⬜ | |
 
@@ -76,6 +76,9 @@ GitHub: [milestones](https://github.com/anton-asnitsky/priority-hospitality-asse
 | F-50 | API Gateway (YARP) | Could | S | DevOps | [#29](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/29) | ⬜ |
 | F-51 | Redis caching for availability | Could | S | Dev | [#30](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/30) | ⬜ |
 | F-52 | Notification service via RabbitMQ + mock SMTP | Could | M | Dev | [#31](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/31) | ⬜ |
+| F-53 | Pricing microservice (dynamic: occupancy / season) | Could | M | Dev | [#39](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/39) | ⬜ |
+| F-54 | Event-sourced audit trail (event store) | Could | M | DBA | [#40](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/40) | ⬜ |
+| F-55 | CQRS: separate read / write models | Could | M | Dev | [#41](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/41) | ⬜ |
 
 ## M6 Experience & compliance
 
@@ -87,9 +90,21 @@ GitHub: [milestones](https://github.com/anton-asnitsky/priority-hospitality-asse
 | F-63 | Load testing with documented results | Could | S | Dev | [#35](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/35) | ⬜ |
 | F-64 | Monitoring: OpenTelemetry + dashboard | Could | S | DevOps | [#36](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/36) | ⬜ |
 | F-65 | Demo video | Could | XS | Product | [#37](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/37) | ⬜ |
+| F-66 | Real-time booking status updates (WebSocket / SignalR) | Could | S | Dev | [#42](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/42) | ⬜ |
+| F-67 | PWA with offline capability | Could | M | Dev | [#43](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/43) | ⬜ |
+| F-68 | Analytics dashboard (booking trends, occupancy) | Could | M | Dev | [#44](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/44) | ⬜ |
+
+## M7 Guest & business extensions
+
+| ID | Feature | Priority | Size | Team | Issue | Status |
+|----|---------|----------|------|------|-------|--------|
+| F-70 | Guest preferences (room, dietary) | Could | S | Dev | [#45](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/45) | ⬜ |
+| F-71 | Loyalty program (points, tiers) | Could | M | Dev | [#46](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/46) | ⬜ |
+| F-72 | Multi-property support | Could | L | DBA | [#47](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/47) | ⬜ |
 
 ## Change log
 
 | Date | Change |
 |------|--------|
 | 2026-12-06 | Roadmap created by the product team; 37 issues across milestones M0-M6 |
+| 2026-12-06 | Anton: all 25 bonuses in scope. Added F-53..F-55 (M5), F-66..F-68 (M6), new milestone M7 with F-70..F-72; 46 issues total |

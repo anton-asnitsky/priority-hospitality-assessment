@@ -10,7 +10,7 @@
   `docs/`) branches from `main`; every change lands through a pull request.
 - PRs are small, link their issue (`Closes #n`), and are **squash-merged**.
 - Conventional Commits (`feat(booking): ...`, `fix(api): ...`, `docs: ...`).
-- Every unit of work is an issue `[F-xx]` in a GitHub milestone (`M0`..`M6`);
+- Every unit of work is an issue `[F-xx]` in a GitHub milestone (`M0`..`M7`);
   `ROADMAP.md` is the human-readable tracker and is updated on merge.
 - **Integration branch**: main
 
@@ -51,6 +51,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 
 - DECIDED: Database is PostgreSQL (assignment allows SQL Server/PostgreSQL) (Stage intent-capture, 2026-12-06)
 - DECIDED: Mandatory scope (M1-M3) ships before any bonus milestone (Stage scope-definition, 2026-12-06)
+- DECIDED: All 25 bonuses (B-01..B-25) are in the product scope, delivered as milestones M4-M7 after the mandatory scope (Stage scope-definition, 2026-12-06)
 - DECIDED: Team structure = Product, Development, DevOps, DBA, Security + AI-DLC steward (Stage team-formation, 2026-12-06)
 
 ## Forbidden

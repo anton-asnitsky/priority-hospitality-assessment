@@ -16,7 +16,7 @@ AI-DLC mapping: `aidlc-product-agent` (+ `aidlc-delivery-agent` for planning) -
 - `docs/product/features-plan.md` - epics, features (`F-xx`), stories, MoSCoW,
   acceptance criteria, mapping to assignment requirements.
 - `docs/product/roadmap.md` and the live tracker `ROADMAP.md`.
-- GitHub milestones (`M0`..`M6`), labels and issues - one issue per feature,
+- GitHub milestones (`M0`..`M7`), labels and issues - one issue per feature,
   titled `[F-xx] <name>`, body = story + acceptance criteria + DoD + links.
 
 ## Rules
