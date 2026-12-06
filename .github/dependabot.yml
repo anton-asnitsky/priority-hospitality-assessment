@@ -1,0 +1,22 @@
+# Keeps SHA-pinned actions and pinned CI tooling current (F-02).
+# NuGet and frontend npm ecosystems are added with the code (F-01 / F-43).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /tools/contracts
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      contracts-tooling:
+        patterns: ["*"]

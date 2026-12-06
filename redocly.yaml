@@ -1,0 +1,4 @@
+# Redocly CLI config for `docs/api/openapi.yaml` (F-02 contracts-lint, ADR 0019).
+# Extends the recommended ruleset; any override must be explicit and justified here.
+extends:
+  - recommended
