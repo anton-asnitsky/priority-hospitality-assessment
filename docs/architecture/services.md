@@ -67,7 +67,7 @@ Booking context**, not services - see section 3.*
 | **Notification** (B-07) | Generic service | Email confirmations / changes / cancellations / tier upgrades via SMTP (Mailpit) | M5 | `notification-worker` |
 | **Analytics** (B-15) | Read-side service | Occupancy per day, bookings and cancellations over time, revenue by room type | M6 | `analytics-api` |
 | **Loyalty** (B-09) | Supporting service | Points ledger (earn / adjust / reverse), tiers Silver / Gold / Platinum, benefits | M7 | `loyalty-api` |
-| **Gateway** (B-02) | Edge | YARP reverse proxy: single entry point, routing, CORS, edge rate limiting, WebSocket pass-through. No business logic. Owned by the cloud architect. | M5 | `gateway` |
+| **Gateway** (B-02) | Edge | YARP reverse proxy: single entry point, routing, edge rate limiting, security headers, WebSocket pass-through (same origin, so CORS only for the Vite dev origin). No business logic. Owned by the cloud architect ([ADR 0010](adr/0010-api-gateway-yarp.md)). | M5 | `gateway` |
 
 **Why preferences and multi-property are modules, not services.** Both change
 the *same* aggregate boundaries as booking (a booking belongs to a hotel; a
@@ -85,14 +85,18 @@ models (availability, guest history) stay inside Booking ([ADR 0007](adr/0007-ev
 ## 4. Data ownership
 
 One PostgreSQL 18 server in compose (cost and simplicity, decided by the cloud
-architect); **one database and one login role per service**. A role can only
-`CONNECT` to its own database, so ownership is enforced, not just documented.
+architect); **one database and one runtime login role per service** (`booking_app`,
+`pricing_app`, ...). A role can only `CONNECT` to its own database, so ownership
+is enforced, not just documented. DDL runs under a separate owner role
+(`booking_migrator`, ...) used **only** by the one-shot `migrate` container
+(EF Core bundle) before the API starts; services never migrate on startup
+([ADR 0011](adr/0011-deployment-topology-and-cloud-target.md); `dba-tech-leader` consulted, threat T-31).
 
 | Service | Store | Database / schema | Tables it owns (writes) | Others may read it? |
 |---------|-------|-------------------|--------------------------|---------------------|
 | Booking | PostgreSQL | `booking` / `public` | `Rooms`, `Guests`, `Bookings`, `AuditLog` (R-11..R-14); `Hotels`, `GuestPreferences` (M7); `IdempotencyKeys`, `BookingEvents`, MassTransit `OutboxMessage`/`OutboxState`/`InboxState` (M5) | No - only via API / events |
 | Booking (read side) | PostgreSQL | `booking` / `read` | `RoomNightOccupancy`, `GuestBookingHistory`, `ProjectionCheckpoints` (M5, F-55) | No |
-| Booking (cache) | Redis | key prefix `booking:` | Availability results (cache-aside, ADR 0013) | No |
+| Booking (cache) | Redis | keys `avail:v1:*`, tags `avail:h{hotelId}[:m{yyyy-MM}]` | Anonymous availability results only (HybridCache cache-aside, [ADR 0013](adr/0013-availability-caching-redis.md)) | No |
 | Pricing | PostgreSQL | `pricing` | `RatePlans`, `SeasonRules`, `OccupancyRules`, `OccupancyByNight` (projection), `MemberTiers` (projection), inbox | No |
 | Notification | PostgreSQL | `notification` | `Notifications` (send log, **no e-mail addresses**), inbox | No |
 | Analytics | PostgreSQL | `analytics` | `BookingFacts`, `RoomInventory`, `OccupancyDaily` (materialised view), inbox | No |
@@ -105,8 +109,10 @@ and queue prefix per service; topology and sizing are the cloud architect's.
 ## 5. Booking service - logical data model
 
 Mandated columns (R-11..R-14) are kept **exactly**; everything else is an
-additive column or table, marked with its milestone. Physical details (types,
-indexes, naming) are the DBA team's call in F-10.
+additive column or table, marked with its milestone. `Guests.Id` and
+`Bookings.Id` are UUIDv7, rooms and hotels keep integer ids
+([ADR 0017](adr/0017-public-identifiers-uuidv7.md)). Other physical details
+(indexes, naming) are the DBA team's call in F-10.
 
 ```mermaid
 erDiagram
@@ -114,7 +120,7 @@ erDiagram
   Rooms ||--o{ Bookings : "is booked in"
   Guests ||--o{ Bookings : "makes"
   Guests ||--o| GuestPreferences : "has (M7)"
-  Bookings ||--o{ BookingEvents : "stream booking-Id (M5)"
+  Bookings ||--o{ BookingEvents : "stream booking-uuid (M5)"
 
   Hotels {
     int Id PK "M7 - seed 1 Grand Hotel"
@@ -130,7 +136,7 @@ erDiagram
     int HotelId FK "additive M7 - default 1"
   }
   Guests {
-    int Id PK "R-12"
+    uuid Id PK "R-12 - UUIDv7"
     string FirstName "R-12 - PII"
     string LastName "R-12 - PII"
     string Email UK "R-12 - PII"
@@ -138,8 +144,8 @@ erDiagram
     timestamptz ErasedAt "additive M6 - GDPR"
   }
   Bookings {
-    int Id PK "R-13"
-    int GuestId FK "R-13"
+    uuid Id PK "R-13 - UUIDv7"
+    uuid GuestId FK "R-13"
     int RoomId FK "R-13"
     date CheckIn "R-13"
     date CheckOut "R-13 - CHECK CheckOut gt CheckIn"
@@ -155,7 +161,7 @@ erDiagram
     bigint Id PK "R-14"
     string Action "R-14 - Created / Updated / Cancelled"
     string EntityType "R-14"
-    string EntityId "R-14"
+    string EntityId "R-14 - uuid or int as text"
     string UserId "R-14"
     timestamptz Timestamp "R-14 - UTC"
     jsonb Changes "additive"
@@ -163,7 +169,7 @@ erDiagram
     uuid EventId UK "additive M5 - projection source"
   }
   GuestPreferences {
-    int GuestId PK "M7"
+    uuid GuestId PK "M7"
     string PreferredRoomType
     string FloorPreference
     string BedType
@@ -171,7 +177,7 @@ erDiagram
   }
   BookingEvents {
     bigint GlobalPosition PK "M5"
-    string StreamId "booking-Id"
+    string StreamId "booking-uuid"
     int StreamVersion "unique with StreamId"
     uuid EventId UK
     string EventType
@@ -198,7 +204,8 @@ erDiagram
 | Valid stay | `CHECK ("CheckOut" > "CheckIn")` |
 | Unique room number / guest e-mail | unique indexes (room number unique per hotel from M7) |
 | Lost-update protection on `PUT` / `DELETE` | `xmin` concurrency token |
-| Audit is append-only | API role has `INSERT, SELECT` only on `AuditLog` and `BookingEvents` |
+| Audit is append-only | `booking_app` has `INSERT, SELECT` only on `AuditLog` and `BookingEvents` (no `UPDATE`/`DELETE` grants) plus a trigger rejecting `UPDATE`/`DELETE` (T-32) |
+| Schema changes | Only `booking_migrator` (DDL owner) via the one-shot `migrate` container; `booking_app` has DML only (T-31) |
 | Event stream ordering | unique `(StreamId, StreamVersion)` |
 
 ## 6. Service details
@@ -208,10 +215,10 @@ erDiagram
 | Aspect | Detail |
 |--------|--------|
 | APIs (public, via gateway from M5) | `POST /api/auth/token`, `GET /api/rooms/availability`, `POST/GET/PUT/DELETE /api/bookings[/{id}]`, `GET /api/guests/{id}/bookings` (M1); `GET /api/guests/{id}/export`, `DELETE /api/guests/{id}` (M6); `GET/PUT /api/guests/{id}/preferences`, `GET /api/hotels` (M7); SignalR hub `/hubs/bookings` (M6) |
-| APIs (internal, not routed by the gateway) | `GET /internal/guests/{id}/contact` (Notification), `GET /internal/rooms` (inventory bootstrap), `GET /internal/events?afterPosition=&limit=` (catch-up feed for rebuilding downstream read models) - service-to-service auth per security architect |
+| APIs (internal, not routed by the gateway) | `GET /internal/guests/{id}/contact` (Notification), `GET /internal/rooms` (inventory bootstrap), `GET /internal/events?afterPosition=&limit=` (catch-up feed for rebuilding downstream read models), `GET /.well-known/jwks.json` (M5, token validators) - `/internal/*` requires a client-credentials service token ([ADR 0014](adr/0014-identity-and-access.md) section 6) |
 | Publishes | `BookingCreated`, `BookingDatesChanged`, `BookingCancelled`, `GuestErased`, `RoomInventoryChanged` |
 | Consumes | its own booking events on `booking.realtime-push` (fan-out to SignalR, M6) |
-| Calls (sync) | Pricing quote (M5) through `IPricingProvider` with fallback to static $100 |
+| Calls (sync) | Pricing quote (M5) through `IPricingProvider` with fallback to static $100 - **direct** to `http://pricing-api:8080` on the internal network, never through the gateway ([ADR 0008](adr/0008-pricing-integration.md)) |
 | Store | PostgreSQL `booking`, Redis `booking:` (M5) |
 
 Internal structure (Clean Architecture, [ADR 0003](adr/0003-clean-architecture-in-services.md)):
@@ -253,7 +260,7 @@ flowchart TB
 | Aspect | Detail |
 |--------|--------|
 | Responsibility | Quote a stay: per-night rate for a hotel + room type, applying opt-in rules. **Default output is $100/night** so A-02 and all mandatory tests hold. |
-| API | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` -> `{ currency, nights[ {date, rate, appliedRules[]} ], total, source }` (F-53). Internal only (called by Booking); exposed through the gateway to Staff/Admin only if the UI needs it. |
+| API | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` -> `{ currency, nights[ {date, rate, appliedRules[]} ], total, source }` (F-53). Two callers: **Booking, directly** on the internal network (east-west), and the **SPA via the gateway** route `/api/prices/*` (north-south, anonymous, `pricing-quote` rate limit - ADR 0014 matrix, ADR 0016). `guestId` (tier discount) is honoured only for a service token or a Guest token whose `guest_id` matches; otherwise it is ignored, so the public route cannot reveal a guest's tier. |
 | Publishes | none (rates are queried, not broadcast - ADR 0008) |
 | Consumes | `BookingCreated`, `BookingDatesChanged`, `BookingCancelled`, `RoomInventoryChanged` -> `OccupancyByNight`; `LoyaltyTierChanged` -> `MemberTiers` (tier discount, F-71); `GuestErased` -> delete tier row |
 | Store | PostgreSQL `pricing` |
@@ -267,13 +274,14 @@ flowchart TB
 | API | none public; `/health/*` only |
 | Publishes | none |
 | Consumes | `BookingCreated` (confirmation), `BookingDatesChanged` (change), `BookingCancelled` (cancellation), `LoyaltyTierChanged` (tier upgrade), `GuestErased` (purge log rows for the guest) |
-| Calls (sync) | `GET /internal/guests/{id}/contact` on Booking at send time (timeout + retry; on failure the message is redelivered). `404/410` -> guest erased -> notification skipped. |
+| Calls (sync) | `GET /internal/guests/{id}/contact` on Booking at send time with a service token (timeout + retry; on failure the message is redelivered). `404/410` -> guest erased -> notification skipped. Contact data is held in memory only for the send. |
 | Store | PostgreSQL `notification` (`Notifications` keyed by `SourceEventId` unique - doubles as idempotency) |
 
 > F-52 names the trigger `BookingConfirmed`; in the contract it is
 > **`BookingCreated`** (a created booking is `Confirmed` - there is no pending
 > state in scope). If a payment/pending step is ever added, `BookingConfirmed`
-> becomes a separate event.
+> becomes a separate event. **Ruled at consolidation:** `BookingCreated` is the
+> name in every document; the F-52 wording is a product follow-up.
 
 ### 6.4 Analytics (B-15, M6)
 
@@ -306,11 +314,12 @@ flowchart TB
 ### 6.7 Gateway (B-02, M5)
 
 Single entry point (`/api/*`, `/hubs/*`). Route table: `/api/auth|rooms|bookings|guests|hotels` and `/hubs` -> Booking;
-`/api/analytics` -> Analytics; `/api/loyalty` -> Loyalty; `/api/prices` -> Pricing (Staff/Admin only, if exposed).
-`/internal/*` is **never** routed. Edge concerns (TLS, CORS, rate limiting, correlation-id
-injection) are designed by the cloud and security architects.
+`/api/analytics` -> Analytics (M6); `/api/loyalty` -> Loyalty (M7); `/api/prices` -> Pricing (anonymous, rate limited).
+`/internal/*`, `/.well-known/*`, `/health/*` detail, `/metrics` and `/swagger` are **never** routed. Edge concerns (TLS, headers, rate limiting, identity-header stripping, correlation-id
+injection) are in [ADR 0010](adr/0010-api-gateway-yarp.md) and [ADR 0016](adr/0016-edge-protection-rate-limiting-and-headers.md).
 **East-west calls (Booking -> Pricing, Notification -> Booking) go service to
-service on the internal network, not through the gateway** - see open question Q2.
+service on the internal network, not through the gateway** - ruled at
+consolidation (Q2 closed): the gateway is north-south only.
 
 ## 7. Key flows
 
@@ -344,7 +353,7 @@ sequenceDiagram
     BK-->>G: replay stored 201
   end
   BK->>DB: load room - 404 if unknown or inactive
-  BK->>PR: GET /api/prices/quote - timeout 2s, retry with jitter, circuit breaker
+  BK->>PR: GET /api/prices/quote direct, not via gateway - 300 ms per attempt, 1 s total, retry with jitter, circuit breaker
   alt quote returned
     PR-->>BK: nightly breakdown and total
   else timeout, error or circuit open
@@ -359,6 +368,7 @@ sequenceDiagram
   else success
     BK->>DB: COMMIT
     BK-->>G: 201 Created, Location /api/bookings/id
+    BK->>BK: after commit - HybridCache RemoveByTag for touched month tags, ADR 0013
   end
   OB->>DB: poll undelivered outbox rows
   OB->>MQ: publish BookingCreated v1 to exchange booking.booking-created.v1
@@ -379,12 +389,14 @@ sequenceDiagram
 
 ### 7.2 Availability search with cache-aside (M5+, ADR 0013)
 
-Caching keys, TTL and invalidation are specified by the cloud architect in
-**ADR 0013**. This flow assumes its baseline: key
-`booking:availability:v1:{hotelId}:{generation}:{checkin}:{checkout}`, short TTL,
-and a per-hotel **generation counter** incremented on every booking change, so
-any overlapping cached range is invalidated without key scans. If ADR 0013
-chooses differently, ADR 0013 wins and this diagram is updated.
+Caching follows [ADR 0013](adr/0013-availability-caching-redis.md) (cloud
+architect; it supersedes the per-hotel generation counter first assumed here):
+`HybridCache` with L1 in-process memory (10 s) and L2 Redis (60 s), +/- 10 %
+jitter; key `avail:v1:h{hotelId}:{checkin}:{checkout}:{filterHash}`; tags
+`avail:h{hotelId}` and one `avail:h{hotelId}:m{yyyy-MM}` per month the stay
+touches. After a create / change / cancel **commits**, Booking removes the month
+tags of the old **and** new date ranges in-process (no broker needed). The
+generation counter stays only as ADR 0013's fallback design.
 
 ```mermaid
 sequenceDiagram
@@ -392,7 +404,8 @@ sequenceDiagram
   actor G as Guest SPA
   participant GW as Gateway YARP
   participant BK as Booking API
-  participant RD as Redis
+  participant L1 as HybridCache L1 memory
+  participant RD as Redis L2
   participant DB as Booking DB read schema
   participant PR as Pricing API
 
@@ -400,19 +413,24 @@ sequenceDiagram
   GW->>GW: edge rate limit - 429 with Retry-After
   GW->>BK: forward
   BK->>BK: validate dates - 400 ValidationProblemDetails
-  BK->>RD: GET generation for hotel, then GET availability key
-  alt cache hit
-    RD-->>BK: cached result
-  else cache miss or Redis unavailable
-    BK->>DB: rooms Active and not in RoomNightOccupancy for the nights
-    DB-->>BK: free rooms
-    BK->>PR: quote per distinct room type, max 3 parallel, with fallback
-    PR-->>BK: totals or fallback 100 per night
-    BK->>RD: SET key with short TTL - best effort
+  BK->>L1: GetOrCreate avail key
+  alt L1 hit, max 10 s old
+    L1-->>BK: cached result
+  else L1 miss
+    L1->>RD: GET key, check tag invalidations
+    alt L2 hit, max 60 s old
+      RD-->>BK: cached result
+    else miss or Redis unavailable - stampede-protected factory
+      BK->>DB: rooms Active and not in RoomNightOccupancy for the nights
+      DB-->>BK: free rooms
+      BK->>PR: quote per distinct room type, max 3 parallel, with fallback
+      PR-->>BK: totals or fallback 100 per night
+      BK->>RD: SET key with tags - best effort
+    end
   end
   BK-->>G: 200 rooms with nightly rate and total
 
-  Note over BK,RD: On BookingCreated, DatesChanged or Cancelled commit, Booking INCRs the hotel generation key
+  Note over BK,RD: After a booking create, change or cancel commits, Booking calls RemoveByTag for every month tag of the old and new stay
 ```
 
 Redis is an optimisation, never a dependency: a Redis failure degrades to the
@@ -459,7 +477,7 @@ event contracts: [`events/README.md`](events/README.md).
 | `Bookings` + `BookingEvents` + `AuditLog` + `OutboxMessage` + `IdempotencyKeys` | **Strong** (one PostgreSQL transaction) | 0 | R-14 "same transaction" preserved after event sourcing |
 | Booking read models (`read.*`) | **Strong** - projected inline in the same transaction | 0 | Async only during a rebuild (ADR 0007) |
 | `GET /api/bookings/{id}` | Strong - reads the write model | 0 | Read-your-writes after create / update |
-| Availability cache (Redis) | Eventual, bounded by TTL and generation bump | <= TTL | Search is advisory; create is authoritative (409) |
+| Availability cache (HybridCache L1 + Redis L2) | Eventual: tag invalidation after commit; another instance's L1 may lag up to 10 s; 60 s TTL is the safety net | <= 10 s | Search is advisory; create is authoritative (409) |
 | Notification, Analytics, Loyalty, Pricing occupancy | **Eventual** via outbox + RabbitMQ | sub-second normally; minutes if a consumer is down | Messages wait durably in queues |
 | SignalR push (M6) | Eventual, best effort | sub-second | Client re-fetches on reconnect, so missed pushes self-heal |
 | Pricing quote vs. booked price | Quote is re-requested at booking time; the booking stores the price actually charged | - | Search price is indicative; no quote locking in scope |
@@ -473,12 +491,15 @@ if auditors ever require proof per service - out of scope).
 
 ## 9. Open questions (for G2)
 
-| # | Question | Proposal | Who decides |
-|---|----------|----------|-------------|
-| Q1 | Implement `Idempotency-Key` in M1 (F-13) or M5? | M5 with the outbox; the header is documented as optional and ignored before | Anton / dev-tech-leader |
-| Q2 | F-53 says Booking calls Pricing *via the gateway*. | Direct internal call (gateway is north-south only); avoids a second hop and an edge dependency for internal traffic | Architecture Lead / cloud architect |
-| Q3 | Dietary restrictions may reveal health or religion (GDPR special category). | Store as coded values, encrypt at rest or keep free text out; include in export/erasure | Security architect |
-| Q4 | Service-to-service auth for `/internal/*`. | Network isolation + a client-credentials JWT from the mock issuer with `scope=internal` | Security architect |
-| Q5 | "Today" for `checkIn >= today` | Evaluated in the hotel's time zone (`Hotels.TimeZone`, default config value for Hotel 1) | Product owner |
-| Q6 | MassTransit licensing: v9 is commercial; v8 (Apache 2.0) security patches were announced only through 2026. | Pin last v8 for this local assessment; record exit path (v9 licence or Wolverine, MIT) - ADR 0006 | Anton |
-| Q7 | MediatR is moving to a commercial licence. | Hand-written command/query handler interfaces + DI decorators (ADR 0003); no mediator library | dev-tech-leader |
+Status after Architecture Lead consolidation (2026-12-06). Items still open are
+consolidated in the [decisions table for Anton](README.md#decisions-requiring-anton-at-g2).
+
+| # | Question | Proposal | Status |
+|---|----------|----------|--------|
+| Q1 | Implement `Idempotency-Key` in M1 (F-13) or M5? | M5 with the outbox; the header is documented as optional and ignored before | **Open - Anton** (D-08) |
+| Q2 | F-53 says Booking calls Pricing *via the gateway*. | Direct internal call (gateway is north-south only); avoids a second hop and an edge dependency for internal traffic | **Ruled:** direct call; gateway exposes `/api/prices/*` to the SPA only. F-53 wording is a product follow-up |
+| Q3 | Dietary restrictions may reveal health or religion (GDPR special category). | Store as coded values, encrypt at rest or keep free text out; include in export/erasure | Covered by threat model T-20 / RR-14 (Anton accepts or rejects at G2) |
+| Q4 | Service-to-service auth for `/internal/*`. | Network isolation + a client-credentials JWT from the mock issuer | **Ruled:** client-credentials service token (`aud=booking-internal`) on every `/internal/*` call, because the contact endpoint returns PII ([ADR 0014](adr/0014-identity-and-access.md) section 6) |
+| Q5 | "Today" for `checkIn >= today` | Evaluated in the hotel's time zone (`Hotels.TimeZone`, default config value for Hotel 1) | **Open - Anton / product owner** (D-09) |
+| Q6 | MassTransit licensing: v9 is commercial; v8 (Apache 2.0) security patches were announced only through 2026. | Pin last v8 for this local assessment; record exit path (v9 licence or Wolverine, MIT) - [ADR 0006](adr/0006-async-messaging-with-outbox.md) | **Open - Anton** (D-01) |
+| Q7 | MediatR is moving to a commercial licence. | Hand-written command/query handler interfaces + DI decorators ([ADR 0003](adr/0003-clean-architecture-in-services.md)); no mediator library | **Open - Anton** confirms (D-02); `dev-tech-leader` endorses |

@@ -53,6 +53,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: Mandatory scope (M1-M3) ships before any bonus milestone (Stage scope-definition, 2026-12-06)
 - DECIDED: All 25 bonuses (B-01..B-25) are in the product scope, delivered as milestones M4-M7 after the mandatory scope (Stage scope-definition, 2026-12-06)
 - DECIDED: Team structure = Product, Architecture, Development, DevOps, DBA, Security + AI-DLC steward (Stage team-formation, 2026-12-06)
+- DECIDED: Gate G1 (vision, scope, team formation) approved by Anton (Stage approval-handoff, 2026-12-06)
 
 ## Forbidden
 

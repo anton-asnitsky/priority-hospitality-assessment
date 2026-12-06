@@ -11,7 +11,7 @@
         "eventType": { "const": "GuestErased" },
         "version": { "const": 1 },
         "producer": { "const": "booking" },
-        "streamId": { "pattern": "^guest-[0-9]+$" },
+        "streamId": { "pattern": "^guest-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
         "data": { "$ref": "#/$defs/data" }
       }
     }
@@ -21,7 +21,7 @@
       "type": "object",
       "required": ["guestId", "erasedAt", "requestedByRole"],
       "properties": {
-        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/publicId" },
         "erasedAt": { "type": "string", "format": "date-time" },
         "requestedByRole": {
           "type": "string",
@@ -45,10 +45,10 @@
       "correlationId": "c0ffee00c0ffee00",
       "causationId": null,
       "producer": "booking",
-      "streamId": "guest-42",
+      "streamId": "guest-0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f",
       "streamVersion": 1,
       "data": {
-        "guestId": 42,
+        "guestId": "0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f",
         "erasedAt": "2027-02-01T10:00:00.000Z",
         "requestedByRole": "Guest",
         "legalHoldRetained": ["Bookings", "AuditLog"]

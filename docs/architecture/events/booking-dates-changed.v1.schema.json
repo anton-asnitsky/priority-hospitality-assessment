@@ -11,7 +11,7 @@
         "eventType": { "const": "BookingDatesChanged" },
         "version": { "const": 1 },
         "producer": { "const": "booking" },
-        "streamId": { "pattern": "^booking-[0-9]+$" },
+        "streamId": { "pattern": "^booking-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
         "data": { "$ref": "#/$defs/data" }
       }
     }
@@ -34,9 +34,9 @@
       "type": "object",
       "required": ["bookingId", "hotelId", "guestId", "current", "previous", "currency", "priceSource"],
       "properties": {
-        "bookingId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "bookingId": { "$ref": "envelope.v1.schema.json#/$defs/publicId" },
         "hotelId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
-        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/publicId" },
         "current": { "$ref": "#/$defs/stay" },
         "previous": { "$ref": "#/$defs/stay" },
         "currency": { "$ref": "envelope.v1.schema.json#/$defs/currency" },
@@ -54,12 +54,12 @@
       "correlationId": "9a8b7c6d5e4f3a2b",
       "causationId": null,
       "producer": "booking",
-      "streamId": "booking-123",
+      "streamId": "booking-0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d",
       "streamVersion": 2,
       "data": {
-        "bookingId": 123,
+        "bookingId": "0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d",
         "hotelId": 1,
-        "guestId": 1,
+        "guestId": "0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3",
         "current": { "roomId": 6, "roomNumber": "204", "roomType": "Deluxe", "checkIn": "2027-01-11", "checkOut": "2027-01-15", "nights": 4, "totalAmount": 400.0 },
         "previous": { "roomId": 6, "roomNumber": "204", "roomType": "Deluxe", "checkIn": "2027-01-10", "checkOut": "2027-01-13", "nights": 3, "totalAmount": 300.0 },
         "currency": "USD",

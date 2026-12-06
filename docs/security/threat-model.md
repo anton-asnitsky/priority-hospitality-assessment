@@ -16,7 +16,7 @@ control that has a named verification (test, CI gate or review) in
 ## 1. Scope and assumptions
 | In scope | Out of scope |
 |----------|--------------|
-| Full target topology incl. all bonuses (B-01..B-25): React SPA/PWA, YARP gateway, booking-api (REST, `/api/auth/token`, SignalR hub, outbox), pricing-api, notification-worker, PostgreSQL, Redis, RabbitMQ, Mailpit, OpenTelemetry, GitHub Actions -> GHCR | Payments, real IdP, real email delivery, cloud hosting (described as an option only), physical / host OS security, developer workstation compromise |
+| Full target topology incl. all bonuses (B-01..B-25): React SPA/PWA, YARP gateway, booking-api (REST, `/api/auth/token`, SignalR hub, outbox, `/internal/*`), pricing-api, notification-worker, analytics-api (M6), loyalty-api (M7), PostgreSQL, Redis, RabbitMQ, Mailpit, OpenTelemetry, GitHub Actions -> GHCR | Payments, real IdP, real email delivery, cloud hosting (described as an option only), physical / host OS security, developer workstation compromise |
 
 Assumptions: A-05 mock JWT with hard-coded demo users is a **fixed** constraint;
 deployment target is local `docker compose`; the repository is public; demo data only (no real guest data ever).
@@ -43,7 +43,7 @@ Classification levels: **Public** - **Internal** - **Confidential** (personal da
 | Loyalty points & tier (F-71) | Loyalty ledger | Confidential | Contract | With account | IDs and amounts only |
 | `AuditLog.UserId`, event metadata `actorId` | `AuditLog`, event store | Internal (pseudonymous) | Legitimate interest / legal obligation | 7 years, configurable | Allowed |
 | IP address, user agent | Rate-limiter state, gateway logs | Confidential | Legitimate interest (security) | Limiter: window length; logs: 14 days | Allowed in security logs only |
-| Email + first name in integration events | RabbitMQ queues / DLQ | Confidential (transient) | Contract (confirmation email) | Message TTL; DLQ 7 days | Never logged |
+| Email + first name for confirmation e-mails | Fetched by notification-worker from booking-api `/internal/guests/{id}/contact` at send time, held in memory only; **never** in events, queues or DLQ (ADR 0015 rule 2) | Confidential (transient) | Contract (confirmation email) | Duration of the send | Never logged |
 | Sent emails | Mailpit (dev only) | Confidential | Contract | Dev container lifetime | n/a |
 | Offline copies of last-viewed bookings (F-67) | Browser IndexedDB / Cache Storage | Confidential | Contract (offline UX) | 7 days, cleared on logout | n/a |
 | Access token (JWT) | SPA memory; `Authorization` header; SignalR query string | Restricted (credential) | - | 30 min lifetime | Never logged; `access_token` redacted |
@@ -68,6 +68,7 @@ flowchart LR
     BA["booking-api<br/>REST, /api/auth/token,<br/>SignalR hub, outbox"]
     PA["pricing-api"]
     NW["notification-worker"]
+    AL["analytics-api, loyalty-api"]
     OT["OTel collector + dashboard"]
   end
   subgraph TB3["TB3 - Data network"]
@@ -94,6 +95,9 @@ flowchart LR
   BA -- "DF8 cache get/set" --> RD
   BA -- "DF9 publish via outbox" --> MQ
   MQ -- "DF10 consume" --> NW
+  MQ -- "DF10 consume" --> AL
+  GW -- "DF16 HTTP" --> AL
+  NW -- "DF15 /internal contact lookup, service token" --> BA
   NW -- "DF11 SMTP" --> SMTP
   BA -. "DF12 OTLP" .-> OT
   PA -. "DF12 OTLP" .-> OT
@@ -162,16 +166,16 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 ### 5.4 Data stores and messaging
 | ID | Element | STRIDE | Threat | Mitigation | Owner | Residual |
 |----|---------|--------|--------|------------|-------|----------|
-| T-31 | PostgreSQL | E | Runtime uses owner/superuser; compromise allows DDL / drop | Separate roles: `migrator` (DDL, CI/startup only) and `booking_app` (DML on own tables) | F-10, F-03 | Low |
+| T-31 | PostgreSQL | E | Runtime uses owner/superuser; compromise allows DDL / drop | Separate roles per service: `booking_migrator` (DDL owner, used only by the one-shot `migrate` container / CI) and `booking_app` (DML on own tables) | F-10, F-03 | Low |
 | T-32 | EventStore, AuditLog | T, R | Audit events altered or deleted | `REVOKE UPDATE, DELETE` from `booking_app` + trigger rejecting them; optional per-stream hash chain (`prev_hash`) | F-54, F-18 | Low (DB owner can still tamper) |
 | T-33 | Event store | I | **GDPR erasure vs append-only store** | PII-free events; PII only in mutable `Guests` (ADR 0015) | F-54, F-62 | Low -> RR-11 |
 | T-34 | AuditLog `Changes` | I | PII values captured in change JSON for `Guests` | For PII columns record field names only, never values | F-18 | Low |
 | T-35 | PostgreSQL | I | Unencrypted volume; port published to host | No host port (or `127.0.0.1` only); password from `.env`; cloud: encrypted storage, TLS `verify-full` | F-03, F-40 | Medium locally -> RR-04 |
-| T-36 | Redis | T | **Cache poisoning**: crafted parameters produce key collisions or wrong data; rogue writer | Keys from validated, canonical params only (`avail:v1:{hotel}:{in}:{out}:{filtersHash}`); never from raw query/headers; only public data cached; TTL <= 60 s; invalidation on booking events; booking writes always decided by DB, never cache; Redis ACL user + password, not published | F-51 | Low |
+| T-36 | Redis | T | **Cache poisoning**: crafted parameters produce key collisions or wrong data; rogue writer | Keys from validated, canonical params only (`avail:v1:h{hotelId}:{in}:{out}:{filterHash}`, ADR 0013); never from raw query/headers; only public data cached; TTL <= 60 s; tag invalidation after each booking commit; booking writes always decided by DB, never cache; Redis ACL user + password, not published | F-51 | Low |
 | T-37 | Redis | D | Stampede or outage | HybridCache stampede protection; fail open to DB behind rate limits | F-51 | Low |
-| T-38 | RabbitMQ | S, T | **Message spoofing**: rogue publisher emits `BookingConfirmed` to send phishing mail, or alters events | Per-service broker users: booking-api write-only on `booking.events`, worker read-only on its queue; no `guest/guest`; per-env vhost; not published to host; strict schema validation in consumer; optional HMAC envelope signature (cloud) | F-52 | Medium locally -> RR-09 |
+| T-38 | RabbitMQ | S, T | **Message spoofing**: rogue publisher emits `BookingCreated` to trigger unwanted mail, or alters events | Per-service broker users: booking-api write-only on `booking.events`, worker read-only on its queue; no `guest/guest`; per-env vhost; not published to host; strict schema validation in consumer; optional HMAC envelope signature (cloud) | F-52 | Medium locally -> RR-09 |
 | T-39 | RabbitMQ | R | Lost or duplicated events (no evidence of notification) | Transactional outbox; idempotent consumer (inbox table by message id); correlation id propagated | F-52 | Low |
-| T-40 | RabbitMQ | I | PII retained in queues / DLQ | Minimum fields (email, first name); message TTL; DLQ TTL 7 days; erasure purges pending messages for the guest | F-52, F-62 | Low |
+| T-40 | RabbitMQ | I | PII retained in queues / DLQ | No PII on the wire by construction: events carry `guestId` only, contact fetched at send time (ADR 0015 rule 2); payload PII scan test; DLQ TTL 7 days; erased guest -> contact lookup 410 -> mail skipped | F-52, F-54, F-62 | Low |
 | T-41 | notification-worker | T | Email header / HTML injection via guest name | MailKit `MailboxAddress` APIs; HTML-encode template values | F-52 | Low |
 | T-42 | Mailpit | I | All emails visible in Mailpit UI | Dev only, UI bound to `127.0.0.1`; cloud: authenticated SMTP with STARTTLS | F-52 | Low (dev) |
 
@@ -186,6 +190,7 @@ mitigation; `RR-xx` = listed in section 6 for acceptance.
 | T-48 | GHCR (DF14) | T | Tampered or vulnerable image | Trivy gate (HIGH/CRITICAL); SBOM + build-provenance attestation; base images pinned by digest; non-root, read-only root FS | F-43, F-40 | Low -> RR-12 |
 | T-49 | Repository | I | Secrets committed (public repo) | gitleaks in CI; GitHub push protection; `.env.example` only; app refuses to start with the dev signing key outside Development | F-43, F-11 | Low |
 | T-50 | `DELETE /api/guests/{id}` | E, R | Unauthorised or untraceable erasure | Self or Admin only; explicit confirmation field; `GuestErased` event (no PII) | F-62 | Low |
+| T-51 | booking-api `/internal/*` (DF15) | S, I | **Internal PII endpoint abused**: a rogue container or a mis-routed request reads guest contacts (`/internal/guests/{id}/contact`) or the event feed | Never routed by the gateway (route allow-list test); client-credentials service token `aud=booking-internal` with per-endpoint scopes (ADR 0014 section 6); per-client rate limit (ADR 0016); access audited; response minimal (email, first name) | F-52, F-50, F-68 | Low -> RR-09 |
 
 ## 6. Residual risks requiring Anton's acceptance
 Nothing below is silently accepted. Each needs an explicit "accepted" (or a
@@ -199,7 +204,7 @@ change request) at gate **G2**; accepted items are copied into
 | RR-03 | **No TLS locally**: HTTP on localhost and plaintext inside the compose network (tokens, PII, SMTP) | Local-only target; cert management adds friction for reviewers | Ports bound to `127.0.0.1`; demo data only; TLS + HSTS designed for cloud | Any hosted environment |
 | RR-04 | **No encryption at rest locally** (Docker volumes for PostgreSQL, RabbitMQ, Redis) | Local-only; demo data | No real PII; volumes on reviewer machine; cloud uses encrypted managed storage | Any hosted environment |
 | RR-05 | **Stateless bearer tokens**: a stolen token works until expiry (30 min); page reload forces re-login (in-memory token, no refresh token) | No refresh/rotation infrastructure in a mock issuer | Short lifetime, `aud` binding, CSP, optional `jti`/subject deny-list | Real IdP or BFF pattern |
-| RR-06 | **403 (not 404)** for another guest's booking reveals that the id exists (F-14/F-16 acceptance criteria) | Product chose explicit 403 | Non-sequential UUIDv7 ids make discovery impractical; rate limits | Gate G2 - alternative is 404 |
+| RR-06 | **403 (not 404)** for another guest's booking reveals that the id exists (F-14/F-16 acceptance criteria) | Product chose explicit 403 | Non-sequential UUIDv7 ids make discovery impractical ([ADR 0017](../architecture/adr/0017-public-identifiers-uuidv7.md)); rate limits | Gate G2 - alternative is 404 |
 | RR-07 | **PWA offline data at rest** in browser storage is unencrypted and readable on a shared device | Browser storage has no usable at-rest encryption without a user secret | Minimal fields, per-user, wiped on logout, 7-day TTL, no token persisted | F-67 refinement |
 | RR-08 | **SignalR `access_token` in query string** (browser WebSocket API cannot set headers) | Platform limitation | Hub-path only, log/trace redaction, 30-min lifetime, TLS in cloud | - |
 | RR-09 | **Network-based service trust locally**: no mTLS, no signed messages; a compromised container with broker/DB credentials can call internal APIs or publish events | Local-only; mesh/PKI out of proportion | Per-service least-privilege credentials, internal network, schema validation, quote bounds | Cloud: client-credentials tokens or mTLS + HMAC message signing |
@@ -212,5 +217,30 @@ change request) at gate **G2**; accepted items are copied into
 ## 7. Security review status of architecture artifacts
 | Artifact | Status |
 |----------|--------|
-| ADR 0014, 0015, 0016 (this role) | Proposed - awaiting G2 |
-| ADR 0003-0009 (software architect), ADR 0010-0013 (cloud architect), OpenAPI contract | Security review pending consolidation by `arch-architecture-lead`; review checks: auth policy per operation, ownership rule, PII fields, rate-limit policy, error model |
+| ADR 0014, 0015, 0016 (this role) | Proposed - awaiting G2. ADR 0015 rule 2 amended at consolidation (no PII in notification messages) |
+| ADR 0003-0013, 0017, OpenAPI contract, event schemas | **Cross-checked against ADR 0014-0016 by `arch-architecture-lead` at consolidation (2026-12-06)** - lightweight review: auth policy per operation, ownership rule, PII fields, rate-limit policy, error model. Findings fixed in the same change (list below). A full review by `arch-security-architect` is still due before G2 sign-off |
+
+**Contradictions found and fixed at consolidation**
+
+| # | Finding | Fix |
+|---|---------|-----|
+| 1 | ADR 0015 rule 2 put `email` + `firstName` into notification messages; the event contracts and `services.md` carry `guestId` only | ADR 0015 amended: contact fetched at send time via `/internal/guests/{id}/contact`; PII inventory row and T-40 updated |
+| 2 | OpenAPI and event schemas used sequential integer booking/guest ids, while ADR 0014 assumes UUIDs and RR-06 relies on them | [ADR 0017](../architecture/adr/0017-public-identifiers-uuidv7.md): UUIDv7 for `Guests.Id` / `Bookings.Id`; OpenAPI, ER model and schemas aligned |
+| 3 | `/internal/*` (returns PII) had no defined service authentication | ADR 0014 section 6: client-credentials token `aud=booking-internal`; T-51 added; `internal` rate-limit policy in ADR 0016 |
+| 4 | Public `GET /api/prices/quote?guestId=` could reveal another guest's loyalty tier | ADR 0014 matrix + `services.md` 6.2: `guestId` honoured only for the guest themself or a service token |
+| 5 | ADR 0010 used a fixed window for search rate limiting and did not strip client identity headers | ADR 0010 now defers to ADR 0016 policies and strips `X-User-*` / `X-Role` |
+| 6 | OpenAPI token example `expiresIn: 3600` vs 30-minute lifetime; correlation-id pattern looser than the edge rule; no 429 on login and mutations | OpenAPI: 1800 s, `^[A-Za-z0-9-]{1,64}$`, 429 responses added |
+| 7 | Deployment view kept "JWT validation material" (shared HS256 secret) in gateway and pricing-api | Deployment 4.2 and ADR 0010 aligned with ADR 0014: ES256 + JWKS from M5, validators hold no secret |
+| 8 | ADR 0015 erasure step evicted "Redis keys tagged with the guest id", but ADR 0013 caches only anonymous data | Step removed; nothing guest-specific is cached |
+| 9 | Event-store / AuditLog append-only and separate DB roles were stated differently across docs | ADR 0007 and `services.md` now state: `INSERT, SELECT` only for `booking_app` + rejecting trigger; DDL only via `booking_migrator` in the `migrate` container |
+
+Confirmed consistent (no change needed): no PII in events (ADR 0006/0007, schemas);
+same-origin SPA with CORS only for the Vite dev origin (ADR 0009/0010/0016);
+cache never on the booking write path (ADR 0005/0013); gateway never trusted for
+identity (ADR 0010/0014); ProblemDetails without internals (OpenAPI).
+
+**Left open** (tracked, not blocking G2): optional `PrevHash` chain on the event store (T-32);
+HMAC message signing (cloud only, RR-09); 413 responses and `Cache-Control: no-store`
+are not yet modelled in `openapi.yaml` (added with F-46/F-50); later-milestone
+endpoints (export, erasure, preferences, analytics, loyalty, hub) get their
+OpenAPI entries and per-operation security review when their milestone starts.

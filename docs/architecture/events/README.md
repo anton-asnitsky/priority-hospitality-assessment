@@ -34,7 +34,12 @@ Deliberately **not** published: guest profile or preference changes (no
 consumer - YAGNI) and fine-grained point movements (internal to Loyalty).
 
 **Naming note.** F-52 mentions `BookingConfirmed`. A booking is `Confirmed` at
-creation (no pending/payment step in scope), so the fact is `BookingCreated`.
+creation (no pending/payment step in scope), so the fact is `BookingCreated`
+(Architecture Lead ruling at consolidation; product follow-up listed in
+[`../README.md`](../README.md#follow-ups-for-the-product-owner)).
+**Not published (yet):** `PriceRulesChanged` - pricing rules are static
+configuration until an admin UI exists; cached prices are bounded by the 60 s
+cache TTL ([ADR 0013](../adr/0013-availability-caching-redis.md)). Adding it later is a compatible new event type.
 `BookingDatesChanged` also covers a room change in the same `PUT` (both are
 "the stay changed"); the previous values are included.
 
@@ -52,7 +57,7 @@ with the raw JSON serializer, so the body is broker- and library-neutral):
   "correlationId": "4f1c2a9e8b7d4c3a",
   "causationId": null,
   "producer": "booking",
-  "streamId": "booking-123",
+  "streamId": "booking-0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d",
   "streamVersion": 1,
   "data": { "...": "event specific" }
 }
@@ -67,15 +72,19 @@ with the raw JSON serializer, so the body is broker- and library-neutral):
 | `correlationId` | string | The `X-Correlation-ID` of the originating HTTP request (B-05); propagated unchanged through every hop |
 | `causationId` | string or null | `eventId` of the message that caused this one (e.g. `LoyaltyTierChanged` caused by a `BookingCreated`); `null` when caused by an HTTP request |
 | `producer` | string | Logical service name: `booking`, `loyalty` |
-| `streamId` | string | Aggregate the event belongs to: `booking-{id}`, `guest-{id}`, `room-{id}`, `member-{guestId}` |
+| `streamId` | string | Aggregate the event belongs to: `booking-{uuid}`, `guest-{uuid}`, `room-{int}`, `member-{guestUuid}` |
 | `streamVersion` | integer >= 1 | Position in that stream. Consumers use it to discard stale/out-of-order events |
 | `data` | object | Event-specific payload (see each schema) |
 
-**Data rules.** IDs are integers (as in the API). Dates are ISO `YYYY-MM-DD`
+**Data rules.** IDs match the API: `bookingId` and `guestId` are UUIDv7 strings,
+`roomId` and `hotelId` are integers ([ADR 0017](../adr/0017-public-identifiers-uuidv7.md)). Dates are ISO `YYYY-MM-DD`
 (stay dates are hotel-local calendar dates); instants are UTC. Money is a JSON
 number with at most 2 decimals plus an ISO 4217 `currency`. **No PII**: only
 `guestId`; names, e-mail and phone stay in Booking (consumers that need contact
-details call `GET /internal/guests/{id}/contact`). `hotelId` is present from v1
+details call `GET /internal/guests/{id}/contact` with a service token -
+[ADR 0014](../adr/0014-identity-and-access.md) section 6). This holds for the
+notification path too: there is **no** PII-carrying exception
+([ADR 0015](../adr/0015-gdpr-erasure-with-event-sourcing.md) rule 2). `hotelId` is present from v1
 (defaults to `1`) so multi-property (M7) needs no new version.
 
 ## 3. Versioning and compatibility

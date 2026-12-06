@@ -47,7 +47,7 @@ M2 is fast and M6 is additive?
 |--------|------|------|
 | **In memory** | Not readable by persisted-storage XSS; meets prohibition | Lost on reload (acceptable for mock auth) |
 | `localStorage` / `sessionStorage` | Survives reload | **Prohibited** - XSS token theft |
-| `HttpOnly` cookie set by the API | Best XSS posture | CSRF handling, CORS-with-credentials through the gateway; out of A-05 scope - candidate for the security architect |
+| `HttpOnly` cookie set by the API | Best XSS posture | CSRF handling and a BFF; out of A-05 scope - rejected for now by the security architect ([ADR 0014](0014-identity-and-access.md), RR-05) |
 
 ## Decision outcome
 
@@ -79,8 +79,12 @@ Key rules:
 - Good: loading, error, retry and refresh behaviour is uniform across pages.
 - Good: M6 adds providers (`RealtimeProvider`, `I18nProvider`, PWA plugin) and
   feature folders; no page rewrite.
-- Bad: page reload signs the user out (in-memory token) - documented; the
-  security architect may introduce an `HttpOnly` refresh cookie later.
+- Bad: page reload signs the user out (in-memory token) - documented and accepted
+  as RR-05 in [ADR 0014](0014-identity-and-access.md); a BFF with an `HttpOnly`
+  cookie is the upgrade path with a real IdP.
+- Neutral: the SPA always calls a relative `/api` base URL (same origin through
+  nginx or the gateway), so no CORS is needed outside the Vite dev server
+  ([ADR 0016](0016-edge-protection-rate-limiting-and-headers.md)).
 - Bad: offline mode shows only bookings the user already opened; search is
   unavailable offline (by design - availability must be live).
 - Neutral: Orval could be replaced by `openapi-typescript` without touching
@@ -89,4 +93,4 @@ Key rules:
 ## Links
 
 - [`../frontend.md`](../frontend.md), [`../../api/openapi.yaml`](../../api/openapi.yaml), [`../../product/ux/README.md`](../../product/ux/README.md)
-- [ADR 0005](0005-double-booking-prevention.md) (409 handling), [ADR 0006](0006-async-messaging-with-outbox.md) (realtime fan-out)
+- [ADR 0005](0005-double-booking-prevention.md) (409 handling), [ADR 0006](0006-async-messaging-with-outbox.md) (realtime fan-out), [ADR 0014](0014-identity-and-access.md) (token, hub groups), [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (CSP)

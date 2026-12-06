@@ -37,7 +37,7 @@ B-05 requires structured logging with correlation IDs, and B-25 requires monitor
 - **Traces and metrics:** OpenTelemetry .NET with ASP.NET Core, HttpClient, YARP, EF Core/Npgsql, StackExchange.Redis, MassTransit and runtime instrumentation, plus a custom `Hotel.Booking` meter (bookings, conflicts, cache, pricing fallback, outbox lag, notifications).
 - **Correlation:** W3C `traceparent` is the technical link. `X-Correlation-ID` is the human-facing ID, accepted or generated at the edge (gateway, or booking-api in core mode), echoed in responses and ProblemDetails, propagated over HTTP and as a MassTransit header, and stored on `AuditLog.CorrelationId`.
 - **Pipeline:** apps -> **our OTel Collector (contrib)** -> backend. The collector owns batching, PII scrubbing, tail sampling (cloud) and exporters. The cloud uses ADOT (an OTel collector distribution) with the same pipeline shape -> CloudWatch Logs/Metrics + X-Ray.
-- **Local backend:** **Grafana LGTM** in profile `observability` (part of `full`), with dashboards (Service RED, Dependencies, Business, Load test) and alert rules provisioned from `deploy/observability/`. **Aspire dashboard** is offered as the optional `aspire` profile for a lightweight developer loop. The final choice is open question Q1 for Anton.
+- **Local backend:** **Grafana LGTM** in profile `observability` (part of `full`), with dashboards (Service RED, Dependencies, Business, Load test) and alert rules provisioned from `deploy/observability/`. **Aspire dashboard** is offered as the optional `aspire` profile for a lightweight developer loop. The final choice is a **decision for Anton at G2 (D-07)**; recommendation: LGTM.
 
 ## Consequences
 - **Positive:** backend-agnostic code; the same pipeline locally and on AWS/Azure (Azure Monitor exporter); one ID ties together a browser error, a log line, a trace across gateway -> service -> broker -> worker, and an audit row; dashboards are reviewable as code.
@@ -46,5 +46,5 @@ B-05 requires structured logging with correlation IDs, and B-25 requires monitor
 
 ## Links
 - [Deployment view](../deployment.md) sections 7 and 8
-- ADR-0010 (correlation at the edge), ADR-0011 (topology), ADR-0014..0016 (security, PII)
+- [ADR 0010](0010-api-gateway-yarp.md) (correlation at the edge), [ADR 0011](0011-deployment-topology-and-cloud-target.md) (topology), [ADR 0014](0014-identity-and-access.md) (`access_token` redaction), [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md) (PII, retention), [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (rejection metrics)
 - OpenTelemetry .NET: https://opentelemetry.io/docs/languages/dotnet/ - Grafana LGTM image: https://github.com/grafana/docker-otel-lgtm

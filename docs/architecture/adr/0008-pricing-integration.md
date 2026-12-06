@@ -48,15 +48,21 @@ and cached, with the sync call reserved for occupancy surcharges).
   - M5+: `PricingServiceClient` (typed `HttpClient`) wrapped by a
     `FallbackPricingProvider` decorator that returns the static quote with
     `source = Fallback` on timeout, 5xx, open circuit or invalid response.
-- **Resilience** (`Microsoft.Extensions.Http.Resilience` standard pipeline,
-  values tuned by the cloud architect): total timeout 2 s; per-attempt timeout
-  600 ms; 2 retries, exponential backoff **with jitter**, only for transient
-  failures (timeouts, 5xx, 408, 429); circuit breaker opens at 50 % failures over
-  10 s with >= 10 calls, half-open after 15 s. Fallback is logged at Warning and
-  counted (`pricing_fallback_total` metric).
-- **Call path:** direct service-to-service on the internal network
-  (`http://pricing-api`), not through the edge gateway (open question Q2 in
-  `services.md`). Correlation id and trace context propagated.
+- **Resilience** (`Microsoft.Extensions.Http.Resilience` standard pipeline;
+  values owned by the cloud architect in [`../deployment.md`](../deployment.md)
+  sections 5.1-5.2, which win over earlier drafts): per-attempt timeout 300 ms,
+  total timeout 1 s; 2 retries, exponential backoff (50 ms base) **with full
+  jitter**, only for transient failures (timeouts, 5xx, 408, 429); circuit breaker
+  opens at >= 50 % failures over 30 s with >= 10 calls, break 15 s. Fallback is
+  logged at Warning and counted (`pricing_fallback_total` metric). All values are
+  configuration (`Resilience__*`).
+- **Call path (ruled at consolidation):** direct service-to-service on the internal
+  network (`http://pricing-api:8080`), **not** through the gateway; the gateway
+  routes `/api/prices/*` for the SPA only ([ADR 0010](0010-api-gateway-yarp.md)).
+  Trust: internal network locally, service token `aud=pricing-api` in the cloud
+  ([ADR 0014](0014-identity-and-access.md) section 6). Booking validates the quote
+  (schema, bounds, currency) and treats an invalid quote as a failure -> fallback.
+  Correlation id and trace context propagated.
 - **Search:** one quote per distinct room type in the result (max 3, parallel),
   then cached with the availability result (ADR 0013). Indicative only.
 - **Create / change:** a fresh quote is always requested; the booking stores the
@@ -78,7 +84,7 @@ sequenceDiagram
   BK->>FB: QuoteAsync
   FB->>HC: QuoteAsync
   HC->>PR: GET /api/prices/quote - attempt 1
-  PR--xHC: timeout 600 ms
+  PR--xHC: timeout 300 ms
   HC->>PR: retry after backoff with jitter
   alt success
     PR-->>HC: 200 quote
@@ -97,9 +103,11 @@ sequenceDiagram
 - Bad: during an outage, bookings may be undercharged relative to dynamic rules;
   accepted for the assessment, visible via `PriceSource = Fallback` and the metric.
   A stricter business could choose "reject when surge pricing would apply" later.
-- Bad: added latency on create (bounded by the 2 s budget; typically a few ms locally).
+- Bad: added latency on create (bounded by the 1 s budget; typically a few ms locally).
+- **Decision for Anton at G2 (D-05):** book at the fallback rate (recommended) or
+  reject with 503 while Pricing is unavailable.
 
 ## Links
 
 - [`../services.md`](../services.md) sections 6.2, 7.1; [ADR 0004](0004-service-decomposition-and-evolution.md)
-- Resilience/topology defaults: cloud architect ADRs; caching: ADR 0013
+- Resilience/topology defaults: [`../deployment.md`](../deployment.md) section 5, [ADR 0010](0010-api-gateway-yarp.md), [ADR 0011](0011-deployment-topology-and-cloud-target.md); caching: [ADR 0013](0013-availability-caching-redis.md); quote spoofing: threat model T-21

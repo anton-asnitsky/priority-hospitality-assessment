@@ -38,7 +38,7 @@ incompatible with B-21.
 
 ### Rules
 1. Domain and integration event schemas carry ids, dates, amounts, statuses only. Free-text fields (notes, special requests) and special-category data (dietary preferences, F-70) are **never** in events.
-2. Exception, transient only: the `BookingConfirmed`/`BookingCancelled` **integration** message to the notification worker carries `email` + `firstName` (minimum for the email); message TTL, DLQ TTL 7 days; not persisted in the event store.
+2. **No exception for notifications** (amended at Architecture Lead consolidation, 2026-12-06, to match the event contracts): `BookingCreated` / `BookingDatesChanged` / `BookingCancelled` integration messages carry `guestId` only. The notification worker fetches `email` + `firstName` at send time from booking-api `GET /internal/guests/{id}/contact` with a service token ([ADR 0014](0014-identity-and-access.md) section 6) and keeps them in memory only; an erased guest returns 404/410 and the e-mail is skipped. Queues and DLQs therefore hold no PII (DLQ TTL 7 days still applies).
 3. `AuditLog.Changes` (if used) records field **names** for PII columns, never values.
 4. A test scans event payloads in the integration suite for email / phone patterns and seeded demo names.
 
@@ -48,7 +48,7 @@ incompatible with B-21.
 | 1 | Precondition: no active future bookings (else 409 with guidance to cancel); request body confirms `{"confirm": "ERASE"}` |
 | 2 | In one transaction: `Guests` row -> `FirstName = "Erased"`, `LastName = "Guest"`, `Email = erased+{guestId}@invalid.local` (keeps unique constraint), `Phone = NULL`, `ErasedAt = now`; delete `GuestPreferences`; append `GuestErased {guestId, erasedAt, actorId}` (no PII); insert id into `ErasedGuests` tombstone table |
 | 3 | Projections handle `GuestErased`: anonymise PII in read models (guest history, staff views, analytics have none by design) |
-| 4 | Side effects via outbox: purge pending notification messages for the guest; evict Redis keys tagged with the guest id; add `sub` to token deny-list until expiry; disable the demo login |
+| 4 | Side effects via outbox: `GuestErased` makes notification purge its send-log rows and loyalty pseudonymise the member; pending notifications for the guest are skipped because the contact lookup now returns 410; add `sub` to token deny-list until expiry; disable the demo login. Nothing to evict from Redis: only anonymous availability results are cached ([ADR 0013](0013-availability-caching-redis.md)) |
 | 5 | Bookings, amounts, loyalty ledger amounts, event store and AuditLog are **retained** (pseudonymous, legal obligation) |
 | 6 | Response 204; security log entry "guest erased" with actor `sub` and correlation id |
 
@@ -75,11 +75,11 @@ Client: on 204 the SPA logs out and wipes PWA offline storage.
 - Good: same rules make logs and analytics PII-free by construction.
 - Bad: pseudonymous ids remain linked to booking facts for 7 years; already-sent emails, Mailpit and container logs are not purged instantly (RR-11).
 - Bad: schema discipline required - every new event is reviewed by the security architect.
-- Follow-ups: F-54 (event schemas, payload PII test), F-62 (endpoints, projections, tombstone), F-52 (message TTL, purge), F-18 (`Changes` rule), F-67 (wipe on erasure/logout), F-70 (preferences outside events).
+- Follow-ups: F-54 (event schemas, payload PII test), F-62 (endpoints, projections, tombstone), F-52 (contact lookup at send time, skip on 410, DLQ TTL), F-18 (`Changes` rule), F-67 (wipe on erasure/logout), F-70 (preferences outside events).
 
 ## Links
 - Requirements: R-12, R-14; B-17, B-21, B-22, B-07
 - Features: F-18, F-52, F-54, F-55, F-62, F-67, F-70
 - [Threat model](../../security/threat-model.md) T-18, T-32..T-34, T-40, T-50; RR-11, RR-14
 - [ASVS mapping](../../security/asvs-mapping.md) V14; API1, API3
-- Related: ADR 0014 (who may export/erase); event-sourcing / CQRS ADRs in the software architect's range (0003-0009)
+- Related: [ADR 0014](0014-identity-and-access.md) (who may export/erase, service tokens); [ADR 0007](0007-event-sourced-audit-and-cqrs.md) (event store, AuditLog projection); [ADR 0006](0006-async-messaging-with-outbox.md) (outbox, consumers); event contracts in [`../events/README.md`](../events/README.md)

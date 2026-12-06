@@ -20,7 +20,10 @@ info:
       keyed by field, with `errorCodes` for client-side localisation.
     - Authentication: mock JWT bearer from `POST /api/auth/token` (A-05). Availability
       search is anonymous. Guests can only access their own data (403 otherwise).
+    - Identifiers: bookings and guests use **UUIDv7** ids (ADR 0017) so ids cannot be
+      enumerated; rooms keep small integer ids (public inventory).
     - `X-Correlation-ID` is accepted on every request and echoed on every response (F-42, M4).
+    - Rate limits (ADR 0016) answer 429 with `Retry-After`.
 
     Later-milestone endpoints are listed in `docs/api/README.md`; they are additive.
   contact:
@@ -29,8 +32,12 @@ info:
     name: Proprietary - assessment use
     identifier: LicenseRef-Proprietary
 servers:
+  - url: http://localhost:3000
+    description: Core mode (M0-M4) - same origin as the SPA; nginx proxies /api to booking-api.
   - url: http://localhost:8080
-    description: Local Booking API (M1-M4). From M5 the YARP gateway serves the same paths.
+    description: Full mode (M5+) - YARP gateway serves the same paths.
+  - url: http://localhost:5080
+    description: booking-api directly (loopback only, Development - Swagger UI).
 tags:
   - name: Auth
     description: Mock JWT issuing (A-05, F-11)
@@ -49,7 +56,7 @@ paths:
       tags: [Auth]
       operationId: issueToken
       summary: Exchange demo credentials for a JWT
-      description: Hard-coded demo users only (A-05). The token `sub` is the guest id for Guest users; the `role` claim is Guest, Staff or Admin.
+      description: Hard-coded demo users only (A-05). Token claims per ADR 0014 - `sub` is the user id (UUID), `guest_id` the guest id for Guest users, `role` is Guest, Staff or Admin; lifetime 30 minutes. Rate limited (5/min per IP and per username).
       security: []
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
@@ -80,11 +87,13 @@ paths:
                   value:
                     accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicm9sZSI6Ikd1ZXN0In0.signature
                     tokenType: Bearer
-                    expiresIn: 3600
+                    expiresIn: 1800
                     role: Guest
-                    guestId: 1
+                    guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
         '400':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '401':
           description: Unknown user or wrong password
           content:
@@ -166,6 +175,8 @@ paths:
         Staff/Admin (F-45) must pass `guestId`. `totalAmount = nights x nightly rate` ($100, A-02).
         Two concurrent requests for the same room and overlapping dates: exactly one gets 201,
         the other 409 (database exclusion constraint, ADR 0005). Writes an AuditLog `Created` entry.
+        From M4 a guest is limited to 5 active future bookings (409 `booking_limit_reached`) and
+        10 booking mutations per minute (429) - ADR 0016.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: Idempotency-Key
@@ -183,7 +194,7 @@ paths:
               guest:
                 value: { roomId: 6, checkIn: '2027-01-10', checkOut: '2027-01-13' }
               staffOnBehalf:
-                value: { roomId: 6, checkIn: '2027-01-10', checkOut: '2027-01-13', guestId: 2 }
+                value: { roomId: 6, checkIn: '2027-01-10', checkOut: '2027-01-13', guestId: 0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f }
       responses:
         '201':
           description: Booking created
@@ -191,7 +202,7 @@ paths:
             Location:
               description: URL of the new booking
               schema: { type: string, format: uri-reference }
-              example: /api/bookings/123
+              example: /api/bookings/0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
             X-Correlation-ID:
               $ref: '#/components/headers/CorrelationId'
           content:
@@ -217,7 +228,7 @@ paths:
                 roomNotFound:
                   $ref: '#/components/examples/RoomNotFound'
         '409':
-          description: Room already booked for at least one of the nights
+          description: Room already booked for at least one of the nights (`room_unavailable`), or the guest's active-booking cap is reached (`booking_limit_reached`, M4)
           content:
             application/problem+json:
               schema:
@@ -225,6 +236,8 @@ paths:
               examples:
                 roomUnavailable:
                   $ref: '#/components/examples/RoomUnavailable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '422':
           description: Idempotency-Key reused with a different request body (M5)
           content:
@@ -302,8 +315,8 @@ paths:
               examples:
                 updated:
                   value:
-                    id: 123
-                    guestId: 1
+                    id: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+                    guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
                     roomId: 6
                     roomNumber: '204'
                     roomType: Deluxe
@@ -334,6 +347,8 @@ paths:
                   $ref: '#/components/examples/RoomNotFound'
         '409':
           $ref: '#/components/responses/BookingConflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -358,6 +373,8 @@ paths:
           $ref: '#/components/responses/BookingNotFound'
         '409':
           $ref: '#/components/responses/BookingConflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -371,9 +388,9 @@ paths:
         - name: id
           in: path
           required: true
-          description: Guest id
-          schema: { type: integer, format: int32, minimum: 1 }
-          example: 1
+          description: Guest id (UUIDv7, ADR 0017)
+          schema: { type: string, format: uuid }
+          example: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
         - name: status
           in: query
           required: false
@@ -403,8 +420,8 @@ paths:
                 history:
                   value:
                     items:
-                      - id: 123
-                        guestId: 1
+                      - id: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+                        guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
                         roomId: 6
                         roomNumber: '204'
                         roomType: Deluxe
@@ -437,7 +454,7 @@ paths:
                     type: https://hotel-booking.example/problems/guest-not-found
                     title: Guest not found
                     status: 404
-                    detail: Guest 99 does not exist.
+                    detail: The guest does not exist.
                     code: guest_not_found
                     traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
         '500':
@@ -456,15 +473,15 @@ components:
       name: id
       in: path
       required: true
-      description: Booking id
-      schema: { type: integer, format: int32, minimum: 1 }
-      example: 123
+      description: Booking id (UUIDv7, ADR 0017)
+      schema: { type: string, format: uuid }
+      example: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
     CorrelationId:
       name: X-Correlation-ID
       in: header
       required: false
-      description: Caller-supplied correlation id; generated when absent and echoed on the response (F-42).
-      schema: { type: string, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
+      description: Caller-supplied correlation id; generated (UUIDv7) when absent or invalid, and echoed on the response (F-42, ADR 0010/0012).
+      schema: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$' }
 
   headers:
     CorrelationId:
@@ -504,9 +521,9 @@ components:
         expiresIn: { type: integer, description: Lifetime in seconds }
         role: { type: string, enum: [Guest, Staff, Admin] }
         guestId:
-          type: [integer, 'null']
-          format: int32
-          description: Guest id for Guest users; null for Staff/Admin.
+          type: [string, 'null']
+          format: uuid
+          description: Guest id for Guest users (same value as the `guest_id` claim); null for Staff/Admin.
 
     AvailabilityResponse:
       type: object
@@ -541,9 +558,8 @@ components:
         checkIn: { type: string, format: date, description: 'Today or later' }
         checkOut: { type: string, format: date, description: 'After checkIn, at most 30 nights' }
         guestId:
-          type: integer
-          format: int32
-          minimum: 1
+          type: string
+          format: uuid
           description: Staff/Admin only (F-45). A Guest sending another guest's id gets 403.
     UpdateBookingRequest:
       type: object
@@ -557,8 +573,8 @@ components:
       type: object
       required: [id, guestId, roomId, roomNumber, roomType, checkIn, checkOut, nights, status, totalAmount, currency, createdAt, updatedAt]
       properties:
-        id: { type: integer, format: int32 }
-        guestId: { type: integer, format: int32 }
+        id: { type: string, format: uuid, description: 'UUIDv7 (ADR 0017)' }
+        guestId: { type: string, format: uuid }
         roomId: { type: integer, format: int32 }
         roomNumber: { type: string }
         roomType: { $ref: '#/components/schemas/RoomType' }
@@ -714,7 +730,7 @@ components:
                 type: https://hotel-booking.example/problems/booking-not-modifiable
                 title: Booking can no longer be changed
                 status: 409
-                detail: Booking 123 is Cancelled.
+                detail: The booking is Cancelled.
                 code: booking_not_modifiable
                 traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
             concurrency:
@@ -725,7 +741,7 @@ components:
                 code: concurrency_conflict
                 traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
     TooManyRequests:
-      description: Rate limit exceeded (F-46, M4)
+      description: Rate limit exceeded (F-46, M4; policies in ADR 0016)
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
@@ -760,8 +776,8 @@ components:
     ConfirmedBooking:
       summary: A confirmed 3-night booking
       value:
-        id: 123
-        guestId: 1
+        id: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+        guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
         roomId: 6
         roomNumber: '204'
         roomType: Deluxe
@@ -797,6 +813,6 @@ components:
         type: https://hotel-booking.example/problems/booking-not-found
         title: Booking not found
         status: 404
-        detail: Booking 999 does not exist.
+        detail: The booking does not exist.
         code: booking_not_found
         traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01

@@ -60,8 +60,10 @@ Booking's own read models; Analytics is a separate event-fed read side.**
 | `Metadata` jsonb | `userId`, `role`, `correlationId`, `causationId`, `traceId` |
 | `OccurredAt` timestamptz | UTC |
 
-Append-only: the API role has `INSERT, SELECT` only; no `UPDATE`/`DELETE`
-grants; optionally a hash chain column (`PrevHash`) for tamper evidence (security architect).
+Append-only: the API role (`booking_app`) has `INSERT, SELECT` only; no
+`UPDATE`/`DELETE` grants, plus a trigger rejecting them (threat model T-32);
+DDL only through the `migrate` container's owner role; optionally a hash chain
+column (`PrevHash`) for tamper evidence (security architect).
 
 ### One transaction per command (M5)
 
@@ -126,8 +128,9 @@ exclusion constraint on `Bookings`.
 
 Events and audit rows contain ids, not personal data. Erasure anonymises the
 `Guests` row (and preferences), appends `GuestErased`, and publishes it; the
-event store and audit log stay intact and lawful (security architect to confirm
-retention basis).
+event store and audit log stay intact and lawful. Retention basis confirmed by
+the security architect in [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
+(7 years, legal obligation; residual risk RR-11).
 
 ### Consequences
 
@@ -145,4 +148,4 @@ retention basis).
 ## Links
 
 - [`../services.md`](../services.md) sections 5, 8.4; [`../events/README.md`](../events/README.md)
-- [ADR 0003](0003-clean-architecture-in-services.md), [ADR 0005](0005-double-booking-prevention.md), [ADR 0006](0006-async-messaging-with-outbox.md); caching ADR 0013 (cloud architect)
+- [ADR 0003](0003-clean-architecture-in-services.md), [ADR 0005](0005-double-booking-prevention.md), [ADR 0006](0006-async-messaging-with-outbox.md); caching [ADR 0013](0013-availability-caching-redis.md); GDPR [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)

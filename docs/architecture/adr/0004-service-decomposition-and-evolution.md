@@ -75,6 +75,9 @@ code changes only when Booking itself must call or publish something new.
 ADR 0006) when another service needs a fact; sync HTTP only where an answer is
 needed now (Booking -> Pricing quote, Notification -> Booking contact lookup),
 always with timeout, retry with jitter, circuit breaker and fallback (ADR 0008).
+East-west calls go **directly** service to service on the internal network; the
+gateway (ADR 0010) handles north-south traffic only (Architecture Lead ruling at
+consolidation).
 
 ### Consequences
 
@@ -94,4 +97,4 @@ always with timeout, retry with jitter, circuit breaker and fallback (ADR 0008).
 
 - [`../services.md`](../services.md) - service catalogue, data ownership, flows
 - [ADR 0003](0003-clean-architecture-in-services.md), [ADR 0006](0006-async-messaging-with-outbox.md), [ADR 0008](0008-pricing-integration.md)
-- Gateway and deployment topology: cloud architect's ADRs; caching: ADR 0013
+- Gateway and deployment topology: [ADR 0010](0010-api-gateway-yarp.md), [ADR 0011](0011-deployment-topology-and-cloud-target.md); caching: [ADR 0013](0013-availability-caching-redis.md); ids: [ADR 0017](0017-public-identifiers-uuidv7.md)

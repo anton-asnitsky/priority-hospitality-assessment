@@ -34,17 +34,17 @@ Reviewers must be able to run the solution from a clean clone with one command. 
 | PaaS per service (App Runner / App Service) | Simplest | Weak fit for a worker plus internal-only services; private networking and per-service scaling are less flexible |
 
 ## Decision outcome
-1. **Assessment topology: Docker Compose with profiles.** Default profile = `db`, `migrate`, `booking-api`, `frontend`. Profiles `gateway`, `cache`, `messaging`, `pricing`, `observability`, `aspire`, `loadtest`, plus `full` (all bonus services). `docker compose up` gives the mandatory stack; `docker compose --env-file deploy/full.env up` gives the full stack. Networks: `edge` (published), `internal`, `observability`, with dev ports bound to loopback only. Every service has a health check and a resource limit.
+1. **Assessment topology: Docker Compose with profiles.** Default profile = `db`, `migrate`, `booking-api`, `frontend`. Profiles `gateway`, `cache`, `messaging`, `pricing`, `analytics` (M6), `loyalty` (M7), `observability`, `aspire`, `loadtest`, plus `full` (all bonus services). Schema changes run only in the one-shot `migrate` container (EF Core bundle, DDL owner role) before the APIs start - never on API startup; the same image is the one-off ECS task in the pipeline. `docker compose up` gives the mandatory stack; `docker compose --env-file deploy/full.env up` gives the full stack. Networks: `edge` (published), `internal`, `observability`, with dev ports bound to loopback only. Every service has a health check and a resource limit.
 2. **Capabilities are activated by configuration presence** (Redis connection, broker host, pricing URL, OTLP endpoint). An empty value means an in-process fallback. This is what makes "config only" true for every environment.
-3. **Reference cloud target: AWS ECS Fargate** (documentation only) with the 1:1 mapping, a cost estimate (~$250/month for a single-AZ demo, ~$130 cost-optimised, ~$550-650 HA) and CI/CD promotion by image digest from GHCR, as described in the deployment view section 9. The Azure equivalent is documented as a column, not designed in depth.
+3. **Reference cloud target: AWS ECS Fargate** (documentation only) with the 1:1 mapping, a cost estimate (~$265/month for a single-AZ demo, ~$145 cost-optimised, ~$580-680 HA) and CI/CD promotion by image digest from GHCR, as described in the deployment view section 9. The Azure equivalent is documented as a column, not designed in depth.
 4. **No Kubernetes now.** The container contract (env config, `/health/live|ready`, stdout logs, OTLP, stateless, non-root, port 8080) is Kubernetes-ready. A Helm chart is a later option if the platform grows beyond roughly 10 services or needs multi-tenant scheduling.
 
 ## Consequences
 - **Positive:** reviewers get a one-command run; milestones are switched on independently; images are promoted unchanged across environments; the cloud story is concrete (diagram, mapping, cost, failure modes) at zero spend.
 - **Negative:** compose cannot show autoscaling or AZ failure; these are argued on paper. Optional `depends_on` needs Compose v2.20+ (documented in README prerequisites). Committed `deploy/full.env` must stay free of secrets (gitleaks enforces this).
-- **Follow-ups:** IaC (Terraform or CDK) only if Anton approves a real deploy (open question Q2). The DBA confirms the one-shot `migrate` container (Q6). Pin image versions and digests in F-40.
+- **Follow-ups:** IaC (Terraform or CDK) only if Anton approves a real deploy (Decision D-06 in the [architecture overview](../README.md#decisions-requiring-anton-at-g2)). One-shot `migrate` container: ruled by the Architecture Lead with `dba-tech-leader` consulted (was Q6). Pin image versions and digests in F-40.
 
 ## Links
 - [Deployment view](../deployment.md) sections 2, 3, 9, 10
-- ADR-0010 gateway, ADR-0012 observability, ADR-0013 caching
-- ADR-0003..0009 service decomposition and contracts (software architect)
+- [ADR 0010](0010-api-gateway-yarp.md) gateway, [ADR 0012](0012-observability-opentelemetry.md) observability, [ADR 0013](0013-availability-caching-redis.md) caching
+- [ADR 0004](0004-service-decomposition-and-evolution.md) service decomposition, [ADR 0006](0006-async-messaging-with-outbox.md) messaging, [ADR 0014](0014-identity-and-access.md) token signing and service trust

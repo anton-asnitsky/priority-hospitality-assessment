@@ -83,6 +83,7 @@ Fallback policy = **authenticated user required**; anonymous endpoints are expli
 |----------|-----------|-------|-------|-------|
 | `POST /api/auth/token` | yes | - | - | - |
 | `GET /api/rooms/availability`, `GET /api/prices/quote` | yes (rate-limited) | yes | yes | yes |
+| `GET /api/prices/quote` with `guestId` (tier discount) | ignored | self only | ignored | ignored (service token from booking-api: honoured) |
 | `POST /api/bookings` | - | self only (`guestId` from token) | on behalf (`guestId` required, own hotel) | on behalf |
 | `GET/PUT/DELETE /api/bookings/{id}` | - | **owner only** | own hotel | all |
 | `GET /api/guests/{id}/bookings` | - | **self only** | own hotel | all |
@@ -93,6 +94,7 @@ Fallback policy = **authenticated user required**; anonymous endpoints are expli
 | Analytics (F-68) | - | - | own hotel | all |
 | SignalR `/hubs/bookings` | - | own `guest:{id}` group | `staff:{hotelId}` group | `staff:*` |
 | `/health/*`, `/metrics`, `/swagger` | internal / Development only, not routed by gateway | | | |
+| `/internal/*` (booking-api), `/.well-known/jwks.json` | never routed by the gateway; `/internal/*` requires a service token (section 6) | | | |
 
 Other guest's resource -> **403** (F-14/F-16 acceptance criteria; RR-06), unknown -> 404.
 
@@ -112,20 +114,25 @@ Services **never** derive identity from headers set by the gateway.
 - SignalR: `accessTokenFactory` supplies the in-memory token; server reads `access_token` from the query string **only** for paths under `/hubs/`; `access_token` redacted from logs and traces; `CloseOnAuthenticationExpiration = true`; groups assigned server-side on connect from claims.
 
 ### 6. Service-to-service trust
-| Environment | booking-api -> pricing-api | Producers/consumers on RabbitMQ |
-|-------------|----------------------------|---------------------------------|
-| Local (compose) | Internal Docker network only; pricing quote is public data; booking validates quote bounds and falls back to $100 | Per-service broker users with least-privilege permissions |
-| Cloud (option) | Client-credentials token from the issuer (`aud=pricing-api`, scope `pricing.quote`) **or** mTLS via platform/service mesh | Same + HMAC-signed message envelope with per-producer key |
+| Environment | booking-api -> pricing-api | notification / analytics / loyalty -> booking-api `/internal/*` | Producers/consumers on RabbitMQ |
+|-------------|----------------------------|------------------------------------------------------------------|---------------------------------|
+| Local (compose) | Internal Docker network only (direct call, never via the gateway); pricing quote is public data; booking validates quote bounds and falls back to $100 | Internal network **and** a client-credentials token from the mock issuer (`aud=booking-internal`, scopes `guests.contact`, `events.read`, `rooms.read`), because the contact endpoint returns PII; calls audited, rate limited | Per-service broker users with least-privilege permissions |
+| Cloud (option) | Client-credentials token from the issuer (`aud=pricing-api`, scope `pricing.quote`) **or** mTLS via platform/service mesh | Same token, plus mTLS if a mesh is used | Same + HMAC-signed message envelope with per-producer key |
+
+Signing timeline (resolves the cloud architect's deployment-view Q5): **HS256 in M1-M4**,
+while booking-api is the only validator; **ES256 + JWKS from M5**, the milestone
+in which the gateway and the service tokens appear. Validators only know the
+internal JWKS URL and hold no secret ([`../deployment.md`](../deployment.md) section 4.2).
 
 ## Consequences
 - Good: business code depends on `ICurrentUser` claims only; swapping to Keycloak / Entra ID changes configuration, not use cases.
 - Good: ownership rules live in tested application handlers; a route x role matrix test fails on any new un-policied endpoint.
 - Bad: demo passwords are public and an Admin demo account exists (RR-01); stateless tokens cannot be revoked inside 30 min without the optional deny-list (RR-05); HS256 key is shared until M5 (RR-02).
-- Follow-ups: F-11 (issuer, validation), F-45 (policies, matrix test), F-50 (gateway pre-check, header stripping), F-53 (service token option), F-66 (hub auth), F-72 (`hotel_ids`). Software architect: use UUIDv7 public ids for bookings and guests.
+- Follow-ups: F-11 (issuer, validation), F-45 (policies, matrix test), F-50 (gateway pre-check, header stripping), F-52 (service token for the contact lookup), F-53 (service token option), F-66 (hub auth), F-72 (`hotel_ids`). UUIDv7 public ids for bookings and guests: adopted in [ADR 0017](0017-public-identifiers-uuidv7.md).
 
 ## Links
 - Requirements: A-05, R-04, R-07..R-10, R-22; B-02, B-06, B-10, B-13, B-14, B-16
 - Features: F-11, F-20, F-45, F-50, F-53, F-66, F-67, F-72
 - [Threat model](../../security/threat-model.md) T-01..T-12, T-19, T-21, T-23..T-26; RR-01, RR-02, RR-05, RR-06, RR-08, RR-09
 - [ASVS mapping](../../security/asvs-mapping.md) V6-V10; API1, API2, API5
-- Related: ADR 0016 (edge protection); gateway ADR in the cloud architect's range (0010-0013)
+- Related: [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (edge protection), [ADR 0010](0010-api-gateway-yarp.md) (gateway pre-check), [ADR 0003](0003-clean-architecture-in-services.md) (`ICurrentUser`, application-layer ownership), [ADR 0017](0017-public-identifiers-uuidv7.md) (public ids)

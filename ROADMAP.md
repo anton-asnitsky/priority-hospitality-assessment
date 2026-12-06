@@ -12,8 +12,8 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 
 | Gate | Status | Date |
 |------|--------|------|
-| G0 Project setup (AI-DLC, teams, .gitignore) | 🟨 In review (setup PR) | 2026-12-06 |
-| G1 Ideation -> Inception (vision; bonus scope decided: all 25 in) | 🟨 Awaiting vision approval | |
+| G0 Project setup (AI-DLC, teams, .gitignore) | ✅ Done (PR #38) | 2026-12-06 |
+| G1 Ideation -> Inception (vision; bonus scope decided: all 25 in) | ✅ Approved | 2026-12-06 |
 | G2 Inception -> Construction (features plan, roadmap) | ⬜ | |
 | G4 Submission | ⬜ | |
 
@@ -55,7 +55,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-30 | README with setup instructions | Must | 0.15 | | | | Dev | [#17](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/17) | ⬜ |
 | F-31 | OpenAPI / Swagger documentation | Must | 0.15 | | | | Dev | [#18](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/18) | ⬜ |
-| F-32 | Architecture overview, diagram, ADRs | Must | 0.25 | | | | Architecture | [#19](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/19) | ⬜ |
+| F-32 | Architecture overview, diagram, ADRs | Must | 0.25 | 2026-12-06 | | | Architecture | [#19](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/19) | 🟨 |
 | F-33 | Test coverage report | Must | 0.1 | | | | Dev | [#20](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/20) | ⬜ |
 | F-34 | Idempotent SQL migration scripts | Must | 0.05 | | | | DBA | [#21](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/21) | ⬜ |
 

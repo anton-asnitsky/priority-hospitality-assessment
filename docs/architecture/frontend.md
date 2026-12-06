@@ -36,7 +36,7 @@ the same shell.
 | `/search` | Availability search + Book (R-20) | public; **Book** requires login | `['availability', checkIn, checkOut]` | M2 |
 | `/booking/:id` | View / edit / cancel (R-21) | owner, staff | `['booking', id]` | M2 |
 | `/guest/:id` | Guest dashboard (R-22) | owner, staff | `['guest', id, 'bookings', filters]` | M2 |
-| `/me` | redirect to `/guest/{sub}` | Guest | - | M2 |
+| `/me` | redirect to `/guest/{guestId}` (the `guest_id` claim, a UUIDv7) | Guest | - | M2 |
 | `/guest/:id/preferences` | Preferences (F-70) | owner, staff | `['guest', id, 'preferences']` | M7 |
 | `/guest/:id/loyalty` | Points and tier (F-71) | owner, staff | `['loyalty', guestId]` | M7 |
 | `/staff/analytics` | Analytics dashboard (F-68) | Staff, Admin | `['analytics', kind, range]` | M6 |
@@ -63,7 +63,7 @@ flowchart LR
 - **Generated code is never edited**; a CI step regenerates and fails on diff,
   so the client cannot drift from the contract.
 - The custom fetch mutator (`http.ts`) is the only place that knows about the
-  network: base URL (`VITE_API_BASE_URL`), `Authorization`, a per-request
+  network: base URL (relative `/api` by default - same origin through nginx or the gateway, so no CORS; `VITE_API_BASE_URL` only overrides it for special dev setups), `Authorization`, a per-request
   `X-Correlation-ID` (shown in error banners for support), timeouts via
   `AbortSignal.timeout`, and conversion of `application/problem+json` into a
   typed `ApiProblem` (`status`, `code`, `errors`, `errorCodes`, `traceId`).
@@ -96,8 +96,9 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
 
 - `POST /api/auth/token` -> token kept in an `AuthSession` context backed by a
   module-scoped variable (readable by the fetch mutator and SignalR factory).
-- Page reload = signed out (acceptable for the mock-auth demo, A-05). A refresh
-  flow with an `HttpOnly` cookie is the security architect's call (open question).
+- Page reload = signed out (acceptable for the mock-auth demo, A-05). Decided in
+  [ADR 0014](adr/0014-identity-and-access.md): in-memory token, no refresh token
+  (residual risk RR-05); a BFF with an `HttpOnly` cookie is the upgrade path with a real IdP.
 - Logout clears the token, the TanStack Query cache **and** the persisted
   offline cache, then disconnects SignalR.
 - Role and guest id are read from the token response for UI decisions only.
@@ -113,7 +114,7 @@ sequenceDiagram
 
   UI->>RT: mount with session
   RT->>HUB: connect - accessTokenFactory returns in-memory token
-  HUB-->>RT: joined groups guest-id or staff
+  HUB-->>RT: server-assigned group guest-guestId or staff-hotelId
   HUB-->>RT: BookingStatusChanged bookingId status version
   RT->>QC: invalidate booking id and guest bookings
   QC->>UI: refetch and re-render
@@ -125,8 +126,9 @@ sequenceDiagram
   second data path, no cache-patching bugs, missed messages self-heal on reconnect.
 - One connection per session (`RealtimeProvider` in the app shell), created only
   when signed in, stopped on logout. A small connection-state indicator is shown.
-- The server authorises group membership from the JWT (guest joins only
-  `guest-{sub}`; Staff/Admin join `staff`).
+- The server assigns group membership from the JWT on connect (guest joins only
+  `guest:{guest_id}`; Staff join `staff:{hotelId}` for their `hotel_ids`, Admin
+  all hotels) - [ADR 0014](adr/0014-identity-and-access.md) section 5, threat T-23.
 
 ## 7. PWA and offline (F-67, M6)
 

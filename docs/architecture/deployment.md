@@ -5,7 +5,7 @@
 > **AI-DLC:** Construction 3.2/3.3 NFR Requirements & Design, 3.4 Infrastructure Design; Operation 4.2 Environment Provisioning, 4.4 Observability Setup (design)
 > **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
 > **Traces:** R-02, R-32, S-07, S-08, S-09, B-01..B-05, B-07, B-13, B-18, B-20, B-23..B-25 - F-03, F-32, F-40..F-43, F-46, F-50..F-53, F-63, F-64, F-66
-> **ADRs:** [0010 Gateway (YARP)](adr/0010-api-gateway-yarp.md), [0011 Topology & cloud target](adr/0011-deployment-topology-and-cloud-target.md), [0012 Observability](adr/0012-observability-opentelemetry.md), [0013 Availability caching](adr/0013-availability-caching-redis.md). Service boundaries and contracts: ADR-0003..0009 (software architect); threat model and auth: ADR-0014..0016 (security architect).
+> **ADRs:** [0010 Gateway (YARP)](adr/0010-api-gateway-yarp.md), [0011 Topology & cloud target](adr/0011-deployment-topology-and-cloud-target.md), [0012 Observability](adr/0012-observability-opentelemetry.md), [0013 Availability caching](adr/0013-availability-caching-redis.md). Service boundaries and contracts (software architect): [0003](adr/0003-clean-architecture-in-services.md), [0004](adr/0004-service-decomposition-and-evolution.md), [0005](adr/0005-double-booking-prevention.md), [0006](adr/0006-async-messaging-with-outbox.md), [0007](adr/0007-event-sourced-audit-and-cqrs.md), [0008](adr/0008-pricing-integration.md), [0009](adr/0009-frontend-architecture.md); security (security architect): [0014](adr/0014-identity-and-access.md), [0015](adr/0015-gdpr-erasure-with-event-sourcing.md), [0016](adr/0016-edge-protection-rate-limiting-and-headers.md); ids: [0017](adr/0017-public-identifiers-uuidv7.md). Service catalogue: [`services.md`](services.md); overview: [`README.md`](README.md).
 
 ## 1. Principles
 
@@ -37,7 +37,9 @@ flowchart LR
       mig["migrate<br/>EF Core bundle<br/>(one-shot)"]
       pr["pricing-api<br/>.NET 10<br/>profile: pricing"]
       nw["notification-worker<br/>.NET 10<br/>profile: messaging"]
-      db[("PostgreSQL 18<br/>db: booking, pricing, notification<br/>127.0.0.1:5432")]
+      an["analytics-api M6<br/>.NET 10<br/>profile: analytics"]
+      ly["loyalty-api M7<br/>.NET 10<br/>profile: loyalty"]
+      db[("PostgreSQL 18<br/>db per service: booking, pricing,<br/>notification, analytics, loyalty<br/>127.0.0.1:5432")]
       rd[("Redis 8<br/>profile: cache")]
       mq[["RabbitMQ 4<br/>127.0.0.1:15672<br/>profile: messaging"]]
       mp["Mailpit<br/>SMTP 1025<br/>127.0.0.1:8025<br/>profile: messaging"]
@@ -55,16 +57,25 @@ flowchart LR
   gw -->|"/"| fe
   gw -->|"/api/*, /hubs/*"| api
   gw -->|"/api/prices/*"| pr
-  api -->|"quote (timeout + fallback)"| pr
+  gw -->|"/api/analytics/*"| an
+  gw -->|"/api/loyalty/*"| ly
+  api -->|"quote, direct (timeout + fallback)"| pr
+  nw -->|"/internal contact lookup"| api
   api --> db
   pr --> db
   nw --> db
+  an --> db
+  ly --> db
   mig --> db
   api -. "L2 cache" .-> rd
   api -. "outbox -> publish" .-> mq
-  mq -. "BookingConfirmed / Cancelled" .-> nw
+  mq -. "BookingCreated / DatesChanged / Cancelled" .-> nw
+  mq -. "booking events" .-> an
+  mq -. "booking events" .-> ly
+  mq -. "booking events" .-> pr
+  ly -. "LoyaltyTierChanged" .-> mq
   nw -->|SMTP| mp
-  api & gw & pr & nw -. OTLP .-> col
+  api & gw & pr & nw & an & ly -. OTLP .-> col
   col --> lgtm
 ```
 
@@ -86,14 +97,16 @@ All .NET services listen on container port **8080** as a non-root user (the .NET
 | `notification-worker` | `notification-worker` (`aspnet:10.0-alpine`) | 8080 (health only) | - | internal, observability | `messaging`, `full` | M5 F-52 |
 | `mailpit` | `axllent/mailpit` | 1025, 8025 | `127.0.0.1:8025` | internal | `messaging`, `full` | M5 F-52 |
 | `pricing-api` | `pricing-api` (`aspnet:10.0-alpine`) | 8080 | - | internal, observability | `pricing`, `full` | M5 F-53 |
+| `analytics-api` | `analytics-api` (`aspnet:10.0-alpine`) | 8080 | - | internal, observability | `analytics`, `full` (needs `messaging`) | M6 F-68 |
+| `loyalty-api` | `loyalty-api` (`aspnet:10.0-alpine`) | 8080 | - | internal, observability | `loyalty`, `full` (needs `messaging`) | M7 F-71 |
 | `otel-collector` | `otel/opentelemetry-collector-contrib` | 4317, 4318, 13133 | - | observability | `observability`, `full` | M6 F-64 |
 | `lgtm` | `grafana/otel-lgtm` | 3000, 9090 | `127.0.0.1:3001` | observability | `observability`, `full` | M6 F-64 |
 | `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard` | 18888, 18889 | `127.0.0.1:18888` | observability | `aspire` (optional) | M6 F-64 |
 | `k6` | `grafana/k6` | - | - | edge, observability | `loadtest` | M6 F-63 |
 
 Notes:
-- **Analytics / CQRS read side** (F-55, F-68) and the **SignalR hub** (F-66) live inside `booking-api` (projections into a `read` schema), so they add no container. If the software architect splits them out, they get an `analytics` profile with the same pattern.
-- **Event store** (F-54) is a schema in the `booking` database, not a separate service.
+- **Placement (Architecture Lead ruling, aligned with [`services.md`](services.md)):** the **SignalR hub** (F-66), the **event store** (F-54) and Booking's own **CQRS read models** (F-55: `read.RoomNightOccupancy`, `read.GuestBookingHistory`) live inside `booking-api` and the `booking` database, so they add no container. The **Analytics read side** (F-68) is a separate event-fed `analytics-api` with its own `analytics` database (long-range aggregations must not compete with the booking write path; Staff/Admin only), and **Loyalty** (F-71) is `loyalty-api` - both follow the same container pattern and profiles.
+- **Migrations** run only in the one-shot `migrate` container with the DDL owner role (`booking_migrator`); `booking-api` connects as `booking_app` (DML only) and never migrates on startup. Pricing, analytics and loyalty ship their own bundles in the same `migrate` step when they land. `dba-tech-leader` is the consulted party for this pattern (F-10, F-34).
 - Pin every third-party image to a minor version (and digest in CI) when F-40 lands; the majors above are the design baseline.
 
 ### 2.3 Networks
@@ -163,15 +176,16 @@ flowchart LR
 | gateway | 0.5 | 256 MiB | | lgtm | 1.0 | 1.5 GiB |
 | pricing-api | 0.5 | 256 MiB | | aspire-dashboard | 0.25 | 256 MiB |
 | redis | 0.25 | 128 MiB | | k6 | 1.0 | 512 MiB |
+| analytics-api | 0.5 | 256 MiB | | loyalty-api | 0.5 | 256 MiB |
 
-Budget: the **core** stack needs < 2 GiB RAM, and the **full** stack about 5 GiB. Both fit a 16 GB laptop and a standard GitHub-hosted runner (4 vCPU / 16 GB).
+Budget: the **core** stack needs < 2 GiB RAM, and the **full** stack about 5.5 GiB. Both fit a 16 GB laptop and a standard GitHub-hosted runner (4 vCPU / 16 GB).
 
 ### 2.7 Profiles and run modes
 
 | Mode | Command | Services | Use |
 |------|---------|----------|-----|
 | **Core** (M0-M4) | `docker compose up` | db, migrate, booking-api, frontend | Mandatory submission; the reviewer's default |
-| **Full** (M5+) | `docker compose --env-file deploy/full.env up` | core + gateway, redis, rabbitmq, notification-worker, mailpit, pricing-api, otel-collector, lgtm | Full microservices demo |
+| **Full** (M5+) | `docker compose --env-file deploy/full.env up` | core + gateway, redis, rabbitmq, notification-worker, mailpit, pricing-api, analytics-api (M6), loyalty-api (M7), otel-collector, lgtm | Full microservices demo |
 | Single bonus | `docker compose --profile cache up` (+ set the matching env var) | core + that profile | Developing one bonus in isolation |
 | Load test | `docker compose --env-file deploy/full.env --profile loadtest run k6 run /scripts/search_load.js` | full + k6 | F-63 |
 
@@ -236,20 +250,36 @@ CI jobs related to deployment (F-02, F-43): `build-test` -> `compose-smoke` (`do
 - **Precedence:** `appsettings.json` (non-secret defaults) < `appsettings.{Environment}.json` < environment variables (`Section__Key`). There is no per-environment config inside images beyond these.
 - **Secrets only via env vars** injected by the platform. Locally they are dev-only defaults that are clearly labelled as such. `.env` is git-ignored and `.env.example` documents every variable. gitleaks runs in CI (F-43).
 - **Validated at startup:** options classes use `ValidateDataAnnotations().ValidateOnStart()`, so a misconfigured container fails fast and does not degrade silently. The exception is the optional adapters, where an empty value is valid (P3).
-- **Per-service least privilege:** each service has its own PostgreSQL user and database, and its own RabbitMQ vhost user.
+- **Per-service least privilege:** each service has its own PostgreSQL runtime user (DML only) and database, a separate DDL owner used only by `migrate`, and its own RabbitMQ user with least-privilege permissions on the per-environment vhost (`/hotel`).
 
 ### 4.2 Variables per service
 
 | Service | Non-secret configuration | Secrets |
 |---------|--------------------------|---------|
-| booking-api | `ASPNETCORE_ENVIRONMENT`, `ConnectionStrings__Redis` (host part), `RabbitMq__Host`, `RabbitMq__VirtualHost`, `Pricing__BaseUrl`, `Jwt__Issuer`, `Jwt__Audience`, `RateLimiting__Availability__PermitLimit`, `ForwardedHeaders__KnownNetworks`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `ConnectionStrings__BookingDb`, `Redis__Password`, `RabbitMq__Password`, `Jwt__SigningKey` |
-| pricing-api | `Pricing__Rules__*`, OTEL vars | `ConnectionStrings__PricingDb`, JWT validation material |
-| notification-worker | `RabbitMq__Host`, `Smtp__Host`, `Smtp__Port`, `Smtp__UseTls`, `Smtp__From`, OTEL vars | `ConnectionStrings__NotificationDb`, `RabbitMq__Password`, `Smtp__Username`, `Smtp__Password` |
-| gateway | `ReverseProxy__Clusters__*__Destinations__*__Address`, `Cors__AllowedOrigins`, `RateLimiting__*`, OTEL vars | JWT validation material |
+| booking-api | `ASPNETCORE_ENVIRONMENT`, `ConnectionStrings__Redis` (host part), `RabbitMq__Host`, `RabbitMq__VirtualHost`, `Pricing__BaseUrl`, `Jwt__Issuer`, `Jwt__Audience`, `RateLimiting__Availability__PermitLimit`, `ForwardedHeaders__KnownNetworks`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `ConnectionStrings__BookingDb`, `Redis__Password`, `RabbitMq__Password`, `Jwt__SigningKey` (issuer key), `ServiceAuth__Clients__*__SecretHash` (M5) |
+| migrate | - | `ConnectionStrings__BookingMigrator` (DDL owner) |
+| pricing-api | `Pricing__Rules__*`, `Jwt__JwksUrl`, OTEL vars | `ConnectionStrings__PricingDb` |
+| notification-worker | `RabbitMq__Host`, `Smtp__Host`, `Smtp__Port`, `Smtp__UseTls`, `Smtp__From`, `Booking__InternalUrl`, OTEL vars | `ConnectionStrings__NotificationDb`, `RabbitMq__Password`, `Smtp__Username`, `Smtp__Password`, `ServiceAuth__ClientSecret` |
+| analytics-api, loyalty-api | `RabbitMq__Host`, `Jwt__JwksUrl`, OTEL vars | `ConnectionStrings__AnalyticsDb` / `__LoyaltyDb`, `RabbitMq__Password`, `ServiceAuth__ClientSecret` (catch-up feed) |
+| gateway | `ReverseProxy__Clusters__*__Destinations__*__Address`, `Cors__AllowedOrigins`, `RateLimiting__*`, `Jwt__JwksUrl`, OTEL vars | - |
 | frontend (nginx) | `API_UPSTREAM` (envsubst template) | - |
-| db (local only) | `POSTGRES_USER`, `POSTGRES_DB` | `POSTGRES_PASSWORD`, `BOOKING_DB_PASSWORD`, `PRICING_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD` |
+| db (local only) | `POSTGRES_USER`, `POSTGRES_DB` | `POSTGRES_PASSWORD`, `BOOKING_DB_PASSWORD`, `BOOKING_MIGRATOR_PASSWORD`, `PRICING_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`, `ANALYTICS_DB_PASSWORD`, `LOYALTY_DB_PASSWORD` |
 
-"JWT validation material" is currently the shared HS256 key (A-05 mock auth). If the security architect moves to asymmetric signing with a JWKS endpoint (ADR-0014..0016), the gateway and pricing-api need only the issuer URL and no secret. This is an open point (section 12).
+**Token signing (aligned with [ADR 0014](adr/0014-identity-and-access.md), RR-02):**
+- **M1-M4:** booking-api is the only issuer **and** the only validator, so an
+  HS256 key (`Jwt__SigningKey`, >= 256 bit) is used. Startup fails outside
+  `Development` if the documented dev key is configured.
+- **From M5** (when the gateway and other services start validating tokens): the
+  issuer signs with **ES256**; the private key (`Jwt__SigningKey`, PEM) exists
+  only in booking-api. Validators fetch the public key from booking-api's internal
+  `GET /.well-known/jwks.json` (`Jwt__JwksUrl=http://booking-api:8080/.well-known/jwks.json`)
+  and hold **no secret**. In `Development`, when no key is configured, booking-api
+  generates an ephemeral ES256 key at startup (tokens die on restart, which matches
+  the in-memory token UX), so no key is ever committed.
+- **Service tokens (M5):** notification-worker, analytics-api and loyalty-api obtain
+  client-credentials tokens from the same issuer for `/internal/*`
+  (`aud=booking-internal`). Booking -> pricing uses the internal network locally and
+  a service token (`aud=pricing-api`) in the cloud (ADR 0014 section 6).
 
 ### 4.3 Cloud secret store
 AWS Secrets Manager holds one secret per credential (`/hotel/<env>/booking-db`, `/hotel/<env>/jwt-signing-key`, ...). ECS task definitions map them with `secrets: [{name: "Jwt__SigningKey", valueFrom: "<arn>"}]`, so the **same variable names** reach the container and the app is unaware of the store. The RDS master password is RDS-managed with rotation. App users rotate through a Secrets Manager rotation Lambda, and Npgsql picks up the new password on the next pool connection after a task restart. The task **execution** role can read only its own service's secrets. The Azure equivalent is Key Vault references in Container Apps secrets.
@@ -285,7 +315,8 @@ Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npg
 | **PostgreSQL** | 503 ProblemDetails + `Retry-After` | 503, nothing written | Paused (no new events) | `ready` = Unhealthy -> removed from LB | Alert: critical |
 | **Redis** | Served from L1 + DB (slower, still correct) | Unaffected (cache not on write path) | Unaffected | Degraded | `cache_errors_total`, breaker state |
 | **RabbitMQ** | Unaffected | Unaffected; events persist in the **transactional outbox** (same DB transaction as the booking) and flush on recovery | Delayed, not lost | Degraded | `outbox_pending` gauge, outbox age |
-| **pricing-api** | Prices from static rate $100/night (A-02), result flagged `priceSource: "fallback"` | Booking uses the static rate and records `PricingSource = Fallback`; no booking fails because of pricing | Unaffected | Degraded | `pricing_fallback_total` |
+| **pricing-api** | Prices from static rate $100/night (A-02), result flagged `priceSource: "Fallback"` | Booking uses the static rate and records `PriceSource = Fallback`; no booking fails because of pricing | Unaffected | Degraded | `pricing_fallback_total` |
+| **analytics-api / loyalty-api** | Unaffected | Unaffected (events wait in their queues) | Unaffected | Their own readiness only | Queue depth |
 | **SMTP (Mailpit / SES)** | Unaffected | Unaffected | Retried then dead-lettered (`notification_dead_letter_total`); replayable from the `_error` queue | Worker Degraded | Alert: warning |
 | **otel-collector** | Unaffected | Unaffected | Unaffected | - | OTLP exporter drops after its bounded queue; stdout JSON logs remain |
 | **gateway** (full mode) | Core path `:3000` still works locally; in cloud ALB health checks replace the task | same | - | - | ALB 5xx alarm |
@@ -303,7 +334,7 @@ Full rationale in [ADR-0013](adr/0013-availability-caching-redis.md). Summary:
 | Key | `avail:v1:h{hotelId}:{checkin:yyyyMMdd}:{checkout:yyyyMMdd}:{filterHash}`. `filterHash` = first 16 hex chars of SHA-256 over the normalised, sorted filter set (room type, price range, amenities, F-61). `v1` is bumped when the DTO shape changes. |
 | Tags | `avail:h{hotelId}` and one `avail:h{hotelId}:m{yyyy-MM}` per month the stay touches |
 | TTL | L2 60 s, L1 10 s, +/- 10 % jitter. TTL is the safety net; invalidation is the primary mechanism. |
-| Invalidation | After a booking create/update/cancel **commits**, booking-api calls `RemoveByTagAsync` for every month tag the old **and** new date ranges touch. This is in-process and does not depend on the broker. When pricing rules change, `avail:h{hotelId}` is invalidated (pricing publishes `PriceRulesChanged`, booking consumes it when messaging is enabled; otherwise TTL bounds staleness to 60 s). |
+| Invalidation | After a booking create/update/cancel **commits**, booking-api calls `RemoveByTagAsync` for every month tag the old **and** new date ranges touch. This is in-process and does not depend on the broker. Pricing rules are static configuration in scope, so a rule change is bounded by the 60 s TTL; a `PriceRulesChanged` event that invalidates `avail:h{hotelId}` is a documented later addition (not in the v1 event catalogue). |
 | Multi-instance | Tag invalidation is recorded in L2, so other instances honour it on the next L2 read. Their L1 can be stale for at most 10 s. |
 | Correctness | The **write path never reads the cache**. Create/update check availability in the DB transaction, and the exclusion constraint is the final arbiter. A stale "available" result costs at most one 409 "room just taken", which the UI handles (F-21). |
 | Redis config | `maxmemory 96mb` (local) and `allkeys-lru`, no persistence, TLS + AUTH in cloud |
@@ -346,7 +377,7 @@ sequenceDiagram
   A->>DB: INSERT booking + AuditLog(CorrelationId) + outbox row (one transaction)
   A-->>G: 201 + X-Correlation-ID
   G-->>B: 201 + X-Correlation-ID (errors: ProblemDetails with traceId + correlationId)
-  A--)Q: outbox dispatch: BookingConfirmed (header X-Correlation-ID, MassTransit CorrelationId, traceparent)
+  A--)Q: outbox dispatch: BookingCreated (header X-Correlation-ID, MassTransit CorrelationId, traceparent)
   Q--)N: consume -> restore CorrelationId into LogContext, continue the trace
   N->>N: send email (span: smtp.send)
 ```
@@ -423,6 +454,7 @@ flowchart LR
       api["booking-api<br/>2-6 tasks"]
       pr["pricing-api<br/>1-3 tasks"]
       nw["notification-worker<br/>1-3 tasks"]
+      an["analytics-api, loyalty-api<br/>1 task each"]
       adot["ADOT collector<br/>1 task"]
       mig["migrate<br/>one-off task"]
     end
@@ -433,13 +465,13 @@ flowchart LR
     end
   end
 
-  alb --> gw --> api & pr
+  alb --> gw --> api & pr & an
   api --> pr
-  api & pr & nw & mig --> rds
+  api & pr & nw & an & mig --> rds
   api -.-> ec
-  api -.-> mq -.-> nw
+  api -.-> mq -.-> nw & an
   nw -->|"SMTP 587 TLS"| ses["Amazon SES"]
-  gw & api & pr & nw -. OTLP .-> adot --> cw["CloudWatch Logs / Metrics<br/>X-Ray"]
+  gw & api & pr & nw & an -. OTLP .-> adot --> cw["CloudWatch Logs / Metrics<br/>X-Ray"]
   sm["Secrets Manager"] -. "injected at task start" .-> app
   ghcr["GHCR"] -->|"ECR pull-through cache"| ecr["ECR"] --> app
 ```
@@ -450,7 +482,7 @@ flowchart LR
 |-----------------|---------------|------------------|-----------------------------------|
 | `frontend` (nginx + SPA) | S3 + CloudFront (static bundle extracted from the same image in CI); strict 1:1 alternative is the same nginx image on Fargate | Static Web Apps, or Storage static site + Front Door | Nothing: SPA uses relative `/api` |
 | `gateway` (YARP) | ECS Fargate service behind ALB | Container Apps (external ingress) | `ReverseProxy__Clusters__*__Address` = Service Connect names (kept identical to compose DNS names, e.g. `http://booking-api:8080`), `ForwardedHeaders__KnownNetworks` = VPC CIDR |
-| `booking-api`, `pricing-api` | ECS Fargate services (Service Connect) | Container Apps (internal ingress) | Connection strings (RDS endpoint, `SSL Mode=VerifyFull`), OTLP endpoint |
+| `booking-api`, `pricing-api`, `analytics-api`, `loyalty-api` | ECS Fargate services (Service Connect) | Container Apps (internal ingress) | Connection strings (RDS endpoint, `SSL Mode=VerifyFull`), OTLP endpoint |
 | `notification-worker` | ECS Fargate service, scaled on queue depth | Container Apps with KEDA RabbitMQ / Service Bus scaler | `Smtp__Host=email-smtp.<region>.amazonaws.com`, port 587, TLS, SES SMTP credentials |
 | `migrate` | One-off ECS task run by the pipeline before the service update | Container Apps Job | Connection string |
 | `db` | RDS for PostgreSQL 18, gp3, a database + user per service | Azure Database for PostgreSQL Flexible Server | Endpoint + secret. The image includes the public RDS CA bundle (a Dockerfile step, not code) for `VerifyFull`. |
@@ -471,7 +503,7 @@ Prerequisites in the application, so that the cloud really needs **no code chang
 
 | Item | Sizing | ~ USD / month |
 |------|--------|---------------|
-| ECS Fargate (ARM) | gateway 0.25 vCPU/0.5 GB, booking-api 2 x 0.5 vCPU/1 GB, pricing-api 0.25/0.5, notification-worker 0.25/0.5, ADOT 0.25/0.5 = 2 vCPU + 4 GB at $0.03238 / vCPU-h and $0.00356 / GB-h | 58 |
+| ECS Fargate (ARM) | gateway 0.25 vCPU/0.5 GB, booking-api 2 x 0.5 vCPU/1 GB, pricing-api 0.25/0.5, notification-worker 0.25/0.5, analytics-api 0.25/0.5, loyalty-api 0.25/0.5, ADOT 0.25/0.5 = 2.5 vCPU + 5 GB at $0.03238 / vCPU-h and $0.00356 / GB-h | 72 |
 | Application Load Balancer | 1 ALB + ~1 LCU | 22 |
 | RDS PostgreSQL | db.t4g.micro Single-AZ + 20 GB gp3 | 14 |
 | ElastiCache for Valkey | cache.t4g.micro, 1 node | 10 |
@@ -481,12 +513,12 @@ Prerequisites in the application, so that the cloud really needs **no code chang
 | Secrets Manager | ~6 secrets | 2 |
 | CloudWatch Logs + metrics + X-Ray | ~5 GB logs, a few custom metrics, sampled traces | 10 |
 | CloudFront + S3 + Route 53 + SES + ECR cache | Low volume | 3 |
-| **Total (demo, single-AZ)** | | **~ $250** |
+| **Total (demo, single-AZ)** | | **~ $265** |
 
 | Variant | Change | ~ USD / month |
 |---------|--------|---------------|
-| Cost-optimised demo | RabbitMQ as a Fargate task with EFS instead of Amazon MQ; VPC endpoints or public-IP tasks instead of NAT; Fargate Spot for the worker | ~ 130 |
-| Production-like HA | Every service >= 2 tasks across 2 AZs, RDS db.t4g.small Multi-AZ, ElastiCache with replica, Amazon MQ 3-node cluster (mq.m7g.medium), NAT per AZ, WAF | ~ 550-650 |
+| Cost-optimised demo | RabbitMQ as a Fargate task with EFS instead of Amazon MQ; VPC endpoints or public-IP tasks instead of NAT; Fargate Spot for the worker | ~ 145 |
+| Production-like HA | Every service >= 2 tasks across 2 AZs, RDS db.t4g.small Multi-AZ, ElastiCache with replica, Amazon MQ 3-node cluster (mq.m7g.medium), NAT per AZ, WAF | ~ 580-680 |
 
 The managed broker is the largest single item. Validate any real spend in the AWS Pricing Calculator before a decision.
 
@@ -507,7 +539,7 @@ The managed broker is the largest single item. Validate any real spend in the AW
 |---------|--------|------------|
 | Task crash / OOM | ALB drains it, ECS replaces it | Min 2 tasks per HTTP service; health checks |
 | AZ outage | Half the capacity is lost | Services spread across 2 AZs; RDS Multi-AZ failover 60-120 s, covered by EF retry for transient errors |
-| Bad deployment | Health checks fail | ECS deployment circuit breaker auto-rollback; migrations are backward compatible (expand/contract, DBA ADR) |
+| Bad deployment | Health checks fail | ECS deployment circuit breaker auto-rollback; migrations are backward compatible (expand/contract, DBA convention in F-10/F-34) |
 | RDS failover / maintenance | 503s for about 1-2 min | Retry on transient errors, `Retry-After`; maintenance window off-peak |
 | ElastiCache node loss | Cache misses, higher DB load | Graceful bypass (section 5.3); replica in HA variant |
 | Amazon MQ single-instance maintenance | Broker unavailable for minutes | Transactional outbox buffers events; cluster in HA variant |
@@ -540,28 +572,31 @@ See [ADR-0011](adr/0011-deployment-topology-and-cloud-target.md). In short: comp
 | Requirement / feature | Where satisfied in this design |
 |-----------------------|--------------------------------|
 | B-01 / F-40 Docker + compose | Sections 2.1-2.7 |
-| B-02 / F-50 API gateway | Sections 2.8, 5, ADR-0010 |
-| B-03 / F-51 Redis cache | Section 6, ADR-0013 |
+| B-02 / F-50 API gateway | Sections 2.8, 5, [ADR 0010](adr/0010-api-gateway-yarp.md) |
+| B-03 / F-51 Redis cache | Section 6, [ADR 0013](adr/0013-availability-caching-redis.md) |
 | B-04 / F-41 Health checks | Section 2.5 |
 | B-05 / F-42 Correlation IDs | Section 7.2 |
 | B-07, B-23 / F-52 Notification + queue | Sections 2.2, 5.3 |
 | B-13 / F-66 Real-time | Sections 2.8, 9.2 (WebSocket via YARP/ALB, Redis backplane) |
-| B-18 / F-46 Rate limiting | Sections 2.8, 8.2; enforcement detail in ADR-0010 |
+| B-18 / F-46 Rate limiting | Sections 2.8, 8.2; policies in [ADR 0016](adr/0016-edge-protection-rate-limiting-and-headers.md), gateway enforcement in [ADR 0010](adr/0010-api-gateway-yarp.md) |
 | B-20 / F-63, S-09 Load testing | Section 8 |
 | B-24 / F-43 CI/CD + deployment | Sections 3, 9.6 |
-| B-25 / F-64 Monitoring | Section 7, ADR-0012 |
-| S-07 / F-32 Architecture diagram | Diagrams in sections 2.1, 7.2, 9.1 |
+| B-25 / F-64 Monitoring | Section 7, [ADR 0012](adr/0012-observability-opentelemetry.md) |
+| S-07 / F-32 Architecture diagram | Diagrams in sections 2.1, 7.2, 9.1; C4 views in [`README.md`](README.md) |
 
 ## 12. Open questions for the human (gate G2)
 
-| # | Question | Recommendation |
-|---|----------|----------------|
-| Q1 | Default observability backend: Grafana LGTM (dashboards as code, k6 in the same view) or the lighter Aspire dashboard? | **Grafana LGTM** as `observability`; Aspire as optional `aspire` profile |
-| Q2 | Should a real cloud deployment be done (paid resources), or is the reference design enough? | Documentation only; if wanted, the cost-optimised variant (~$130/month) torn down after the review |
-| Q3 | Pricing outage: book at the static fallback rate, or reject with 503? | Fallback rate, flagged on the booking |
-| Q4 | F-53 says booking calls pricing "via the gateway". East-west calls through the north-south edge add a hop and couple internal traffic to edge policies. | Call `pricing-api` **directly** over the internal network; the gateway exposes `/api/prices/*` to the SPA only |
-| Q5 | JWT signing: shared HS256 key in every validating service, or asymmetric keys + JWKS (security ADRs)? | Asymmetric if the security architect agrees; this removes a secret from gateway and pricing-api |
-| Q6 | Migration execution: one-shot `migrate` container (proposed) vs. migrate on API startup | One-shot container (same pattern as the cloud one-off task); DBA to confirm |
+Status after Architecture Lead consolidation (2026-12-06); open items are in the
+[decisions table for Anton](README.md#decisions-requiring-anton-at-g2).
+
+| # | Question | Recommendation | Status |
+|---|----------|----------------|--------|
+| Q1 | Default observability backend: Grafana LGTM (dashboards as code, k6 in the same view) or the lighter Aspire dashboard? | **Grafana LGTM** as `observability`; Aspire as optional `aspire` profile | **Open - Anton** (D-07) |
+| Q2 | Should a real cloud deployment be done (paid resources), or is the reference design enough? | Documentation only; if wanted, the cost-optimised variant (~$145/month) torn down after the review | **Open - Anton** (D-06) |
+| Q3 | Pricing outage: book at the static fallback rate, or reject with 503? | Fallback rate, flagged on the booking | **Open - Anton** (D-05) |
+| Q4 | F-53 says booking calls pricing "via the gateway". East-west calls through the north-south edge add a hop and couple internal traffic to edge policies. | Call `pricing-api` **directly** over the internal network; the gateway exposes `/api/prices/*` to the SPA only | **Ruled** by Architecture Lead; F-53 wording is a product follow-up |
+| Q5 | JWT signing: shared HS256 key in every validating service, or asymmetric keys + JWKS (security ADRs)? | Asymmetric if the security architect agrees; this removes a secret from gateway and pricing-api | **Resolved** by [ADR 0014](adr/0014-identity-and-access.md): HS256 while booking-api is the only validator (M1-M4), ES256 + JWKS from M5 (section 4.2) |
+| Q6 | Migration execution: one-shot `migrate` container (proposed) vs. migrate on API startup | One-shot container (same pattern as the cloud one-off task); DBA to confirm | **Ruled:** one-shot `migrate` container with a separate DDL role; `dba-tech-leader` consulted, confirmation recorded at G2 |
 
 ## Sources (cost data, retrieved 2026-12)
 - [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/) and [Vantage - Fargate pricing explained](https://www.vantage.sh/blog/fargate-pricing) (us-east-1 ARM $0.03238 / vCPU-h, $0.00356 / GB-h)

@@ -23,7 +23,7 @@
 |-----------|---------|----------|---------|-------|
 | M4 | F-41 | `GET /health/live`, `GET /health/ready` | every service | Not under `/api`; not routed publicly by the gateway except for probes |
 | M4 | F-45 | `GET /api/audit-log?entityType&entityId&from&to&page` | Booking | Admin only |
-| M5 | F-53 | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` | Pricing | Internal; per-night breakdown, `source`; default $100/night |
+| M5 | F-53 | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` | Pricing | Called by Booking **directly** (internal network) and by the SPA via the gateway (anonymous, rate limited); `guestId` honoured only for the guest themself or a service token; per-night breakdown, `source`; default $100/night |
 | M5 | F-54 | `GET /api/bookings/{id}/history` | Booking | Replayed event stream of one booking (owner/staff) |
 | M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params |
 | M6 | F-62 | `GET /api/guests/{id}/export`, `DELETE /api/guests/{id}` | Booking (+ `GET /api/loyalty/members/{id}/export` in M7) | Export JSON; erase = anonymise PII, keep bookings/audit, publish `GuestErased` |
@@ -32,4 +32,4 @@
 | M7 | F-70 | `GET/PUT /api/guests/{id}/preferences` | Booking | Owner or staff |
 | M7 | F-71 | `GET /api/loyalty/members/{guestId}`, `/ledger` | Loyalty | Owner or staff |
 | M7 | F-72 | `GET /api/hotels`; optional `hotelId` (default `1`) on availability and create | Booking | Mandatory behaviour unchanged |
-| M5 | internal | `GET /internal/guests/{id}/contact`, `/internal/rooms`, `/internal/events?afterPosition&limit` | Booking | Service-to-service only, never routed by the gateway |
+| M5 | internal | `GET /internal/guests/{id}/contact`, `/internal/rooms`, `/internal/events?afterPosition&limit`, `/.well-known/jwks.json` | Booking | Service-to-service only, never routed by the gateway; `/internal/*` needs a client-credentials service token ([ADR 0014](../architecture/adr/0014-identity-and-access.md)) |

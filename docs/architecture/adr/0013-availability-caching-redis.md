@@ -35,7 +35,7 @@
 | Key | `avail:v1:h{hotelId}:{checkin:yyyyMMdd}:{checkout:yyyyMMdd}:{filterHash}`. `hotelId` defaults to 1 (A-01, ready for B-10); `filterHash` = 16 hex chars of SHA-256 over the normalised sorted filters (B-12); `v1` = DTO schema version. |
 | Tags | `avail:h{hotelId}` and `avail:h{hotelId}:m{yyyy-MM}` for every month the stay touches |
 | TTL | L2 (Redis) 60 s, L1 (memory) 10 s, +/- 10 % jitter |
-| Invalidation | After the booking transaction **commits** (create, update, cancel), booking-api removes the month tags for both the **old and new** date ranges. This is in-process and independent of the broker. `PriceRulesChanged` from pricing invalidates `avail:h{hotelId}`. If an invalidation fails, it is logged and counted, and TTL bounds staleness to 60 s. |
+| Invalidation | After the booking transaction **commits** (create, update, cancel), booking-api removes the month tags for both the **old and new** date ranges. This is in-process and independent of the broker. Pricing rules are static configuration in scope, so a rule change is bounded by the 60 s TTL; a later `PriceRulesChanged` event (not in the v1 catalogue) would invalidate `avail:h{hotelId}`. Occupancy-driven price changes are covered because they follow booking changes, which already invalidate the month tags. If an invalidation fails, it is logged and counted, and TTL bounds staleness to 60 s. |
 | Stampede | HybridCache coalesces concurrent misses for the same key per instance; TTL jitter avoids synchronised expiry; the rate limit caps any single client. |
 | Write path | Create and update **never read the cache**. Availability is re-checked in the DB transaction, and the PostgreSQL exclusion constraint is the final guard (`23P01` -> 409). |
 | Failure | Redis timeouts 250 ms, `abortConnect=false`, a circuit breaker bypasses L2 after 5 failures for 30 s; L1 + DB keep serving (deployment view 5.3). Readiness reports Degraded, never Unhealthy. |
@@ -50,5 +50,6 @@
 
 ## Links
 - [Deployment view](../deployment.md) sections 5, 6, 8
-- ADR-0011 topology, ADR-0012 observability; double-booking strategy and CQRS ADRs among ADR-0003..0009 (software architect)
+- [ADR 0011](0011-deployment-topology-and-cloud-target.md) topology, [ADR 0012](0012-observability-opentelemetry.md) observability, [ADR 0005](0005-double-booking-prevention.md) double-booking strategy, [ADR 0007](0007-event-sourced-audit-and-cqrs.md) CQRS read models, [ADR 0008](0008-pricing-integration.md) pricing quotes in search
+- Consolidation note: this ADR supersedes the per-hotel generation counter first assumed in [`services.md`](../services.md) section 7.2 (kept as the fallback design above).
 - HybridCache: https://learn.microsoft.com/aspnet/core/performance/caching/hybrid

@@ -79,9 +79,14 @@ architecture test on namespaces.
   mitigated by keeping each handler small and avoiding generic abstractions.
 - Neutral: EF Core is visible in Infrastructure only; the DBA team owns the
   configurations and migrations there.
+- **Decision for Anton at G2 (D-02):** no MediatR. MediatR moved to a commercial
+  licence; F-55 says "MediatR-style", which the hand-written
+  `ICommandHandler`/`IQueryHandler` interfaces satisfy. Recommendation: approve;
+  `dev-tech-leader` endorses. If Anton prefers a library, the switch is confined to
+  `Booking.Application` registrations and `Booking.Api` dispatch.
 
 ## Links
 
-- [ADR 0004](0004-service-decomposition-and-evolution.md), [ADR 0005](0005-double-booking-prevention.md), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0008](0008-pricing-integration.md)
+- [ADR 0004](0004-service-decomposition-and-evolution.md), [ADR 0005](0005-double-booking-prevention.md), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0008](0008-pricing-integration.md), [ADR 0014](0014-identity-and-access.md) (ownership checks in the application layer via `ICurrentUser`)
 - [`../services.md`](../services.md) section 6.1 (component view)
 - Technical environment (stack, prohibitions): `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`

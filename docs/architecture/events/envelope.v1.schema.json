@@ -55,8 +55,8 @@
     },
     "streamId": {
       "type": "string",
-      "pattern": "^[a-z]+-[0-9]+$",
-      "description": "Aggregate stream, e.g. booking-123, guest-42, room-7, member-42."
+      "pattern": "^[a-z]+-([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      "description": "Aggregate stream: booking-{uuid}, guest-{uuid}, member-{guestUuid} (UUIDv7 public ids, ADR 0017) or room-{int}."
     },
     "streamVersion": {
       "type": "integer",
@@ -98,7 +98,13 @@
     },
     "positiveId": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "Integer id of reference data: rooms and hotels."
+    },
+    "publicId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7 id of a booking or guest (ADR 0017)."
     }
   }
 }

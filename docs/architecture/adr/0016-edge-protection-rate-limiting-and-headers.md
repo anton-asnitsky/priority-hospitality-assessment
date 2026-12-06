@@ -49,6 +49,7 @@ the gateway (`ForwardedHeaders` with `KnownProxies`); the gateway overwrites the
 | `gdpr-export` | `GET /api/guests/{id}/export` | 3/hour per user | Fixed window | Service |
 | `global` | All gateway routes | 300/min per IP; 100 concurrent requests per instance | Sliding window + concurrency | Gateway |
 | `hub-connections` | `/hubs/*` | 5 concurrent connections per user | Concurrency | Service |
+| `internal` | booking-api `/internal/*` (never routed by the gateway) | 600/min per service client (`sub` of the service token) | Token bucket | Service |
 
 Business cap (not a rate limit): max **5 active future bookings per guest** (API6, inventory hoarding).
 
@@ -100,4 +101,4 @@ SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 - Features: F-11, F-46, F-50, F-53, F-62, F-63, F-64, F-66
 - [Threat model](../../security/threat-model.md) T-04, T-06..T-09, T-14, T-15, T-22, T-25..T-27; RR-03, RR-10
 - [ASVS mapping](../../security/asvs-mapping.md) V3, V4, V12, V13; API4, API6, API8
-- Related: ADR 0014 (identity); gateway / deployment ADRs in the cloud architect's range (0010-0013)
+- Related: [ADR 0014](0014-identity-and-access.md) (identity); [ADR 0010](0010-api-gateway-yarp.md) (gateway, which applies these policies), [ADR 0011](0011-deployment-topology-and-cloud-target.md) (topology, loopback ports)

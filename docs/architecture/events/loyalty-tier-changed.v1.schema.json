@@ -11,7 +11,7 @@
         "eventType": { "const": "LoyaltyTierChanged" },
         "version": { "const": 1 },
         "producer": { "const": "loyalty" },
-        "streamId": { "pattern": "^member-[0-9]+$" },
+        "streamId": { "pattern": "^member-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
         "data": { "$ref": "#/$defs/data" }
       }
     }
@@ -26,7 +26,7 @@
       "type": "object",
       "required": ["guestId", "previousTier", "tier", "pointsBalance", "effectiveAt"],
       "properties": {
-        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/publicId" },
         "previousTier": { "$ref": "#/$defs/tier" },
         "tier": { "$ref": "#/$defs/tier" },
         "pointsBalance": { "type": "integer", "minimum": 0 },
@@ -43,10 +43,10 @@
       "correlationId": "4f1c2a9e8b7d4c3a",
       "causationId": "01938f6e-7c4a-7d2e-9b1f-3a2c5e8d9f10",
       "producer": "loyalty",
-      "streamId": "member-1",
+      "streamId": "member-0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3",
       "streamVersion": 4,
       "data": {
-        "guestId": 1,
+        "guestId": "0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3",
         "previousTier": "Silver",
         "tier": "Gold",
         "pointsBalance": 10250,

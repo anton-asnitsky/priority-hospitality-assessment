@@ -6,7 +6,7 @@
 - **Traces:** B-02, B-13, B-18, B-05, B-16 - F-46, F-50, F-42, F-45, F-66 - [deployment view](../deployment.md)
 
 ## Context
-The platform grows from one Booking service (M0-M3) to several services in M5: booking-api, pricing-api, a SignalR hub and the read side inside booking. The SPA should see **one origin**, and edge concerns should be handled once rather than in every service. Those concerns are routing, CORS, rate limiting on availability search (B-18), a cheap authentication pre-check, correlation ID handling (B-05) and WebSocket pass-through (B-13). The gateway is a bonus (B-02), so the mandatory stack must work without it.
+The platform grows from one Booking service (M0-M3) to several services from M5: booking-api (with its SignalR hub, event store and its own CQRS read models), pricing-api, then analytics-api (M6) and loyalty-api (M7) - see [`services.md`](../services.md). The SPA should see **one origin**, and edge concerns should be handled once rather than in every service. Those concerns are routing, CORS, rate limiting on availability search (B-18), a cheap authentication pre-check, correlation ID handling (B-05) and WebSocket pass-through (B-13). The gateway is a bonus (B-02), so the mandatory stack must work without it.
 
 ## Decision drivers
 1. Same stack as the services (.NET 10), so the team reuses skills, tooling, OTel instrumentation and test harnesses.
@@ -34,21 +34,21 @@ Edge responsibilities:
 
 | Concern | Design |
 |---------|--------|
-| Routing | `/api/prices/**` -> pricing-api; `/api/**` and `/hubs/**` (WebSocket) -> booking-api; `/**` -> frontend. Destinations come from `ReverseProxy__Clusters__*` env vars, which are the same DNS names in compose and ECS Service Connect. |
+| Routing | `/api/prices/**` -> pricing-api; `/api/analytics/**` -> analytics-api (M6); `/api/loyalty/**` -> loyalty-api (M7); remaining `/api/**` and `/hubs/**` (WebSocket) -> booking-api; `/**` -> frontend. Explicit allow-list: `/internal/**`, `/.well-known/**`, `/health/*` detail, `/metrics`, `/swagger` are never routed. Destinations come from `ReverseProxy__Clusters__*` env vars, which are the same DNS names in compose and ECS Service Connect. The gateway is **north-south only**: east-west calls (booking -> pricing, notification -> booking) go direct. |
 | CORS | Normal traffic is same-origin, so no CORS is needed. There is an allow-list for dev origins only (`Cors__AllowedOrigins`, e.g. Vite `:5173`); there is no wildcard with credentials. |
-| Rate limiting (B-18) | ASP.NET Core `RateLimiter`, partitioned by client IP (from `X-Forwarded-For`, trusted only from configured proxies): availability search 30 req/min/IP fixed window -> 429 ProblemDetails + `Retry-After`; global token bucket as a backstop. booking-api keeps the **same policy** for core mode (defence in depth). AWS WAF rate rule in the cloud. Limits are configurable so load tests can raise them (F-63). |
-| Auth pre-check | Validate JWT signature/expiry on protected routes and reject early with 401. **Authorisation** (roles, ownership, IDOR) stays in the services (F-11, F-45). The token is forwarded unchanged. Key material per ADR-0014..0016. |
+| Rate limiting (B-18) | ASP.NET Core `RateLimiter` with the policies, windows and partition keys of [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (e.g. availability search 30 req/min per IP, sliding window; `sub` partition when authenticated) -> 429 ProblemDetails + `Retry-After`; `global` policy as a backstop. Client IP from `X-Forwarded-For` only when set by a trusted proxy. booking-api keeps the **same policy names** for core mode (defence in depth). AWS WAF rate rule in the cloud. Limits are configurable so load tests can raise them (F-63). |
+| Auth pre-check | Validate JWT signature/expiry on protected routes and reject early with 401. **Authorisation** (roles, ownership, IDOR) stays in the services (F-11, F-45). The token is forwarded unchanged. Key material per [ADR 0014](0014-identity-and-access.md): the gateway arrives in M5 together with ES256 signing, so it validates against booking-api's internal JWKS endpoint (`Jwt__JwksUrl`) and holds **no signing secret**. |
 | Correlation ID | Accept a valid inbound `X-Correlation-ID` (`^[A-Za-z0-9-]{1,64}$`) or generate a UUID v7; set it on the upstream request, the response, the log scope and the span/baggage (see deployment section 7.2). |
 | Resilience | Per-route `ActivityTimeout` 10 s; **no retries at the edge**; passive health (eject failing destination) and active health (`/health/ready`). |
-| Headers | Strip hop-by-hop and inbound `X-Forwarded-*` from untrusted clients; add security headers (HSTS in cloud, `X-Content-Type-Options`) per the security architect. |
+| Headers | Strip hop-by-hop headers, inbound `X-Forwarded-*` and any client-supplied identity headers (`X-User-*`, `X-Role`) - services derive identity only from the validated JWT (ADR 0014, T-07); add the security headers, CSP and request limits of [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) (HSTS in cloud only). |
 | Observability | OTel ASP.NET Core + YARP instrumentation; gateway span wraps upstream span (overhead budget p95 < 10 ms). |
 
 ## Consequences
 - **Positive:** one origin for the SPA; edge policy in one place and covered by integration tests; the same image runs locally and on ECS; WebSockets work end to end.
 - **Negative:** one more hop (about 1-3 ms locally) and one more deployable to patch. Rate-limit counters are per gateway instance (in-memory). With 2+ instances the effective limit is N x the configured value, which is acceptable for B-18. A Redis-backed limiter or the WAF is the upgrade path.
-- **Neutral:** core mode (no gateway) keeps working because booking-api has its own correlation and rate-limit middleware. Service-to-service calls (booking -> pricing) do **not** go through the gateway (open question Q4 in the deployment view).
+- **Neutral:** core mode (no gateway) keeps working because booking-api has its own correlation and rate-limit middleware. Service-to-service calls (booking -> pricing, notification -> booking) do **not** go through the gateway (deployment view Q4, ruled by the Architecture Lead at consolidation).
 
 ## Links
 - [Deployment view](../deployment.md) sections 2.8, 5, 7.2
-- ADR-0011 topology, ADR-0012 observability, ADR-0014..0016 security
+- [ADR 0011](0011-deployment-topology-and-cloud-target.md) topology, [ADR 0012](0012-observability-opentelemetry.md) observability, [ADR 0014](0014-identity-and-access.md) identity, [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) edge protection, [ADR 0008](0008-pricing-integration.md) pricing call path
 - YARP docs: https://learn.microsoft.com/aspnet/core/fundamentals/servers/yarp/yarp-overview

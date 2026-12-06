@@ -94,7 +94,11 @@ flowchart LR
   occupancy (sub-second normally); documented boundaries in `services.md` 8.4.
 - Bad: outbox and inbox tables in every participating database; cleanup jobs
   (MassTransit built-in) must be configured.
-- **Risk - licensing (needs Anton's decision, Q6):** MassTransit v9 is
+- **No PII on the wire:** messages carry ids only; consumers needing contact data
+  call Booking's `/internal/guests/{id}/contact` with a service token
+  ([ADR 0015](0015-gdpr-erasure-with-event-sourcing.md) rule 2, [ADR 0014](0014-identity-and-access.md) section 6).
+  Each service has its own broker user with least-privilege permissions.
+- **Risk - licensing (Decision for Anton at G2, D-01; was Q6):** MassTransit v9 is
   commercial and the maintainers announced v8 security patches only through
   2026, i.e. v8 leaves support around the time M5 starts. For a local,
   non-production assessment, pinning the last v8 release is acceptable and is
@@ -107,4 +111,4 @@ flowchart LR
 ## Links
 
 - [`../events/README.md`](../events/README.md), [`../services.md`](../services.md) sections 7.1, 8.3, 8.4
-- [ADR 0004](0004-service-decomposition-and-evolution.md), [ADR 0007](0007-event-sourced-audit-and-cqrs.md)
+- [ADR 0004](0004-service-decomposition-and-evolution.md), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0011](0011-deployment-topology-and-cloud-target.md) (broker topology), [ADR 0012](0012-observability-opentelemetry.md) (trace propagation)

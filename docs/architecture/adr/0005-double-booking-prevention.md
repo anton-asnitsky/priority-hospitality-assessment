@@ -92,4 +92,4 @@ the **database constraint is the guarantee**.
 
 - [`../services.md`](../services.md) section 8.1
 - PostgreSQL docs: exclusion constraints, range types, `btree_gist`
-- [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [`../../api/openapi.yaml`](../../api/openapi.yaml) (409 codes)
+- [ADR 0002](0002-postgresql-as-database.md) (why PostgreSQL), [ADR 0007](0007-event-sourced-audit-and-cqrs.md), [ADR 0013](0013-availability-caching-redis.md) (cache never on the write path), [`../../api/openapi.yaml`](../../api/openapi.yaml) (409 codes)
