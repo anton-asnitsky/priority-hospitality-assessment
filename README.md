@@ -1,5 +1,7 @@
 # Priority Hospitality - Hotel Booking Platform
 
+[![CI](https://github.com/anton-asnitsky/priority-hospitality-assessment/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anton-asnitsky/priority-hospitality-assessment/actions/workflows/ci.yml)
+
 Take-home assessment for Priority Hospitality: a hotel booking platform with a
 **.NET / EF Core Booking microservice** and a **React** frontend, delivered with
 the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
@@ -24,6 +26,21 @@ the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 ## Tech stack (proposed)
 .NET 10 · ASP.NET Core · EF Core 10 · PostgreSQL 18 · React 19 + TypeScript + Vite ·
 xUnit + Testcontainers · Vitest + Playwright · Docker Compose · GitHub Actions.
+
+## Continuous integration
+Every pull request to `main` and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| Job | What it does |
+|-----|--------------|
+| `changes` | Detects which stacks exist (a .NET solution at the root, `frontend/package-lock.json`) |
+| `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet; uploads `coverage-backend` |
+| `frontend` | `npm ci`, `lint`, `typecheck`, `test:coverage`, `build`; uploads `coverage-frontend` |
+| `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
+| `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
+
+A stack job is skipped (and counts as passed) until that stack exists, so the
+required check always reports. Run the contract lint locally with
+`cd tools/contracts && npm ci && npm run lint`.
 
 ## Getting started
 Setup instructions arrive with milestone **M0 Foundation** (issues #1-#3).

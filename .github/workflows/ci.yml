@@ -1,0 +1,190 @@
+name: CI
+
+# F-02 CI baseline (issue #2). One workflow, one required check.
+#
+# Required status check on `main`: **ci-gate** (source: GitHub Actions).
+# `ci-gate` aggregates every other job, so new jobs are added to its `needs`
+# without touching the branch ruleset. Job `name:` values are check names:
+# treat them as frozen.
+#
+# No workflow-level `paths:` filter: a required check that never reports blocks
+# merges. Instead the `changes` job detects which stacks exist and the stack jobs
+# are skipped (= success for ci-gate) until F-01 adds the .NET solution and the
+# React app.
+#
+# Deferred: ReportGenerator summary + thresholds (F-33); CodeQL, dependency
+# review, gitleaks, Trivy, GHCR (F-43); compose-smoke (F-40); Playwright/k6
+# (F-44); iac-lint/k8s-smoke (F-47); generated OpenAPI == docs/api/openapi.yaml
+# + oasdiff (M1); Orval regenerate-and-diff (F-01/M2).
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Detect stacks present in the tree
+        id: detect
+        run: |
+          backend=false; frontend=false
+          if compgen -G "*.sln" > /dev/null || compgen -G "*.slnx" > /dev/null; then backend=true; fi
+          if [ -f frontend/package-lock.json ]; then frontend=true; fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Stacks detected"
+            echo "| Stack | Present |"
+            echo "|-------|---------|"
+            echo "| backend (.NET solution at repo root) | $backend |"
+            echo "| frontend (frontend/package-lock.json) | $frontend |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    name: backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up .NET (global.json when present, else 10.0.x)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ${{ hashFiles('global.json') != '' && 'global.json' || '' }}
+          dotnet-version: ${{ hashFiles('global.json') == '' && '10.0.x' || '' }}
+      - name: Restore
+        # --locked-mode once F-01 commits NuGet lock files (RestorePackagesWithLockFile).
+        run: |
+          if find . -name packages.lock.json -not -path './node_modules/*' | grep -q .; then
+            dotnet restore --locked-mode
+          else
+            dotnet restore
+          fi
+      - name: Verify formatting
+        run: dotnet format --verify-no-changes --no-restore
+      - name: Build (warnings as errors)
+        run: dotnet build --no-restore -c Release -warnaserror
+      - name: Test with coverage
+        # Integration tests use Testcontainers; the hosted runner provides Docker.
+        run: >-
+          dotnet test --no-build -c Release
+          --collect "XPlat Code Coverage"
+          --results-directory ./TestResults
+          --logger trx
+      - name: Upload test results and coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-backend
+          path: TestResults/
+          retention-days: 14
+          if-no-files-found: error
+
+  frontend:
+    name: frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # Script names are a contract with F-01: lint, typecheck, test:coverage, build.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm run build
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-frontend
+          path: frontend/coverage/
+          retention-days: 14
+          if-no-files-found: error
+
+  contracts-lint:
+    name: contracts-lint
+    # ADR 0019 fitness function (M0): OpenAPI (Redocly CLI) + AsyncAPI lint, pinned in tools/contracts.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SCARF_ANALYTICS: false
+    defaults:
+      run:
+        working-directory: tools/contracts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/contracts/package-lock.json
+      # --ignore-scripts: no install-time scripts (e.g. telemetry postinstall) run in CI.
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Lint OpenAPI (docs/api/openapi.yaml)
+        run: npm run lint:openapi
+      - name: Validate AsyncAPI (docs/api/asyncapi.yaml)
+        run: |
+          npx asyncapi config analytics --disable
+          npm run lint:asyncapi
+
+  ci-gate:
+    name: ci-gate
+    # The single required status check. Skipped jobs count as success
+    # (stack not present yet); failure or cancellation fails the gate.
+    needs: [changes, backend, frontend, contracts-lint]
+    if: ${{ always() }}
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check results of all CI jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e '[.[].result] | any(. == "failure" or . == "cancelled")' > /dev/null; then
+            echo "::error::One or more CI jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All CI jobs passed or were skipped."
