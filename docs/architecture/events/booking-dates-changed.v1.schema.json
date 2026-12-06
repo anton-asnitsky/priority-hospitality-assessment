@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hotel-booking.example/schemas/events/booking-dates-changed.v1.schema.json",
+  "title": "BookingDatesChanged v1",
+  "description": "The stay of a Confirmed booking changed: dates and/or room (PUT /api/bookings/{id}). Carries current and previous values so consumers can compute deltas without state. Producer: booking. Exchange: booking.booking-dates-changed.v1. Status: Proposed (gate G2).",
+  "allOf": [
+    { "$ref": "envelope.v1.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": { "const": "BookingDatesChanged" },
+        "version": { "const": 1 },
+        "producer": { "const": "booking" },
+        "streamId": { "pattern": "^booking-[0-9]+$" },
+        "data": { "$ref": "#/$defs/data" }
+      }
+    }
+  ],
+  "$defs": {
+    "stay": {
+      "type": "object",
+      "required": ["roomId", "roomNumber", "roomType", "checkIn", "checkOut", "nights", "totalAmount"],
+      "properties": {
+        "roomId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "roomNumber": { "type": "string", "maxLength": 16 },
+        "roomType": { "$ref": "envelope.v1.schema.json#/$defs/roomType" },
+        "checkIn": { "$ref": "envelope.v1.schema.json#/$defs/date" },
+        "checkOut": { "$ref": "envelope.v1.schema.json#/$defs/date" },
+        "nights": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "totalAmount": { "$ref": "envelope.v1.schema.json#/$defs/money" }
+      }
+    },
+    "data": {
+      "type": "object",
+      "required": ["bookingId", "hotelId", "guestId", "current", "previous", "currency", "priceSource"],
+      "properties": {
+        "bookingId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "hotelId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "current": { "$ref": "#/$defs/stay" },
+        "previous": { "$ref": "#/$defs/stay" },
+        "currency": { "$ref": "envelope.v1.schema.json#/$defs/currency" },
+        "priceSource": { "$ref": "envelope.v1.schema.json#/$defs/priceSource" },
+        "changedByRole": { "type": "string", "enum": ["Guest", "Staff", "Admin"] }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "01938f70-1b2c-7a3d-8e4f-5a6b7c8d9e01",
+      "eventType": "BookingDatesChanged",
+      "version": 1,
+      "occurredAt": "2027-01-03T14:02:10.000Z",
+      "correlationId": "9a8b7c6d5e4f3a2b",
+      "causationId": null,
+      "producer": "booking",
+      "streamId": "booking-123",
+      "streamVersion": 2,
+      "data": {
+        "bookingId": 123,
+        "hotelId": 1,
+        "guestId": 1,
+        "current": { "roomId": 6, "roomNumber": "204", "roomType": "Deluxe", "checkIn": "2027-01-11", "checkOut": "2027-01-15", "nights": 4, "totalAmount": 400.0 },
+        "previous": { "roomId": 6, "roomNumber": "204", "roomType": "Deluxe", "checkIn": "2027-01-10", "checkOut": "2027-01-13", "nights": 3, "totalAmount": 300.0 },
+        "currency": "USD",
+        "priceSource": "Fallback",
+        "changedByRole": "Guest"
+      }
+    }
+  ]
+}

@@ -1,0 +1,802 @@
+openapi: 3.1.0
+info:
+  title: Grand Hotel - Booking Service API
+  version: 1.0.0-draft
+  summary: Mandatory Booking microservice contract (R-05..R-10, F-11).
+  description: |
+    **Status: DRAFT - Proposed, awaiting gate G2** (AI-DLC Inception 2.8 Contract Design, issue F-32).
+
+    Contract-first draft of the Booking service. The implementation (F-31) must
+    generate an equivalent document at `/swagger`; this file is kept in sync on
+    every PR that changes the API.
+
+    Conventions
+    - JSON, camelCase. Dates are `YYYY-MM-DD` hotel-local calendar dates; a stay
+      covers the nights `[checkIn, checkOut)` - the checkout day is free for the next guest (A-04).
+    - Money is a decimal number with two decimals plus an ISO 4217 `currency`
+      (`USD`, static $100 per night - A-02).
+    - Every error is RFC 9457 (RFC 7807) Problem Details with `traceId` and a stable
+      machine-readable `code`; validation errors are `ValidationProblemDetails`
+      keyed by field, with `errorCodes` for client-side localisation.
+    - Authentication: mock JWT bearer from `POST /api/auth/token` (A-05). Availability
+      search is anonymous. Guests can only access their own data (403 otherwise).
+    - `X-Correlation-ID` is accepted on every request and echoed on every response (F-42, M4).
+
+    Later-milestone endpoints are listed in `docs/api/README.md`; they are additive.
+  contact:
+    name: Architecture team (arch-software-architect)
+  license:
+    name: Proprietary - assessment use
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://localhost:8080
+    description: Local Booking API (M1-M4). From M5 the YARP gateway serves the same paths.
+tags:
+  - name: Auth
+    description: Mock JWT issuing (A-05, F-11)
+  - name: Rooms
+    description: Room availability (R-05, F-12)
+  - name: Bookings
+    description: Booking lifecycle (R-06..R-09, F-13..F-15)
+  - name: Guests
+    description: Guest booking history (R-10, F-16)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/auth/token:
+    post:
+      tags: [Auth]
+      operationId: issueToken
+      summary: Exchange demo credentials for a JWT
+      description: Hard-coded demo users only (A-05). The token `sub` is the guest id for Guest users; the `role` claim is Guest, Staff or Admin.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+            examples:
+              guest:
+                value: { username: dana, password: demo-password }
+      responses:
+        '200':
+          description: Token issued
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+            Cache-Control:
+              description: Always `no-store`
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              examples:
+                guest:
+                  value:
+                    accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicm9sZSI6Ikd1ZXN0In0.signature
+                    tokenType: Bearer
+                    expiresIn: 3600
+                    role: Guest
+                    guestId: 1
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Unknown user or wrong password
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                invalidCredentials:
+                  value:
+                    type: https://hotel-booking.example/problems/invalid-credentials
+                    title: Invalid credentials
+                    status: 401
+                    code: invalid_credentials
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/rooms/availability:
+    get:
+      tags: [Rooms]
+      operationId: searchAvailability
+      summary: Rooms free for every night of the requested stay
+      description: |
+        Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
+        A booking ending on `checkin` does not block. Anonymous (browse before login).
+        Results are advisory: the create call is authoritative and may return 409.
+        Rate limited from M4 (F-46) -> 429.
+      security: []
+      parameters:
+        - name: checkin
+          in: query
+          required: true
+          description: First night. Must be today or later (hotel time zone).
+          schema: { type: string, format: date }
+          example: '2027-01-10'
+        - name: checkout
+          in: query
+          required: true
+          description: Departure day. Must be after checkin; stay at most 30 nights.
+          schema: { type: string, format: date }
+          example: '2027-01-13'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Available rooms (possibly empty)
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityResponse'
+              examples:
+                someRooms:
+                  value:
+                    checkIn: '2027-01-10'
+                    checkOut: '2027-01-13'
+                    nights: 3
+                    currency: USD
+                    rooms:
+                      - { roomId: 6, roomNumber: '204', roomType: Deluxe, nightlyRate: 100.00, totalPrice: 300.00 }
+                      - { roomId: 1, roomNumber: '101', roomType: Standard, nightlyRate: 100.00, totalPrice: 300.00 }
+                none:
+                  value: { checkIn: '2027-01-10', checkOut: '2027-01-13', nights: 3, currency: USD, rooms: [] }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/bookings:
+    post:
+      tags: [Bookings]
+      operationId: createBooking
+      summary: Book a room for a stay
+      description: |
+        Creates a `Confirmed` booking. `guestId` comes from the token for Guest users;
+        Staff/Admin (F-45) must pass `guestId`. `totalAmount = nights x nightly rate` ($100, A-02).
+        Two concurrent requests for the same room and overlapping dates: exactly one gets 201,
+        the other 409 (database exclusion constraint, ADR 0005). Writes an AuditLog `Created` entry.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional UUID. From M5 a retried request with the same key and body replays the original response; same key with a different body -> 422. Ignored before M5.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+            examples:
+              guest:
+                value: { roomId: 6, checkIn: '2027-01-10', checkOut: '2027-01-13' }
+              staffOnBehalf:
+                value: { roomId: 6, checkIn: '2027-01-10', checkOut: '2027-01-13', guestId: 2 }
+      responses:
+        '201':
+          description: Booking created
+          headers:
+            Location:
+              description: URL of the new booking
+              schema: { type: string, format: uri-reference }
+              example: /api/bookings/123
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                created:
+                  $ref: '#/components/examples/ConfirmedBooking'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Room (or, for staff, guest) not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                roomNotFound:
+                  $ref: '#/components/examples/RoomNotFound'
+        '409':
+          description: Room already booked for at least one of the nights
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                roomUnavailable:
+                  $ref: '#/components/examples/RoomUnavailable'
+        '422':
+          description: Idempotency-Key reused with a different request body (M5)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                keyReuse:
+                  value:
+                    type: https://hotel-booking.example/problems/idempotency-key-reused
+                    title: Idempotency key reused with a different request
+                    status: 422
+                    code: idempotency_key_reused
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Bookings]
+      operationId: getBooking
+      summary: Get a booking
+      description: Owner guest, Staff or Admin. Reads the write model (always up to date).
+      responses:
+        '200':
+          description: The booking
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                confirmed:
+                  $ref: '#/components/examples/ConfirmedBooking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/BookingNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Bookings]
+      operationId: updateBooking
+      summary: Change room and/or dates of a booking
+      description: |
+        Full replacement of the stay (`roomId`, `checkIn`, `checkOut`). Availability is re-checked
+        excluding this booking; the total is recalculated. Only `Confirmed` bookings whose stay has
+        not started can be changed. Writes an AuditLog `Updated` entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBookingRequest'
+            examples:
+              extend:
+                value: { roomId: 6, checkIn: '2027-01-11', checkOut: '2027-01-15' }
+      responses:
+        '200':
+          description: Booking updated
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                updated:
+                  value:
+                    id: 123
+                    guestId: 1
+                    roomId: 6
+                    roomNumber: '204'
+                    roomType: Deluxe
+                    checkIn: '2027-01-11'
+                    checkOut: '2027-01-15'
+                    nights: 4
+                    status: Confirmed
+                    totalAmount: 400.00
+                    currency: USD
+                    createdAt: '2027-01-02T09:15:22Z'
+                    updatedAt: '2027-01-03T14:02:10Z'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Booking or target room not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                bookingNotFound:
+                  $ref: '#/components/examples/BookingNotFound'
+                roomNotFound:
+                  $ref: '#/components/examples/RoomNotFound'
+        '409':
+          $ref: '#/components/responses/BookingConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Bookings]
+      operationId: cancelBooking
+      summary: Cancel a booking (soft delete)
+      description: |
+        Sets status `Cancelled`, frees the room for those nights and writes an AuditLog `Cancelled`
+        entry. Idempotent: cancelling an already cancelled booking returns 204.
+        A booking whose stay has already started cannot be cancelled (409).
+      responses:
+        '204':
+          description: Cancelled (or already cancelled)
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/BookingNotFound'
+        '409':
+          $ref: '#/components/responses/BookingConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/guests/{id}/bookings:
+    get:
+      tags: [Guests]
+      operationId: getGuestBookings
+      summary: Booking history of a guest
+      description: Ordered by check-in descending. Owner guest, Staff or Admin.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Guest id
+          schema: { type: integer, format: int32, minimum: 1 }
+          example: 1
+        - name: status
+          in: query
+          required: false
+          description: Filter by booking status
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, format: int32, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          required: false
+          schema: { type: integer, format: int32, minimum: 1, maximum: 100, default: 20 }
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Page of bookings (possibly empty)
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingPage'
+              examples:
+                history:
+                  value:
+                    items:
+                      - id: 123
+                        guestId: 1
+                        roomId: 6
+                        roomNumber: '204'
+                        roomType: Deluxe
+                        checkIn: '2027-01-10'
+                        checkOut: '2027-01-13'
+                        nights: 3
+                        status: Confirmed
+                        totalAmount: 300.00
+                        currency: USD
+                        createdAt: '2027-01-02T09:15:22Z'
+                        updatedAt: '2027-01-02T09:15:22Z'
+                    page: 1
+                    pageSize: 20
+                    totalCount: 1
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Guest not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                guestNotFound:
+                  value:
+                    type: https://hotel-booking.example/problems/guest-not-found
+                    title: Guest not found
+                    status: 404
+                    detail: Guest 99 does not exist.
+                    code: guest_not_found
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Mock JWT from POST /api/auth/token (A-05). Validated for issuer, audience, lifetime and signature.
+
+  parameters:
+    BookingId:
+      name: id
+      in: path
+      required: true
+      description: Booking id
+      schema: { type: integer, format: int32, minimum: 1 }
+      example: 123
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Caller-supplied correlation id; generated when absent and echoed on the response (F-42).
+      schema: { type: string, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
+
+  headers:
+    CorrelationId:
+      description: Correlation id of this request (echoed or generated)
+      schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait before retrying
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    RoomType:
+      type: string
+      enum: [Standard, Deluxe, Suite]
+      description: Room type (A-03). Clients must tolerate new values.
+    BookingStatus:
+      type: string
+      enum: [Confirmed, Cancelled, CheckedIn, CheckedOut]
+      description: Confirmed and Cancelled in M1; CheckedIn / CheckedOut are set by staff flows (F-45). Clients must tolerate new values.
+    Money:
+      type: number
+      format: decimal
+      minimum: 0
+      multipleOf: 0.01
+
+    TokenRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+    TokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn, role]
+      properties:
+        accessToken: { type: string, description: Signed JWT. Keep in memory only. }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: Lifetime in seconds }
+        role: { type: string, enum: [Guest, Staff, Admin] }
+        guestId:
+          type: [integer, 'null']
+          format: int32
+          description: Guest id for Guest users; null for Staff/Admin.
+
+    AvailabilityResponse:
+      type: object
+      required: [checkIn, checkOut, nights, currency, rooms]
+      properties:
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        nights: { type: integer, minimum: 1, maximum: 30 }
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: USD }
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailableRoom'
+    AvailableRoom:
+      type: object
+      required: [roomId, roomNumber, roomType, nightlyRate, totalPrice]
+      properties:
+        roomId: { type: integer, format: int32 }
+        roomNumber: { type: string }
+        roomType: { $ref: '#/components/schemas/RoomType' }
+        nightlyRate:
+          $ref: '#/components/schemas/Money'
+          description: 100.00 (A-02). From M5 the average nightly rate of the Pricing quote.
+        totalPrice:
+          $ref: '#/components/schemas/Money'
+
+    CreateBookingRequest:
+      type: object
+      required: [roomId, checkIn, checkOut]
+      properties:
+        roomId: { type: integer, format: int32, minimum: 1 }
+        checkIn: { type: string, format: date, description: 'Today or later' }
+        checkOut: { type: string, format: date, description: 'After checkIn, at most 30 nights' }
+        guestId:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Staff/Admin only (F-45). A Guest sending another guest's id gets 403.
+    UpdateBookingRequest:
+      type: object
+      required: [roomId, checkIn, checkOut]
+      properties:
+        roomId: { type: integer, format: int32, minimum: 1 }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+
+    Booking:
+      type: object
+      required: [id, guestId, roomId, roomNumber, roomType, checkIn, checkOut, nights, status, totalAmount, currency, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int32 }
+        guestId: { type: integer, format: int32 }
+        roomId: { type: integer, format: int32 }
+        roomNumber: { type: string }
+        roomType: { $ref: '#/components/schemas/RoomType' }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        nights: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        totalAmount: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    BookingPage:
+      type: object
+      required: [items, page, pageSize, totalCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Booking' }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        totalCount: { type: integer, minimum: 0 }
+
+    ProblemDetails:
+      type: object
+      description: RFC 9457 problem details. Never contains stack traces or internals.
+      required: [type, title, status, traceId]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code:
+          type: string
+          description: Stable machine-readable code used by clients for i18n and branching (e.g. room_unavailable, booking_not_modifiable, concurrency_conflict).
+        traceId: { type: string, description: W3C trace id for support and log correlation }
+      additionalProperties: true
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Field name (camelCase) -> human-readable messages (English)
+              additionalProperties:
+                type: array
+                items: { type: string }
+            errorCodes:
+              type: object
+              description: Field name -> stable error codes, mapped to i18n keys by the SPA
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+  responses:
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetails'
+          examples:
+            checkoutBeforeCheckin:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: One or more validation errors occurred.
+                status: 400
+                code: validation_failed
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+                errors:
+                  checkOut: [Check-out must be after check-in.]
+                errorCodes:
+                  checkOut: [checkout_after_checkin]
+            stayTooLong:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: One or more validation errors occurred.
+                status: 400
+                code: validation_failed
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+                errors:
+                  checkOut: [Stays are limited to 30 nights.]
+                errorCodes:
+                  checkOut: [max_stay_exceeded]
+            checkinInPast:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: One or more validation errors occurred.
+                status: 400
+                code: validation_failed
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+                errors:
+                  checkIn: [Choose a check-in date from today onwards.]
+                errorCodes:
+                  checkIn: [checkin_in_past]
+    Unauthorized:
+      description: Missing, invalid or expired bearer token
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+          example: Bearer error="invalid_token"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            unauthorized:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                title: Unauthorized
+                status: 401
+                code: unauthorized
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    Forbidden:
+      description: Authenticated but not allowed (e.g. another guest's booking - IDOR protection)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            notYourBooking:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.4
+                title: Forbidden
+                status: 403
+                code: forbidden
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    BookingNotFound:
+      description: Booking not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            bookingNotFound:
+              $ref: '#/components/examples/BookingNotFound'
+    BookingConflict:
+      description: |
+        Conflict with the current state. Distinguish by `code`:
+        `room_unavailable` (overlap), `booking_not_modifiable` (cancelled, or stay already started),
+        `concurrency_conflict` (modified concurrently - reload and retry).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            roomUnavailable:
+              $ref: '#/components/examples/RoomUnavailable'
+            notModifiable:
+              value:
+                type: https://hotel-booking.example/problems/booking-not-modifiable
+                title: Booking can no longer be changed
+                status: 409
+                detail: Booking 123 is Cancelled.
+                code: booking_not_modifiable
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            concurrency:
+              value:
+                type: https://hotel-booking.example/problems/concurrency-conflict
+                title: Booking was modified by another request
+                status: 409
+                code: concurrency_conflict
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    TooManyRequests:
+      description: Rate limit exceeded (F-46, M4)
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            tooMany:
+              value:
+                type: https://tools.ietf.org/html/rfc6585#section-4
+                title: Too many requests
+                status: 429
+                code: rate_limited
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    ServerError:
+      description: Unexpected error; no internals disclosed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            serverError:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.6.1
+                title: An unexpected error occurred.
+                status: 500
+                code: internal_error
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+
+  examples:
+    ConfirmedBooking:
+      summary: A confirmed 3-night booking
+      value:
+        id: 123
+        guestId: 1
+        roomId: 6
+        roomNumber: '204'
+        roomType: Deluxe
+        checkIn: '2027-01-10'
+        checkOut: '2027-01-13'
+        nights: 3
+        status: Confirmed
+        totalAmount: 300.00
+        currency: USD
+        createdAt: '2027-01-02T09:15:22Z'
+        updatedAt: '2027-01-02T09:15:22Z'
+    RoomUnavailable:
+      summary: Overlapping booking exists
+      value:
+        type: https://hotel-booking.example/problems/room-unavailable
+        title: Room is not available for the requested dates
+        status: 409
+        detail: Room 204 is already booked for at least one night between 2027-01-10 and 2027-01-13.
+        code: room_unavailable
+        traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    RoomNotFound:
+      summary: Unknown room id
+      value:
+        type: https://hotel-booking.example/problems/room-not-found
+        title: Room not found
+        status: 404
+        detail: Room 999 does not exist.
+        code: room_not_found
+        traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    BookingNotFound:
+      summary: Unknown booking id
+      value:
+        type: https://hotel-booking.example/problems/booking-not-found
+        title: Booking not found
+        status: 404
+        detail: Booking 999 does not exist.
+        code: booking_not_found
+        traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01

@@ -1,0 +1,103 @@
+# ADR 0016: Edge protection - rate limiting, security headers, CORS and request limits
+
+- **Status:** Proposed - awaiting gate G2
+- **Date:** 2026-12-06
+- **Deciders:** Anton (approver), `arch-architecture-lead`
+- **Author:** `arch-security-architect` - **Consulted:** `arch-cloud-architect`, `devops-tech-leader`, `security-tech-leader`
+- **Issue:** F-32
+
+## Context and problem statement
+Availability search is anonymous (F-11 decision) and must be rate limited (B-18,
+F-46: e.g. 30 req/min per IP -> 429 + `Retry-After`). The YARP gateway (B-02,
+F-50) becomes the single entry point, but F-46 (M4) ships before the gateway
+(M5) and services must not rely on the gateway alone. We also need a consistent
+policy for security headers, CORS and request size so that every service and the
+SPA are protected the same way.
+
+## Decision drivers
+- OWASP API4 (resource consumption) and API6 (sensitive business flows: login, booking).
+- Defence in depth: protection survives gateway bypass or misconfiguration.
+- Built-in, allow-listed libraries only (`Microsoft.AspNetCore.RateLimiting`, YARP).
+- Honest client errors: RFC 7807 + `Retry-After`.
+- Local single-instance today, multi-instance cloud later.
+
+## Considered options
+| Option | Pros | Cons |
+|--------|------|------|
+| Rate limit in booking-api only | Ships in M4 without gateway | No protection for other services; DoS reaches the service |
+| Rate limit at gateway only | One place, protects all services | Bypass if service reachable directly; F-46 blocked until M5 |
+| **Both: gateway (coarse, per IP / per user) + service (endpoint-specific)** | Defence in depth; F-46 ships in M4; gateway adds global protection in M5 | Two configurations (shared policy names, tested) |
+| Redis-backed distributed limiter now | Correct across instances | Extra dependency for a single-instance local stack |
+
+## Decision outcome
+Chosen: **rate limiting at both gateway and service**, in-memory partitions now,
+Redis-backed limiter when running more than one instance (RR-10). Headers and
+CORS are set **at the gateway** for everything it serves; services add
+`no-store` and their own size limits.
+
+### 1. Rate-limit policies
+Partition key: authenticated `sub` when a valid token is present, otherwise client
+IP. Client IP is taken from `X-Forwarded-For` **only** when the request comes from
+the gateway (`ForwardedHeaders` with `KnownProxies`); the gateway overwrites the header.
+
+| Policy | Applies to | Limit (proposed) | Algorithm | Layer |
+|--------|------------|------------------|-----------|-------|
+| `auth-token` | `POST /api/auth/token` | 5/min per IP **and** 5/min per username | Fixed window | Service + gateway |
+| `availability-search` | `GET /api/rooms/availability` | 30/min per IP (anonymous), 60/min per user | Sliding window (6 segments) | Service (F-46) + gateway |
+| `pricing-quote` | `GET /api/prices/quote` | 60/min per IP/user | Sliding window | Gateway + pricing-api |
+| `booking-mutations` | `POST/PUT/DELETE /api/bookings*` | 10/min per user | Token bucket | Service |
+| `gdpr-export` | `GET /api/guests/{id}/export` | 3/hour per user | Fixed window | Service |
+| `global` | All gateway routes | 300/min per IP; 100 concurrent requests per instance | Sliding window + concurrency | Gateway |
+| `hub-connections` | `/hubs/*` | 5 concurrent connections per user | Concurrency | Service |
+
+Business cap (not a rate limit): max **5 active future bookings per guest** (API6, inventory hoarding).
+
+Rejection: **429** `ProblemDetails` (`type`, `title: "Too many requests"`, `traceId`) +
+`Retry-After: <seconds>`; the SPA shows a countdown and disables the search button.
+Rejections are logged as security events (partition key hashed for IPs) and counted as an OTel metric.
+
+### 2. Security headers (gateway, all responses)
+| Header | Value |
+|--------|-------|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` - **cloud / TLS only** (not sent on local HTTP) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+| `Cross-Origin-Resource-Policy` | `same-origin` |
+| `Cache-Control` | `no-store` on all `/api/*` responses except anonymous availability/quote (`private, max-age=0`) and static assets (hashed, immutable) |
+| Removed | `Server`, `X-Powered-By`, `X-AspNet-Version` |
+
+Swagger UI (Development only) gets a route-specific relaxed CSP; production CSP is never weakened globally.
+SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
+
+### 3. CORS
+- Compose and cloud: SPA and APIs are **same-origin** behind the gateway -> no CORS headers emitted.
+- Development only: allow `http://localhost:5173` (Vite) explicitly; methods `GET, POST, PUT, DELETE`; headers `Authorization, Content-Type, X-Correlation-ID`; expose `Location, Retry-After, X-Correlation-ID`; **no** `AllowCredentials`, never `*`.
+- Services behind the gateway emit no CORS headers at all.
+
+### 4. Request limits
+| Limit | Value |
+|-------|-------|
+| Request body (gateway + Kestrel) | 64 KB for `/api/*` (Kestrel default is ~30 MB) -> 413 |
+| Request headers total / single header | 32 KB / 8 KB; URL 4 KB |
+| JSON | `MaxDepth = 32`; unknown properties rejected on command DTOs |
+| Paging / ranges | `pageSize <= 100`; stay <= 30 nights; date window <= 18 months ahead |
+| Timeouts | Request timeout 30 s; Kestrel `RequestHeadersTimeout` 15 s; `MinRequestBodyDataRate` enforced (slowloris) |
+| SignalR | `MaximumReceiveMessageSize` 32 KB; client timeout 30 s |
+| Gateway routing | Explicit route allow-list; `/health/*` detail, `/metrics`, `/swagger`, broker / Mailpit / OTel UIs are not routed |
+
+## Consequences
+- Good: F-46 ships in M4 at the service and is reinforced in M5 at the gateway; brute force, scraping and hoarding are bounded; headers make XSS-to-token-theft and clickjacking harder.
+- Good: limits are configuration (`RateLimiting:*`), tuned by the k6 results (F-63) without code changes.
+- Bad: per-instance in-memory counters; IP partitioning is unfair behind NAT and bypassable from many IPs (RR-10); no WAF / bot protection.
+- Bad: strict CSP forbids inline scripts/styles - frontend must not rely on them (Vite production build complies).
+- Follow-ups: F-46 (service policies + IT for 429/`Retry-After`), F-50 (gateway policies, headers, CORS, route allow-list), F-66 (hub limits), F-62 (export limit), F-63 (load test validates thresholds), F-64 (rejection metrics).
+
+## Links
+- Requirements: B-02, B-13, B-18, B-17, B-20; R-01, R-03
+- Features: F-11, F-46, F-50, F-53, F-62, F-63, F-64, F-66
+- [Threat model](../../security/threat-model.md) T-04, T-06..T-09, T-14, T-15, T-22, T-25..T-27; RR-03, RR-10
+- [ASVS mapping](../../security/asvs-mapping.md) V3, V4, V12, V13; API4, API6, API8
+- Related: ADR 0014 (identity); gateway / deployment ADRs in the cloud architect's range (0010-0013)

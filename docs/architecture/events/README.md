@@ -1,0 +1,146 @@
+# Integration event contracts
+
+> **Owner:** `arch-software-architect` - **Reviewers:** `dev-tech-leader`, `arch-security-architect`
+> **AI-DLC:** Inception 2.8 Contract Design - **Issue:** F-32
+> **Status:** Proposed - awaiting gate **G2** - **Date:** 2026-12-06
+> Decisions: [ADR 0006](../adr/0006-async-messaging-with-outbox.md) (messaging),
+> [ADR 0007](../adr/0007-event-sourced-audit-and-cqrs.md) (event store).
+
+Integration events are the **published language** between services (B-23).
+They are introduced in M5; the mandatory scope (M0-M3) publishes nothing. The
+JSON Schemas in this folder are the source of truth; the C# records in
+`src/Booking.Contracts` must match them (a contract test validates serialised
+samples against these schemas in CI).
+
+## 1. Catalogue
+
+| Event | v | Producer | Consumers | Trigger | Schema |
+|-------|---|----------|-----------|---------|--------|
+| `BookingCreated` | 1 | booking | notification, analytics, loyalty, pricing, booking (realtime) | `POST /api/bookings` committed | [booking-created.v1](booking-created.v1.schema.json) |
+| `BookingDatesChanged` | 1 | booking | notification, analytics, loyalty, pricing, booking (realtime) | `PUT /api/bookings/{id}` changed dates and/or room | [booking-dates-changed.v1](booking-dates-changed.v1.schema.json) |
+| `BookingCancelled` | 1 | booking | notification, analytics, loyalty, pricing, booking (realtime) | `DELETE /api/bookings/{id}` on a non-cancelled booking | [booking-cancelled.v1](booking-cancelled.v1.schema.json) |
+| `GuestErased` | 1 | booking | notification, loyalty, pricing | `DELETE /api/guests/{id}` (GDPR, F-62) | [guest-erased.v1](guest-erased.v1.schema.json) |
+| `RoomInventoryChanged` | 1 | booking | analytics, pricing | Room added, re-typed, status changed (seed, staff, M7 second hotel) | [room-inventory-changed.v1](room-inventory-changed.v1.schema.json) |
+| `LoyaltyTierChanged` | 1 | loyalty | pricing, notification | Member tier promoted or demoted | [loyalty-tier-changed.v1](loyalty-tier-changed.v1.schema.json) |
+
+Shared envelope: [envelope.v1.schema.json](envelope.v1.schema.json).
+
+**Why the two extra events.** `RoomInventoryChanged`: analytics (occupancy %)
+and pricing (occupancy rules) need the number of rooms per hotel and type; this
+is event-carried state transfer so neither queries Booking's tables.
+`LoyaltyTierChanged`: pricing applies tier discounts and notification sends
+upgrade e-mails; both need the tier without calling Loyalty synchronously.
+Deliberately **not** published: guest profile or preference changes (no
+consumer - YAGNI) and fine-grained point movements (internal to Loyalty).
+
+**Naming note.** F-52 mentions `BookingConfirmed`. A booking is `Confirmed` at
+creation (no pending/payment step in scope), so the fact is `BookingCreated`.
+`BookingDatesChanged` also covers a room change in the same `PUT` (both are
+"the stay changed"); the previous values are included.
+
+## 2. Envelope
+
+Every message body on the wire is exactly this JSON (MassTransit configured
+with the raw JSON serializer, so the body is broker- and library-neutral):
+
+```json
+{
+  "eventId": "01938f6e-7c4a-7d2e-9b1f-3a2c5e8d9f10",
+  "eventType": "BookingCreated",
+  "version": 1,
+  "occurredAt": "2027-01-02T09:15:22.481Z",
+  "correlationId": "4f1c2a9e8b7d4c3a",
+  "causationId": null,
+  "producer": "booking",
+  "streamId": "booking-123",
+  "streamVersion": 1,
+  "data": { "...": "event specific" }
+}
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `eventId` | UUID (v7, time ordered) | Unique per event. **The idempotency key** for consumers. Also the AMQP `message-id`. |
+| `eventType` | string, PascalCase | Logical name, e.g. `BookingCreated` |
+| `version` | integer >= 1 | **Major** schema version of `data`. |
+| `occurredAt` | RFC 3339 UTC | When the fact happened (commit time in the producer) |
+| `correlationId` | string | The `X-Correlation-ID` of the originating HTTP request (B-05); propagated unchanged through every hop |
+| `causationId` | string or null | `eventId` of the message that caused this one (e.g. `LoyaltyTierChanged` caused by a `BookingCreated`); `null` when caused by an HTTP request |
+| `producer` | string | Logical service name: `booking`, `loyalty` |
+| `streamId` | string | Aggregate the event belongs to: `booking-{id}`, `guest-{id}`, `room-{id}`, `member-{guestId}` |
+| `streamVersion` | integer >= 1 | Position in that stream. Consumers use it to discard stale/out-of-order events |
+| `data` | object | Event-specific payload (see each schema) |
+
+**Data rules.** IDs are integers (as in the API). Dates are ISO `YYYY-MM-DD`
+(stay dates are hotel-local calendar dates); instants are UTC. Money is a JSON
+number with at most 2 decimals plus an ISO 4217 `currency`. **No PII**: only
+`guestId`; names, e-mail and phone stay in Booking (consumers that need contact
+details call `GET /internal/guests/{id}/contact`). `hotelId` is present from v1
+(defaults to `1`) so multi-property (M7) needs no new version.
+
+## 3. Versioning and compatibility
+
+| Change | Compatible? | Rule |
+|--------|-------------|------|
+| Add an optional field to `data` or envelope | Yes | Same `version`. Consumers are **tolerant readers**: ignore unknown fields (schemas do not set `additionalProperties: false`). |
+| Add a new enum value (e.g. booking status) | Conditionally | Consumers must handle unknown values with a safe default. Documented in the schema `description`. |
+| Remove / rename a field, change a type or meaning, make optional required | **No - breaking** | New major: `version: 2`, new exchange `...v2`. Producer publishes **v1 and v2 side by side** until every consumer has migrated (tracked in the ADR), then v1 is retired. Requires an ADR. |
+| New event type | Yes | New exchange; nobody is affected until they subscribe |
+
+Producers validate outgoing samples against the schema in CI (contract tests);
+consumers keep a sample-based test for each version they consume.
+
+## 4. Delivery semantics and idempotency
+
+- **Producer side:** transactional outbox (MassTransit EF Core outbox). The
+  event row is committed with the business change, then relayed. Guarantees
+  *at least once*, never "event without commit".
+- **Consumer side:** every consumer is idempotent:
+  1. **Inbox**: MassTransit `InboxState` keyed by `eventId` + consumer, in the
+     consumer's own database transaction (exactly-once *effect* per consumer).
+  2. **Natural keys**: e.g. `PointsLedger.SourceEventId` and
+     `Notifications.SourceEventId` are unique - a duplicate insert is a no-op.
+  3. **Stale-event guard**: read models store the last `streamVersion` applied
+     per stream and ignore anything older or equal.
+- **Ordering:** not guaranteed across redeliveries; the `streamVersion` guard
+  makes consumers order-insensitive for the same stream.
+- **Retries:** in-process retry (3 attempts, exponential with jitter), then
+  delayed redelivery (e.g. 10 s, 1 min, 5 min; needs the RabbitMQ delayed
+  message exchange plugin or MassTransit's scheduler - cloud architect), then
+  the `_error` queue. Unrecognised message types go to `_skipped`.
+- **Replay / rebuild:** downstream read models can be rebuilt from Booking's
+  catch-up feed `GET /internal/events?afterPosition=&limit=` (same envelope),
+  which serves the event store (ADR 0007).
+
+## 5. Routing (RabbitMQ)
+
+| Element | Convention | Example |
+|---------|------------|---------|
+| Virtual host | one per environment | `/hotel` |
+| Exchange (fanout, durable), one per event type and major version | `{producer}.{event-kebab}.v{major}` | `booking.booking-created.v1` |
+| Queue (quorum, durable), one per consumer service and event type | `{consumer}.{event-kebab}.v{major}` | `notification.booking-created.v1` |
+| Error / skipped queues | MassTransit conventions | `notification.booking-created.v1_error`, `..._skipped` |
+| Message headers | `message-id` = `eventId`, `content-type` = `application/json`, `correlation-id` = `correlationId` | - |
+
+Bindings (M5-M7):
+
+| Exchange | Bound queues |
+|----------|--------------|
+| `booking.booking-created.v1` | `notification.*`, `analytics.*`, `loyalty.*`, `pricing.*`, `booking.realtime-push` |
+| `booking.booking-dates-changed.v1` | same as above |
+| `booking.booking-cancelled.v1` | same as above |
+| `booking.guest-erased.v1` | `notification.guest-erased.v1`, `loyalty.guest-erased.v1`, `pricing.guest-erased.v1` |
+| `booking.room-inventory-changed.v1` | `analytics.room-inventory-changed.v1`, `pricing.room-inventory-changed.v1` |
+| `loyalty.loyalty-tier-changed.v1` | `pricing.loyalty-tier-changed.v1`, `notification.loyalty-tier-changed.v1` |
+
+`booking.realtime-push` is a single competing-consumer queue; the Booking
+instance that receives the event pushes it to SignalR, and the SignalR Redis
+backplane fans it out to every instance (M6, F-66).
+
+## 6. Domain events vs integration events
+
+The Booking event store (F-54) holds **domain events** with the same names.
+They are internal and may evolve with the domain (upcasters handle old shapes
+on replay). **Integration events** in this folder are a stable, public
+projection of them, mapped explicitly in the outbox writer. Keeping the two
+separate lets the domain model change without breaking other services.

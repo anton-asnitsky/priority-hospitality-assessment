@@ -1,0 +1,35 @@
+# API contracts
+
+> **Owner:** `arch-software-architect` with `dev-tech-leader` - **Status:** Proposed - awaiting gate **G2**
+
+| Artifact | Scope |
+|----------|-------|
+| [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 **draft** of the Booking service mandatory API (R-05..R-10 + `POST /api/auth/token`). Contract-first: F-31 makes `/swagger` match it; every API PR keeps it in sync. |
+| [`../architecture/events/`](../architecture/events/README.md) | Integration event JSON Schemas (M5+) |
+
+## Contract rules
+- **Backwards compatible by default:** new optional fields, new endpoints and new optional
+  query parameters are fine. Removing/renaming fields, tightening validation or changing
+  status-code semantics is breaking and needs an ADR plus a versioned path (`/api/v2/...`).
+- Clients must tolerate unknown enum values (`status`, `roomType`) and unknown fields.
+- Errors are always `application/problem+json` with `traceId` and a stable `code`.
+- Status-code decisions in this draft: `409` for every state conflict (overlap
+  `room_unavailable`, cancelled/started booking `booking_not_modifiable`, lost update
+  `concurrency_conflict`); `422` only for `Idempotency-Key` reuse; unknown room in a body -> `404 room_not_found`.
+
+## Planned endpoints (later milestones, additive - not in the draft yet)
+
+| Milestone | Feature | Endpoint | Service | Notes |
+|-----------|---------|----------|---------|-------|
+| M4 | F-41 | `GET /health/live`, `GET /health/ready` | every service | Not under `/api`; not routed publicly by the gateway except for probes |
+| M4 | F-45 | `GET /api/audit-log?entityType&entityId&from&to&page` | Booking | Admin only |
+| M5 | F-53 | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` | Pricing | Internal; per-night breakdown, `source`; default $100/night |
+| M5 | F-54 | `GET /api/bookings/{id}/history` | Booking | Replayed event stream of one booking (owner/staff) |
+| M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params |
+| M6 | F-62 | `GET /api/guests/{id}/export`, `DELETE /api/guests/{id}` | Booking (+ `GET /api/loyalty/members/{id}/export` in M7) | Export JSON; erase = anonymise PII, keep bookings/audit, publish `GuestErased` |
+| M6 | F-66 | SignalR hub `/hubs/bookings` (message `BookingStatusChanged`) | Booking | JWT via `access_token` query string on WebSocket upgrade |
+| M6 | F-68 | `GET /api/analytics/occupancy`, `/api/analytics/bookings/trend`, `/api/analytics/revenue` | Analytics | Staff/Admin |
+| M7 | F-70 | `GET/PUT /api/guests/{id}/preferences` | Booking | Owner or staff |
+| M7 | F-71 | `GET /api/loyalty/members/{guestId}`, `/ledger` | Loyalty | Owner or staff |
+| M7 | F-72 | `GET /api/hotels`; optional `hotelId` (default `1`) on availability and create | Booking | Mandatory behaviour unchanged |
+| M5 | internal | `GET /internal/guests/{id}/contact`, `/internal/rooms`, `/internal/events?afterPosition&limit` | Booking | Service-to-service only, never routed by the gateway |

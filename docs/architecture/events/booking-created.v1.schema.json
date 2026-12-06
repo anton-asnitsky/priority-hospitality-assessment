@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hotel-booking.example/schemas/events/booking-created.v1.schema.json",
+  "title": "BookingCreated v1",
+  "description": "A booking was created and is Confirmed. Producer: booking. Exchange: booking.booking-created.v1. Status: Proposed (gate G2).",
+  "allOf": [
+    { "$ref": "envelope.v1.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": { "const": "BookingCreated" },
+        "version": { "const": 1 },
+        "producer": { "const": "booking" },
+        "streamId": { "pattern": "^booking-[0-9]+$" },
+        "data": { "$ref": "#/$defs/data" }
+      }
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": [
+        "bookingId",
+        "hotelId",
+        "guestId",
+        "roomId",
+        "roomNumber",
+        "roomType",
+        "checkIn",
+        "checkOut",
+        "nights",
+        "status",
+        "totalAmount",
+        "currency",
+        "priceSource"
+      ],
+      "properties": {
+        "bookingId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "hotelId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId", "description": "Always 1 until multi-property (M7)." },
+        "guestId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "roomId": { "$ref": "envelope.v1.schema.json#/$defs/positiveId" },
+        "roomNumber": { "type": "string", "maxLength": 16 },
+        "roomType": { "$ref": "envelope.v1.schema.json#/$defs/roomType" },
+        "checkIn": { "$ref": "envelope.v1.schema.json#/$defs/date" },
+        "checkOut": { "$ref": "envelope.v1.schema.json#/$defs/date" },
+        "nights": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "status": { "const": "Confirmed" },
+        "totalAmount": { "$ref": "envelope.v1.schema.json#/$defs/money" },
+        "currency": { "$ref": "envelope.v1.schema.json#/$defs/currency" },
+        "priceSource": { "$ref": "envelope.v1.schema.json#/$defs/priceSource" },
+        "createdByRole": {
+          "type": "string",
+          "enum": ["Guest", "Staff", "Admin"],
+          "description": "Optional. Role of the actor (no user identity is published)."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "01938f6e-7c4a-7d2e-9b1f-3a2c5e8d9f10",
+      "eventType": "BookingCreated",
+      "version": 1,
+      "occurredAt": "2027-01-02T09:15:22.481Z",
+      "correlationId": "4f1c2a9e8b7d4c3a",
+      "causationId": null,
+      "producer": "booking",
+      "streamId": "booking-123",
+      "streamVersion": 1,
+      "data": {
+        "bookingId": 123,
+        "hotelId": 1,
+        "guestId": 1,
+        "roomId": 6,
+        "roomNumber": "204",
+        "roomType": "Deluxe",
+        "checkIn": "2027-01-10",
+        "checkOut": "2027-01-13",
+        "nights": 3,
+        "status": "Confirmed",
+        "totalAmount": 300.0,
+        "currency": "USD",
+        "priceSource": "PricingService",
+        "createdByRole": "Guest"
+      }
+    }
+  ]
+}
