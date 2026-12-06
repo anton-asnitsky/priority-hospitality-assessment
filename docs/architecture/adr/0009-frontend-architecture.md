@@ -68,7 +68,7 @@ because AntD styles components with CSS-in-JS.
 | Runtime CSS-in-JS + per-response nonce (`ConfigProvider csp={{ nonce }}`) | Supported by AntD | A static SPA has no per-request HTML: needs nginx to inject a fresh nonce into `index.html` and emit the matching CSP header for `/`; S3/CloudFront hosting would need edge compute |
 | Runtime CSS-in-JS + `style-src 'unsafe-inline'` | Zero effort | Weakens CSP (CSS injection / exfiltration); contradicts ADR 0016 and threat T-27 - **rejected** |
 
-**API client generation** (Kiota row added 2026-12-06 after Anton's question - open decision **D-15**)
+**API client generation** (Kiota row added 2026-12-06 after Anton's question - **D-15 decided by Anton 2026-12-06: Orval stays for the SPA**)
 
 | Option | Pros | Cons |
 |--------|------|------|
@@ -82,7 +82,7 @@ TanStack Query vs router loaders vs RTK Query (TanStack chosen); in-memory vs
 web storage (prohibited) vs `HttpOnly` cookie + BFF (rejected for now in
 [ADR 0014](0014-identity-and-access.md), RR-05).
 
-### Kiota evaluation (open decision D-15)
+### Kiota evaluation (D-15 - SPA part decided 2026-12-06: keep Orval)
 
 Anton asked (2026-12-06): *"OpenAPI: won't Kiota be a better choice for
 generating the API client?"* Facts checked 2026-12-06 (sources in Links):
@@ -111,7 +111,7 @@ handlers never see Kiota types; (3) resilience stays with
 `Microsoft.Extensions.Http.Resilience` (ADR 0008) - Kiota's default retry and
 redirect handlers are **not** attached, otherwise retries multiply and break the
 1 s budget. Fallback: a hand-written typed `HttpClient` (only 2-4 endpoints), which
-is what ADR 0008 assumes today. This ADR does not change until Anton decides D-15.
+is what ADR 0008 assumes today. Anton confirmed Orval for the SPA on 2026-12-06 (D-15); the Kiota C# proposal for service-to-service clients is decided at G2 with ADR 0008.
 
 ## Decision outcome
 

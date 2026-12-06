@@ -56,6 +56,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: Gate G1 (vision, scope, team formation) approved by Anton (Stage approval-handoff, 2026-12-06)
 - DECIDED: No MassTransit; messaging uses RabbitMQ with the official RabbitMQ.Client and an in-house transactional outbox/inbox behind IMessagePublisher / IIntegrationEventHandler (ADR 0006, D-01) (Human decision, 2026-12-06)
 - DECIDED: Ant Design (AntD) is the React component library (ADR 0009, D-13) (Human decision, 2026-12-06)
+- DECIDED: The React SPA API client is generated from OpenAPI with Orval (TanStack Query hooks, Zod, MSW); Kiota not used for the SPA (Human decision, 2026-12-06)
 
 ## Proposed (not decided)
 
