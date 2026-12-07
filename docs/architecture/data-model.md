@@ -16,8 +16,12 @@ does not block (A-04).
   `daterange("CheckIn", "CheckOut", '[)') && ...` and `"Status" <> 'Cancelled'` (its partial-index
   predicate). Any change to that constraint must change this function in the same migration.
 - `EXECUTE` is revoked from `PUBLIC` and granted to `booking_app` only (`GrantMatrixTests`).
-- Called from `AvailabilityQuery` with `FromSql` (parameterised); validation guarantees
-  `p_check_out > p_check_in` (an inverted range would raise an error in `daterange`).
+- Called from `AvailabilityQuery` with `FromSql` (parameterised). The API validates the dates; the
+  function also requires `p_check_in < p_check_out`, so equal, inverted or NULL dates return no rows
+  (not every room, and no `daterange` error).
+- Operators resolve through the caller's `search_path` (`pg_catalog` first; `booking_app` has no
+  `CREATE` anywhere). A `SET search_path` clause would stop inlining, so the function has none.
+- Follow-up: record `EXPLAIN (GENERIC_PLAN)` once Npgsql auto-prepare is switched on (ADR 0018).
 
 ### Plan (PostgreSQL 18.7, 12 rooms, 3,000 bookings, `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)`, 2026-12-07)
 

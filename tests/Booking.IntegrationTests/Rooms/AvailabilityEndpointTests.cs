@@ -102,6 +102,7 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     [InlineData("checkin=2032-01-10&checkout=2032-01-10", "checkOut", "checkout_after_checkin")]
     [InlineData("checkin=2032-01-10&checkout=2032-02-10", "checkOut", "max_stay_exceeded")]
     [InlineData("checkin=2020-01-10&checkout=2020-01-12", "checkIn", "checkin_in_past")]
+    [InlineData("checkin=2032-01-10&checkin=2032-01-11&checkout=2032-01-13", "checkIn", "invalid_format")]
     public async Task Invalid_dates_are_field_errors(string query, string field, string code)
     {
         using var client = _factory.CreateClient();
@@ -122,6 +123,19 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
         using var response = await client.GetAsync(new Uri("/api/rooms/availability?checkin=2032-05-10&checkout=2032-05-11", UriKind.Relative), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData("/api/rooms")]
+    [InlineData("/api/rooms/availability/x")]
+    [InlineData("/api/bookings")]
+    public async Task Only_the_search_itself_is_anonymous(string path)
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     private static async Task<JsonElement> SearchAsync(HttpClient client, string checkIn, string checkOut)

@@ -260,6 +260,7 @@ one whose revisit trigger fires, needs a new explicit acceptance.
 | T-11 BOLA / IDOR | Partial: rule `GuestAccess.CanAccess` + deny-by-default fallback policy in F-11; per-endpoint negative tests with F-14, F-16, F-45 | `GuestAccessTests` |
 | T-16 injection | Partial: FluentValidation pipeline at the use-case edge (decorators) and EF Core parameterised SQL in F-17; BannedApiAnalyzers with F-43 | `ValidationPipelineTests`, `StayDatesValidatorTests` |
 | T-17 internals in errors | Implemented in F-17: one exception handler, bare 500 `internal_error` (no `detail`, logged server-side), serializer messages off (`AllowInputFormatterExceptionMessages = false`), database errors translated without constraint names | `ErrorHandlingTests` (secret in exception message, malformed JSON) |
+| T-15 availability enumeration | Partial: F-12 anonymous by decision, no guest data in the response, parameterised `FromSql` over a `SECURITY INVOKER` routine (EXECUTE for `booking_app` only), 30-night cap; rate limit pending F-46, cache F-51 | `AvailabilityEndpointTests`, `GrantMatrixTests` |
 
 **Contradictions found and fixed at consolidation**
 

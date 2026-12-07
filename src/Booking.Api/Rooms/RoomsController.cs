@@ -24,8 +24,8 @@ public sealed class RoomsController(IQueryHandler<SearchAvailability, Availabili
     [ProducesResponseType<AvailabilityResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> SearchAvailability(
-        [FromQuery(Name = "checkin")] string? checkIn,
-        [FromQuery(Name = "checkout")] string? checkOut,
+        [FromQuery(Name = "checkin")] string[]? checkIn,
+        [FromQuery(Name = "checkout")] string[]? checkOut,
         CancellationToken cancellationToken)
     {
         var errors = new List<FieldError>();
@@ -40,8 +40,16 @@ public sealed class RoomsController(IQueryHandler<SearchAvailability, Availabili
         return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
     }
 
-    private static DateOnly ParseDate(string? value, string field, List<FieldError> errors)
+    private static DateOnly ParseDate(string[]? values, string field, List<FieldError> errors)
     {
+        if (values is { Length: > 1 })
+        {
+            // checkin=A&checkin=B is ambiguous: refuse it rather than silently pick one.
+            errors.Add(new FieldError(field, "invalid_format", "Give the date once."));
+            return default;
+        }
+
+        var value = values is { Length: 1 } ? values[0] : null;
         if (string.IsNullOrWhiteSpace(value))
         {
             errors.Add(new FieldError(field, "required", "Choose a date."));

@@ -220,7 +220,7 @@ START TRANSACTION;
 DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207073559_AddAvailableRoomsFunction') THEN
-    CREATE OR REPLACE FUNCTION public.available_rooms(p_hotel_id integer, p_check_in date, p_check_out date)
+    CREATE FUNCTION public.available_rooms(p_hotel_id integer, p_check_in date, p_check_out date)
     RETURNS SETOF public."Rooms"
     LANGUAGE sql
     STABLE
@@ -228,7 +228,8 @@ BEGIN
     AS $fn$
         SELECT r.*
         FROM public."Rooms" AS r
-        WHERE r."HotelId" = p_hotel_id
+        WHERE p_check_in < p_check_out
+          AND r."HotelId" = p_hotel_id
           AND r."Status" = 'Active'
           AND NOT EXISTS (
               SELECT 1

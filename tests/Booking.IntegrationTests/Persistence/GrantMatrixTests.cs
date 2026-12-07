@@ -57,26 +57,21 @@ public class GrantMatrixTests(PostgresFixture database)
         tables.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData("booking_app", true)]
-    [InlineData("public", false)]
-    public async Task Only_booking_app_may_execute_available_rooms(string role, bool expected)
+    [Fact]
+    public async Task Only_the_owner_and_booking_app_may_execute_available_rooms()
     {
         await using var context = database.CreateMigratorContext();
 
-        // Grantee 0 is PUBLIC: its default EXECUTE grant was revoked (ADR 0018 rule 6).
-        var granted = await context.Database
-            .SqlQuery<bool>($"""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-                    WHERE p.oid = 'public.available_rooms(integer, date, date)'::regprocedure
-                      AND a.privilege_type = 'EXECUTE'
-                      AND a.grantee = CASE WHEN {role} = 'public' THEN 0::oid ELSE (SELECT oid FROM pg_roles WHERE rolname = {role}) END
-                ) AS "Value"
+        // PUBLIC (grantee 0) lost its default EXECUTE (ADR 0018 rule 6); any extra grantee fails here.
+        var grantees = await context.Database
+            .SqlQuery<string>($"""
+                SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS "Value"
+                FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                WHERE p.oid = 'public.available_rooms(integer, date, date)'::regprocedure AND a.privilege_type = 'EXECUTE'
                 """)
-            .SingleAsync(TestContext.Current.CancellationToken);
+            .ToListAsync(TestContext.Current.CancellationToken);
 
-        granted.ShouldBe(expected);
+        grantees.ShouldBe(["booking_app", "booking_migrator"], ignoreOrder: true);
     }
 
     [Fact]
