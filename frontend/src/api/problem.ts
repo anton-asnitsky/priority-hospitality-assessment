@@ -22,8 +22,16 @@ export class ApiError extends Error {
   readonly problem: ApiProblem | undefined;
   /** `X-Correlation-ID` sent with the request, shown in error banners for support. */
   readonly correlationId: string;
+  /** Seconds from a 429's `Retry-After` header (ADR 0016), when the server sent one. */
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(kind: ApiErrorKind, status: number, correlationId: string, problem?: ApiProblem) {
+  constructor(
+    kind: ApiErrorKind,
+    status: number,
+    correlationId: string,
+    problem?: ApiProblem,
+    retryAfterSeconds?: number,
+  ) {
     // Never the server's text: messages reach consoles and telemetry; the UI maps `code` to its own copy.
     super(kind === 'http' ? `HTTP ${String(status)} ${problem?.code ?? 'unknown_error'}` : `Request failed (${kind})`);
     this.name = 'ApiError';
@@ -31,6 +39,7 @@ export class ApiError extends Error {
     this.status = status;
     this.problem = problem;
     this.correlationId = correlationId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 
   /** Stable machine-readable code, e.g. `room_unavailable`; `network_error` / `timeout` without an answer. */

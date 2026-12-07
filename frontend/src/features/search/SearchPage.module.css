@@ -1,0 +1,111 @@
+/* Mobile-first (R-23): one column at 360 px; the form becomes one row and results a 2-3 column grid from 768 px. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.intro {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.submit {
+  inline-size: 100%;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.resultsHeading {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.summary {
+  margin: 0;
+  min-block-size: 1.5em;
+}
+
+.alert {
+  margin: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.roomTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.roomType {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.price {
+  margin: 0;
+  margin-block-end: auto;
+}
+
+.perNight {
+  color: var(--ant-color-text-secondary);
+  font-size: var(--ant-font-size-sm);
+}
+
+.empty {
+  padding-block: 24px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+@media (min-width: 768px) {
+  .form {
+    grid-template-columns: 1fr 1fr auto;
+    align-items: start;
+  }
+
+  /* Lines the button up with the inputs, below the labels. */
+  .submit {
+    inline-size: auto;
+    margin-block-start: 1.5em;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  }
+}

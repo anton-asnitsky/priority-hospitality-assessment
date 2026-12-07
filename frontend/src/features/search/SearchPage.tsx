@@ -1,12 +1,113 @@
+import { keepPreviousData } from '@tanstack/react-query';
+import { Alert } from 'antd';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+import { useSearchAvailability } from '../../api/generated/rooms/rooms.ts';
+import { fieldErrorCodes } from '../../api/problem.ts';
+import { queryKeys } from '../../api/queryKeys.ts';
+import { stayDatesSchema, type StayDates } from '../../shared/forms/stayDates.ts';
+import { errorMessage } from '../../shared/lib/errors.ts';
+import { hotelToday } from '../../shared/lib/hotelTime.ts';
+import { RoomResults } from './RoomResults.tsx';
+import { SearchForm } from './SearchForm.tsx';
+import styles from './SearchPage.module.css';
+import { useBookRoom } from './useBookRoom.ts';
 
-/** Route placeholder from F-20; the page itself arrives with its own feature (see the copy below). */
+/**
+ * `/search` (F-21, R-20): the stay lives in the URL (`?checkin=&checkout=`), so results survive a refresh, can be
+ * shared, and back/forward works (frontend.md section 2). Searching is anonymous; booking needs a guest session.
+ */
 export function SearchPage() {
-  const { t } = useTranslation();
+  const { t } = useTranslation('search');
+  const [params, setParams] = useSearchParams();
+  const today = useMemo(() => hotelToday(), []);
+
+  const checkIn = params.get('checkin') ?? '';
+  const checkOut = params.get('checkout') ?? '';
+  const hasStay = checkIn !== '' || checkOut !== '';
+  const stay = useMemo<StayDates | null>(() => (hasStay ? { checkIn, checkOut } : null), [hasStay, checkIn, checkOut]);
+  const stayValid = useMemo(() => stay !== null && stayDatesSchema(today).safeParse(stay).success, [stay, today]);
+
+  const availability = useSearchAvailability(
+    { checkin: checkIn, checkout: checkOut },
+    {
+      query: {
+        queryKey: queryKeys.availability(checkIn, checkOut),
+        enabled: stayValid,
+        staleTime: 15_000,
+        // Keeps the previous cards on screen while a refresh after a 409 runs.
+        placeholderData: (previous, previousQuery) =>
+          previousQuery?.queryKey[1] === checkIn && previousQuery.queryKey[2] === checkOut
+            ? keepPreviousData(previous)
+            : undefined,
+      },
+    },
+  );
+  const booking = useBookRoom(stay ?? { checkIn, checkOut });
+  const serverErrors = useMemo(() => fieldErrorCodes(availability.error), [availability.error]);
+
+  const onSearch = (dates: StayDates) => {
+    booking.clearFailure();
+    setParams({ checkin: dates.checkIn, checkout: dates.checkOut });
+    if (dates.checkIn === checkIn && dates.checkOut === checkOut) void availability.refetch();
+  };
+
+  const results = availability.data;
+  const failure = booking.failure;
+
   return (
-    <>
-      <h1>{t('pages.search')}</h1>
-      <p>{t('placeholder.search')}</p>
-    </>
+    <div className={styles.page}>
+      <h1 className={styles.title}>{t('title')}</h1>
+      <p className={styles.intro}>{t('intro')}</p>
+      <SearchForm
+        // A new URL (back/forward, a shared link) starts the form from that stay.
+        key={`${checkIn}|${checkOut}`}
+        today={today}
+        initial={stay}
+        serverErrors={serverErrors}
+        searching={availability.isFetching}
+        onSearch={onSearch}
+      />
+
+      {stayValid && (
+        <section aria-labelledby="results-heading" className={styles.results}>
+          <h2 id="results-heading" className={styles.resultsHeading}>
+            {t('results.heading')}
+          </h2>
+          <p aria-live="polite" className={styles.summary}>
+            {results && results.rooms.length > 0
+              ? t('results.summary', { count: results.rooms.length, nights: results.nights })
+              : ''}
+          </p>
+          {booking.access === 'notGuest' && (
+            <Alert type="info" showIcon title={t('room.guestsOnly')} className={styles.alert} />
+          )}
+          {failure && (
+            <Alert
+              type="error"
+              showIcon
+              role="alert"
+              className={styles.alert}
+              title={
+                failure.error.code === 'room_unavailable' && failure.room
+                  ? t('roomTaken', { number: failure.room.roomNumber })
+                  : `${t('bookingFailed')} ${errorMessage(failure.error)}`
+              }
+              closable={{ onClose: booking.clearFailure }}
+            />
+          )}
+          <RoomResults
+            data={results}
+            error={availability.error}
+            isPending={availability.isPending}
+            onRetry={() => void availability.refetch()}
+            access={booking.access}
+            pendingRoomId={booking.pendingRoomId}
+            onBook={booking.book}
+          />
+        </section>
+      )}
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { useIssueToken } from '../../api/generated/auth/auth.ts';
 import { errorMessage } from '../../shared/lib/errors.ts';
 import { FormField } from '../../shared/ui/FormField.tsx';
@@ -22,8 +22,8 @@ export function LoginPage() {
   const issueToken = useIssueToken();
 
   const schema = z.object({
-    username: z.string().trim().min(1, t('required.username')),
-    password: z.string().min(1, t('required.password')),
+    username: z.string().check(z.trim(), z.minLength(1, t('required.username'))),
+    password: z.string().check(z.minLength(1, t('required.password'))),
   });
   type Values = z.infer<typeof schema>;
   const { control, handleSubmit } = useForm<Values>({

@@ -74,6 +74,26 @@ describe('apiFetch', () => {
     expect(fieldErrorCodes(apiError)).toEqual({ checkIn: 'checkin_in_past' });
   });
 
+  it.each([
+    ['30', 30],
+    ['Wed, 21 Oct 2026 07:28:00 GMT', undefined],
+    [null, undefined],
+  ])('reads Retry-After %s on a 429 as %s seconds', async (header, expected) => {
+    server.use(
+      http.get('*/api/rooms/availability', () =>
+        HttpResponse.json(
+          { status: 429, code: 'rate_limited' },
+          { status: 429, headers: header ? { 'Retry-After': header } : {} },
+        ),
+      ),
+    );
+
+    const error = (await apiFetch('/api/rooms/availability').catch((e: unknown) => e)) as ApiError;
+
+    expect(error.code).toBe('rate_limited');
+    expect(error.retryAfterSeconds).toBe(expected);
+  });
+
   it('marks 5xx and network failures as transient', async () => {
     server.use(
       http.get('*/api/down', () => new HttpResponse('oops', { status: 503 })),

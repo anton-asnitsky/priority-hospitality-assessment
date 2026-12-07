@@ -1,0 +1,49 @@
+/* Styled from AntD's CSS variables so the native input matches the themed controls (logical properties: RTL-ready). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.label {
+  color: var(--ant-color-text);
+  font-weight: 500;
+}
+
+.input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--ant-control-height, 44px);
+  padding-inline: 11px;
+  font: inherit;
+  font-size: var(--ant-font-size);
+  color: var(--ant-color-text);
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+}
+
+.input:hover {
+  border-color: var(--ant-color-primary);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 1px;
+}
+
+.invalid,
+.invalid:hover {
+  border-color: var(--ant-color-error);
+}
+
+.hint {
+  color: var(--ant-color-text-secondary);
+  font-size: var(--ant-font-size-sm);
+}
+
+.error {
+  color: var(--ant-color-error);
+  font-size: var(--ant-font-size-sm);
+}

@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { AppProviders } from '../app/providers/AppProviders.tsx';
@@ -17,4 +17,15 @@ export function renderApp(path: string) {
     </AppProviders>,
   );
   return { ...view, router, client, user };
+}
+
+/** Signs in on the login page with a demo account (the password is `<user>-demo`). */
+export async function signIn(
+  user: ReturnType<typeof renderApp>['user'],
+  username: string,
+  password = `${username}-demo`,
+) {
+  await user.type(await screen.findByLabelText('User name'), username);
+  await user.type(screen.getByLabelText('Password'), password);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
 }

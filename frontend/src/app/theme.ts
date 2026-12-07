@@ -12,6 +12,10 @@ export const theme: ThemeConfig = {
   token: {
     // Deep teal: 4.5:1 or better against white text (WCAG 2.2 AA).
     colorPrimary: '#0b6e69',
+    // AntD's default error red (#ff4d4f, about 3.3:1) and secondary text (45% black, about 3.4:1) fail 4.5:1 for
+    // inline validation messages and hints; these darker values pass on white and on the layout grey.
+    colorError: '#c62828',
+    colorTextSecondary: 'rgba(0, 0, 0, 0.65)',
     borderRadius: 8,
     // 44 px touch targets on phones (R-23, frontend.md section 10).
     controlHeight: 44,
