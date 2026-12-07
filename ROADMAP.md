@@ -64,8 +64,8 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-40 | Full-stack Docker containerisation | Should | 1 | 2026-12-07 | 2026-12-07 | 0.35 | DevOps | [#22](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/22) | ✅ |
-| F-41 | Health check endpoints (live / ready) | Should | 0.5 | 2026-12-07 | | | DevOps | [#23](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/23) | 🟨 |
-| F-42 | Structured logging with correlation IDs | Should | 1 | | | | DevOps | [#24](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/24) | ⬜ |
+| F-41 | Health check endpoints (live / ready) | Should | 0.5 | 2026-12-07 | 2026-12-07 | 0.45 | DevOps | [#23](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/23) | ✅ |
+| F-42 | Structured logging with correlation IDs | Should | 1 | 2026-12-07 | | | DevOps | [#24](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/24) | 🟨 |
 | F-43 | CI/CD: security scans, images to GHCR, release | Should | 1 | | | | DevOps | [#25](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/25) | ⬜ |
 | F-44 | API integration & E2E test suites | Should | 2 | | | | Dev | [#26](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/26) | ⬜ |
 | F-45 | Role-based access (Guest / Staff / Admin) | Should | 1 | | | | Security | [#27](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/27) | ⬜ |
@@ -139,3 +139,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-33 coverage merged (PR #79): ReportGenerator HTML + job summaries for backend and frontend; CI fails if Domain or Application drops under 80 % lines or the frontend under its floors; baseline in `docs/quality/coverage.md` (backend 97.3 %, frontend 95.7 % lines) |
 | 2026-12-07 | F-34 SQL script merged (PR #80): tests prove a database built from `db/scripts/booking.sql` equals the migrated one and re-applying changes nothing; `/health/ready` checks the database (503 when down or unmigrated). **M3 complete: all mandatory scope delivered** |
 | 2026-12-07 | F-40 containers merged (PR #81): `docker compose up -d --build --wait` runs db, migrate (`db/scripts/booking.sql`), booking-api and frontend with health checks, non-root read-only containers and loopback ports; no committed signing key (ephemeral per start); opt-in Swagger UI (`SWAGGER_UI=true`, Anton); CI `compose-smoke` drives the stack end to end |
+| 2026-12-07 | F-41 health checks merged (PR #82): `/health/live` stays 200 while `/health/ready` turns 503 when the database stops and recovers when it returns; CI `compose-smoke` proves it on the real stack |

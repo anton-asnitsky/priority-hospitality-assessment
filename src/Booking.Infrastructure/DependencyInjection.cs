@@ -31,7 +31,7 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(configuration);
 
         // The audit interceptor reads the acting user; the API registers ICurrentUser (none in tools and tests).
-        services.AddScoped(provider => new AuditInterceptor(provider.GetService<ICurrentUser>()));
+        services.AddScoped(provider => new AuditInterceptor(provider.GetService<ICurrentUser>(), provider.GetService<ICorrelationContext>()));
         services.AddDbContext<BookingDbContext>((provider, options) =>
         {
             var connectionString = configuration.GetConnectionString(BookingDbConnectionName)

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace Booking.IntegrationTests.Persistence;
 
 /// <summary>The API on the test container's database, connected as <c>booking_app</c> (ADR 0018 rule 8).</summary>
-public sealed class BookingApiFactory(PostgresFixture database) : WebApplicationFactory<Program>
+public class BookingApiFactory(PostgresFixture database) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

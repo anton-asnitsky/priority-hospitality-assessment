@@ -41,6 +41,21 @@ echo "$headers" | grep -qi '^x-content-type-options: nosniff' || fail "no X-Cont
 
 expect 200 GET "$api/health/ready"
 
+# F-42: X-Correlation-ID is echoed and appears on booking-api's JSON log line for the request.
+cid="smoke-$(date +%s)-$$"
+curl -sS -D "$tmp/headers" -o /dev/null -H "X-Correlation-ID: $cid" "$base/api/rooms/availability?checkin=2030-01-01&checkout=2030-01-02"
+grep -qi "^x-correlation-id: $cid" "$tmp/headers" || fail "X-Correlation-ID was not echoed"
+echo "ok  X-Correlation-ID echoed"
+if command -v docker > /dev/null 2>&1; then
+  sleep 1
+  line=$(docker compose logs --no-log-prefix booking-api | grep "\"correlation.id\":\"$cid\"" | tail -n 1)
+  [ -n "$line" ] || fail "no booking-api log line carries correlation.id $cid"
+  echo "$line" | jq -e '."@t" and ."@mt" and .RequestPath == "/api/rooms/availability" and ."service.name" == "booking-api"' > /dev/null \
+    || fail "booking-api log line is not the expected JSON: $line"
+  case "$line" in *checkin=*) fail "the request log line contains the query string" ;; esac
+  echo "ok  JSON log line with correlation.id"
+fi
+
 checkin=$(date -u -d '+30 days' +%F 2>/dev/null || date -u -v+30d +%F)
 checkout=$(date -u -d '+32 days' +%F 2>/dev/null || date -u -v+32d +%F)
 expect 200 GET "$base/api/rooms/availability?checkin=$checkin&checkout=$checkout"
@@ -59,5 +74,13 @@ expect 200 GET "$base/api/bookings/$booking"
 expect 204 DELETE "$base/api/bookings/$booking"
 expect 200 GET "$base/api/bookings/$booking"
 [ "$(jq -r '.status' "$tmp/body")" = "Cancelled" ] || fail "booking $booking is not Cancelled"
+
+# F-42 / T-43: after login and booking, no token or e-mail address may appear in booking-api's logs.
+if command -v docker > /dev/null 2>&1; then
+  logs=$(docker compose logs --no-log-prefix booking-api)
+  if echo "$logs" | grep -Eq 'eyJ[A-Za-z0-9_-]+\.'; then fail "booking-api logs contain a JWT"; fi
+  if echo "$logs" | grep -Eq '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}'; then fail "booking-api logs contain an e-mail address"; fi
+  echo "ok  no tokens or e-mail addresses in booking-api logs"
+fi
 
 echo "compose smoke test passed"

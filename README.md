@@ -157,7 +157,7 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
-| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel), a restart, and a non-root check |
+| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, a restart, and a non-root check |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
 
@@ -254,6 +254,18 @@ Every error is an RFC 9457 `application/problem+json` response with a stable `co
 (see `docs/api/openapi.yaml`). Validation errors are `ValidationProblemDetails`: `errors` holds the messages
 and `errorCodes` the stable codes per camelCase field (for example `checkOut: [checkout_after_checkin]`).
 Unexpected failures are a 500 `internal_error` without details; the exception is in the server log under the same `traceId`.
+
+### Logs and correlation IDs
+
+The API writes one compact JSON (CLEF) object per line to stdout (`docker compose logs booking-api`).
+Every line carries `service.name` and, inside a request, `correlation.id`. Send `X-Correlation-ID`
+(1 to 64 letters, digits or hyphens) to choose the id; anything else is replaced by a new UUIDv7. The
+response always echoes the id in `X-Correlation-ID`, errors included, and audit rows store it in
+`AuditLog.CorrelationId`. Each request is logged once with method, path (no query string), status and
+duration; health probes are logged at `Verbose`, so they stay out of the default output. Levels are set
+in the `Serilog` section of `appsettings.json` (or `Serilog__MinimumLevel__Default` in compose). Keep the
+`Microsoft.AspNetCore` override at `Warning` or higher outside Development: its `Information` lines log full
+URLs, query strings included.
 
 Stay dates are checked against "today" in the hotel's time zone, `Hotel__TimeZone` (IANA id, default
 `Asia/Jerusalem` in `appsettings.json`, D-09). The API refuses to start when the zone is missing or unknown.

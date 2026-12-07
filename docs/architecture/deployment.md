@@ -455,6 +455,8 @@ sequenceDiagram
 
 In core mode (no gateway), booking-api's own middleware performs the accept-or-generate step, so the behaviour is identical. Inbound IDs are validated so that log injection is not possible. Every log record carries `correlation.id` through Serilog's `LogContext` (`Enrich.FromLogContext`); `AuditLog.CorrelationId` stores the same value (F-18).
 
+**Implemented in F-42 (core mode):** `Booking.Api/Observability/CorrelationId.cs` is the first middleware: it accepts or generates the id, echoes it on every response (errors included), tags `Activity.Current` and pushes `correlation.id` into the `LogContext`. `ICorrelationContext` (Application) hands the id to the `AuditInterceptor`, which falls back to the trace id outside a request. `LoggingSetup.cs` configures Serilog: compact JSON to stdout, `service.name=booking-api`, levels from the `Serilog` configuration section, and one request line (`HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed} ms`, path without query string; `Verbose` for `/health/*`, `Error` for 5xx). The compose connection string sets `GSS Encryption Mode=Disable` so Npgsql does not attempt GSS encryption, whose failed probe printed a non-JSON `libgssapi_krb5` line on stderr. The OTLP log sink, trace/metric exporters and the collector follow in F-64; the problem body keeps `traceId` and the correlation id travels in the response header, as `openapi.yaml` specifies.
+
 ### 7.3 Sampling, retention, privacy
 
 | Environment | Sampling | Retention |
