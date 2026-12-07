@@ -22,7 +22,7 @@ internal sealed class SearchAvailabilityValidator : AbstractValidator<SearchAvai
     public SearchAvailabilityValidator(IHotelClock clock) => Include(new StayDatesValidator<SearchAvailability>(clock));
 }
 
-internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability, IPricingProvider pricing)
+internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability, IPricingProvider pricing, IAvailabilityCache cache)
     : IQueryHandler<SearchAvailability, AvailabilityResult>
 {
     /// <summary>The currency of an empty result, when no room was priced (A-02).</summary>
@@ -37,16 +37,26 @@ internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability,
             return Result.Failure<AvailabilityResult>(ValidationError.For("checkOut", stay.Error));
         }
 
-        var rooms = await availability.FindAvailableRoomsAsync(Room.DefaultHotelId, stay.Value, cancellationToken);
+        var result = await cache.GetOrCreateAsync(
+            Room.DefaultHotelId,
+            stay.Value,
+            token => SearchAsync(query, stay.Value, token),
+            cancellationToken);
+        return Result.Success(result);
+    }
+
+    private async ValueTask<AvailabilityResult> SearchAsync(SearchAvailability query, StayPeriod stay, CancellationToken cancellationToken)
+    {
+        var rooms = await availability.FindAvailableRoomsAsync(Room.DefaultHotelId, stay, cancellationToken);
         var offers = new List<AvailableRoom>(rooms.Count);
         var currency = DefaultCurrency;
         foreach (var room in rooms)
         {
-            var quote = await pricing.QuoteAsync(room.RoomType, stay.Value, cancellationToken);
+            var quote = await pricing.QuoteAsync(room.RoomType, stay, cancellationToken);
             currency = quote.Currency;
             offers.Add(new AvailableRoom(room.Id, room.RoomNumber, room.RoomType, quote.NightlyRate, quote.Total));
         }
 
-        return Result.Success(new AvailabilityResult(query.CheckIn, query.CheckOut, stay.Value.Nights, currency, offers));
+        return new AvailabilityResult(query.CheckIn, query.CheckOut, stay.Nights, currency, offers);
     }
 }

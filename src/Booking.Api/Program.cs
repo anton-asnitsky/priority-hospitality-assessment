@@ -7,6 +7,7 @@ using Booking.Api.Observability;
 using Booking.Application;
 using Booking.Application.Abstractions;
 using Booking.Infrastructure;
+using Booking.Infrastructure.Caching;
 using Booking.Infrastructure.Health;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -40,6 +41,12 @@ builder.Services.AddSingleton<BookingDatabaseHealthCheck>();
 builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
     .AddCheck<BookingDatabaseHealthCheck>(BookingDatabaseHealthCheck.Name, tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
+if (CachingSetup.UsesRedis(builder.Configuration))
+{
+    // Degraded, never Unhealthy: without Redis the search is slower but correct (ADR 0013, P5).
+    builder.Services.AddHealthChecks().AddCheck<RedisCacheHealthCheck>(
+        RedisCacheHealthCheck.Name, failureStatus: HealthStatus.Degraded, tags: ["ready"], timeout: TimeSpan.FromSeconds(1));
+}
 
 var app = builder.Build();
 
