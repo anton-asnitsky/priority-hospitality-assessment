@@ -6,6 +6,7 @@ using Booking.Application.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -15,6 +16,7 @@ namespace Booking.Api.Auth;
 public static class AuthSetup
 {
     public const string TokenRateLimitPolicy = "auth-token";
+    public const string AvailabilitySearchRateLimitPolicy = "availability-search";
 
     public static IServiceCollection AddMockAuthentication(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
@@ -45,6 +47,11 @@ public static class AuthSetup
             .ValidateOnStart();
         services.AddOptions<AuthTokenRateLimitOptions>()
             .Bind(configuration.GetSection(AuthTokenRateLimitOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<AvailabilitySearchRateLimitOptions>()
+            .Bind(configuration.GetSection(AvailabilitySearchRateLimitOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -113,8 +120,27 @@ public static class AuthSetup
                     QueueLimit = 0,
                 });
             });
+            // F-46: anonymous search is partitioned by client IP (the forwarded-headers middleware has already
+            // replaced the proxy's address with the browser's, ADR 0016 section 1); a signed-in caller by user id,
+            // with a higher limit. Sliding window, so a burst at a window edge cannot double the rate.
+            limiter.AddPolicy(AvailabilitySearchRateLimitPolicy, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<IOptions<AvailabilitySearchRateLimitOptions>>().Value;
+                var userId = context.RequestServices.GetRequiredService<ICurrentUser>().UserId;
+                var (key, permits) = userId is { } id
+                    ? ($"user:{id}", limits.UserPermitLimit)
+                    : ($"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}", limits.AnonymousPermitLimit);
+                return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = permits,
+                    Window = TimeSpan.FromSeconds(limits.WindowSeconds),
+                    SegmentsPerWindow = limits.SegmentsPerWindow,
+                    QueueLimit = 0,
+                });
+            });
             limiter.OnRejected = async (context, _) =>
             {
+                LogRejection(context.HttpContext);
                 TimeSpan? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : null;
                 var result = TooManyRequests(context.HttpContext, retryAfter);
                 await result.ExecuteResultAsync(new ActionContext { HttpContext = context.HttpContext });
@@ -157,6 +183,20 @@ public static class AuthSetup
             ProblemDetails = { Status = status, Extensions = { ["code"] = code } },
         });
     }
+
+    /// <summary>
+    /// ADR 0016: a rejection is a security event. The client is logged as a short SHA-256 prefix of its address
+    /// (or user id), enough to correlate a flood without storing the IP.
+    /// </summary>
+    private static void LogRejection(HttpContext httpContext)
+    {
+        var policy = httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "global";
+        var client = httpContext.RequestServices.GetRequiredService<ICurrentUser>().UserId?.ToString()
+            ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var hash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(client)))[..12];
+        var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Booking.Api.RateLimiting");
+        RateLimitLog.Rejected(logger, policy, httpContext.Request.Method, httpContext.Request.Path, hash);
+    }
 }
 
 /// <summary>Endpoint policies (ADR 0014 section 4); resource ownership is checked by the use cases (<see cref="GuestAccess"/>).</summary>
@@ -165,4 +205,10 @@ public static class AuthPolicies
     public const string GuestOrAbove = nameof(GuestOrAbove);
     public const string StaffOrAdmin = nameof(StaffOrAdmin);
     public const string AdminOnly = nameof(AdminOnly);
+}
+
+internal static partial class RateLimitLog
+{
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rate limit {Policy} rejected {Method} {Path} for client {ClientHash}")]
+    public static partial void Rejected(ILogger logger, string policy, string method, string path, string clientHash);
 }

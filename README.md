@@ -159,7 +159,7 @@ Every pull request to `main`, every push to `main` and a weekly scheduled run (M
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
-| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
+| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `security-scan` | gitleaks over the full git history (`.gitleaks.toml`; reviewed findings in `.gitleaksignore`), Trivy misconfiguration scan of the Dockerfiles, Trivy vulnerability scan of the NuGet and npm lock files (HIGH/CRITICAL with a fix fails). Scanner binaries are pinned and checksum-verified in `scripts/ci/install-scanners.sh` |
 | `codeql (csharp, javascript-typescript, actions)` | CodeQL `security-extended`; results under the repository's Security tab |
@@ -263,6 +263,13 @@ so 5 wrong passwords lock that demo user out for up to a minute (accepted demo r
 Active rooms that are free for every night, priced at $100 per night (A-02). Check-in may be at most
 18 months ahead and a stay at most 30 nights. It is backed by the
 database function `available_rooms` (plan and rules in `docs/architecture/data-model.md`).
+
+The search is rate limited (F-46, ADR 0016): 30 searches a minute per client IP, or 60 a minute per user
+when signed in, in a sliding window. Past that the API answers 429 `rate_limited` with `Retry-After`, and
+the search page says how long to wait and keeps Retry disabled, counting down, until then. Behind the frontend's nginx the client IP is the browser's:
+booking-api trusts `X-Forwarded-For` only from the frontend's fixed address on the `edge` network
+(`FRONTEND_EDGE_IP`, `ForwardedHeaders__KnownProxies__0`) and takes only the last hop; with no trusted
+proxy configured the header is ignored. Limits are set under `RateLimiting:AvailabilitySearch`.
 
 ### Booking a room
 

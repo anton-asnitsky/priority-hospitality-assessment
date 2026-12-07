@@ -87,6 +87,10 @@ services:
       # Swagger UI at http://localhost:5080/swagger over the approved contract (F-31). Off by default;
       # turn it on with SWAGGER_UI=true in .env or `SWAGGER_UI=true docker compose up -d`.
       ApiDocs__Enabled: ${SWAGGER_UI:-false}
+      # Only the frontend's nginx may name the browser's address in X-Forwarded-For (ADR 0016, F-46), so the
+      # per-IP limits (search 30/min, sign-in 5/min) count each browser, not the proxy. Calls on port 5080
+      # come from Docker's gateway and are limited as that one address.
+      ForwardedHeaders__KnownProxies__0: ${FRONTEND_EDGE_IP:-172.28.250.10}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
       - "127.0.0.1:${API_PORT:-5080}:8080"
@@ -128,7 +132,10 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
-    networks: [edge]
+    networks:
+      edge:
+        # Fixed, so booking-api can trust exactly this proxy (ForwardedHeaders__KnownProxies above).
+        ipv4_address: ${FRONTEND_EDGE_IP:-172.28.250.10}
     read_only: true
     # Writable only where nginx needs it: its pid/cache in /tmp and the config rendered from the template.
     tmpfs: ["/tmp:uid=101,gid=101", "/etc/nginx/conf.d:uid=101,gid=101"]
@@ -141,7 +148,11 @@ services:
 
 networks:
   # The only network the browser-facing tier joins (frontend; gateway later).
-  edge: {}
+  edge:
+    ipam:
+      # Change EDGE_SUBNET and FRONTEND_EDGE_IP together if this range is taken on your machine.
+      config:
+        - subnet: ${EDGE_SUBNET:-172.28.250.0/24}
   # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
   internal: {}
 

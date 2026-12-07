@@ -11,6 +11,7 @@
     "emptyHint": "Try other dates.",
     "error": "We could not load the rooms.",
     "retry": "Retry",
+    "retryIn": "Retry in {{seconds}} s",
     "rateLimited": "Too many searches. Wait {{seconds}} seconds and try again.",
     "rateLimitedNoWait": "Too many searches. Wait a moment and try again."
   },

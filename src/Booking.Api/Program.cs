@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Booking.Api.Auth;
 using Booking.Api.Docs;
+using Booking.Api.Edge;
 using Booking.Api.Errors;
 using Booking.Api.Observability;
 using Booking.Application;
@@ -15,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Structured JSON logs with the correlation id on every line (F-42).
 builder.AddJsonLogging();
 builder.Services.AddCorrelationId();
+builder.Services.AddTrustedProxies(builder.Configuration);
 
 builder.Services
     .AddApplication()
@@ -44,7 +46,10 @@ var app = builder.Build();
 // Fail at start-up when the hotel time zone is missing or unknown (D-09), not on the first request.
 app.Services.GetRequiredService<IHotelClock>();
 
-// First: every response, error and log line of the request carries X-Correlation-ID (F-42).
+// Before anything reads the client address (logs, rate limits): only a trusted proxy may set it (ADR 0016, F-46).
+app.UseForwardedHeaders();
+
+// Then: every response, error and log line of the request carries X-Correlation-ID (F-42).
 app.UseCorrelationId();
 app.UseRequestLogging();
 

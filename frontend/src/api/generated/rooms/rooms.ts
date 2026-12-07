@@ -91,7 +91,9 @@ export const getSearchAvailabilityUrl = (params: SearchAvailabilityParams) => {
  * Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
- * Rate limited from M4 (F-46) -> 429.
+ * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
+ * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
+ * answer is 429 `rate_limited` with `Retry-After` in seconds.
  * @summary Rooms free for every night of the requested stay
  */
 export const searchAvailability = async (
@@ -141,7 +143,9 @@ export type SearchAvailabilityQueryError = ErrorType<
  * Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
- * Rate limited from M4 (F-46) -> 429.
+ * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
+ * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
+ * answer is 429 `rate_limited` with `Retry-After` in seconds.
  * @summary Rooms free for every night of the requested stay
  */
 export function useSearchAvailability<
@@ -167,7 +171,9 @@ export function useSearchAvailability<
  * Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
- * Rate limited from M4 (F-46) -> 429.
+ * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
+ * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
+ * answer is 429 `rate_limited` with `Retry-After` in seconds.
  * @summary Rooms free for every night of the requested stay
  */
 export function useSearchAvailability<
@@ -193,7 +199,9 @@ export function useSearchAvailability<
  * Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
- * Rate limited from M4 (F-46) -> 429.
+ * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
+ * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
+ * answer is 429 `rate_limited` with `Retry-After` in seconds.
  * @summary Rooms free for every night of the requested stay
  */
 export function useSearchAvailability<
@@ -211,7 +219,9 @@ export function useSearchAvailability<
  * Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
- * Rate limited from M4 (F-46) -> 429.
+ * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
+ * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
+ * answer is 429 `rate_limited` with `Retry-After` in seconds.
  * @summary Rooms free for every night of the requested stay
  */
 export function useSearchAvailability<

@@ -1,10 +1,12 @@
 using System.Globalization;
+using Booking.Api.Auth;
 using Booking.Api.Errors;
 using Booking.Application.Abstractions;
 using Booking.Application.Rooms;
 using Booking.Application.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Booking.Api.Rooms;
 
@@ -21,8 +23,10 @@ public sealed class RoomsController(IQueryHandler<SearchAvailability, Availabili
     /// </summary>
     [HttpGet("availability")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthSetup.AvailabilitySearchRateLimitPolicy)]
     [ProducesResponseType<AvailabilityResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SearchAvailability(
         [FromQuery(Name = "checkin")] string[]? checkIn,
         [FromQuery(Name = "checkout")] string[]? checkOut,

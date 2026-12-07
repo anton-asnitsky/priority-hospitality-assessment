@@ -73,3 +73,24 @@ public sealed class AuthTokenRateLimitOptions
     [Range(1, 3_600)]
     public int WindowSeconds { get; set; } = 60;
 }
+
+/// <summary>
+/// ADR 0016 policy <c>availability-search</c> (F-46, B-18), section <c>RateLimiting:AvailabilitySearch</c>: a sliding
+/// window per client IP for anonymous callers and per user (<c>sub</c>) for signed-in ones.
+/// </summary>
+public sealed class AvailabilitySearchRateLimitOptions
+{
+    public const string SectionName = "RateLimiting:AvailabilitySearch";
+
+    [Range(1, 100_000)]
+    public int AnonymousPermitLimit { get; set; } = 30;
+
+    [Range(1, 100_000)]
+    public int UserPermitLimit { get; set; } = 60;
+
+    [Range(1, 3_600)]
+    public int WindowSeconds { get; set; } = 60;
+
+    [Range(1, 60)]
+    public int SegmentsPerWindow { get; set; } = 6;
+}

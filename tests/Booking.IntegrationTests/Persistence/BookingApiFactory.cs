@@ -15,6 +15,9 @@ public class BookingApiFactory(PostgresFixture database) : WebApplicationFactory
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseSetting("ConnectionStrings:BookingDb", database.AppConnectionString);
         builder.UseSetting("RateLimiting:AuthToken:PermitLimit", "1000");
+        // Every test client shares one address; the F-46 limits have their own tests (AvailabilityRateLimitTests).
+        builder.UseSetting("RateLimiting:AvailabilitySearch:AnonymousPermitLimit", "100000");
+        builder.UseSetting("RateLimiting:AvailabilitySearch:UserPermitLimit", "100000");
     }
 
     /// <summary>A client with a bearer token of a demo user (passwords: <c>&lt;user&gt;-demo</c>).</summary>

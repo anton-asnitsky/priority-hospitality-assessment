@@ -129,14 +129,18 @@ describe('/search', () => {
       http.get('*/api/rooms/availability', () => {
         calls += 1;
         return calls === 1
-          ? problem(429, { code: 'rate_limited' }, { 'Retry-After': '30' })
+          ? problem(429, { code: 'rate_limited' }, { 'Retry-After': '2' })
           : HttpResponse.json(availability([...twoRooms]));
       }),
     );
     const { user } = renderApp(searchPath);
 
-    expect(await screen.findByText('Too many searches. Wait 30 seconds and try again.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Too many searches. Wait 2 seconds and try again.')).toBeInTheDocument();
+    // Retry stays disabled, counting down, until Retry-After has passed (ADR 0016).
+    expect(screen.getByRole('button', { name: 'Retry in 2 s' })).toBeDisabled();
+    const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 });
+    expect(retry).toBeEnabled();
+    await user.click(retry);
 
     expect(await screen.findByText('2 rooms available for 3 nights')).toBeInTheDocument();
   });

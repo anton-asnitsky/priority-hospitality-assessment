@@ -151,7 +151,8 @@ would need a third-party `connect-src`, is not used ([ADR 0012](0012-observabili
 - Good: limits are configuration (`RateLimiting:*`), tuned by the k6 results (F-63) without code changes.
 - Bad: per-instance in-memory counters; IP partitioning is unfair behind NAT and bypassable from many IPs (RR-10); no WAF / bot protection.
 - Bad: strict CSP forbids inline scripts/styles - frontend must not rely on them (Vite production build complies; Ant Design complies only in `zeroRuntime` mode with extracted CSS - an extra build step, see section 2).
-- Follow-ups: F-46 (service policies + IT for 429/`Retry-After`), F-50 (gateway policies, headers, CORS, route allow-list), F-66 (hub limits), F-62 (export limit), F-63 (load test validates thresholds), F-64 (rejection metrics).
+- Implemented in F-46 (booking-api): `availability-search` as above (`RateLimiting:AvailabilitySearch`), the trusted-proxy rule of section 1 for the compose nginx (`ForwardedHeaders:KnownProxies`, `ForwardLimit = 1`, header ignored when no proxy is configured), and rejections logged as a warning with the policy and a hashed partition. `booking-mutations` stays with the business cap follow-up.
+- Follow-ups: F-50 (gateway policies, headers, CORS, route allow-list), F-66 (hub limits), F-62 (export limit), F-63 (load test validates thresholds), F-64 (rejection metrics).
 
 ## Links
 - Requirements: B-02, B-13, B-18, B-17, B-20; R-01, R-03
