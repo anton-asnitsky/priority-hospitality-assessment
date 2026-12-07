@@ -116,6 +116,9 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
             ["DELETE /api/bookings/{id}"] = AuthPolicies.GuestOrAbove,
             ["GET /api/guests/{id}/bookings"] = AuthPolicies.GuestOrAbove,
             ["GET /api/audit-log"] = AuthPolicies.AdminOnly,
+            // F-52: service-to-service (ADR 0014 section 6); never routed by the gateway.
+            ["POST /internal/auth/token"] = Anonymous,
+            ["GET /internal/guests/{id}/contact"] = "Internal.GuestsContact",
             ["* /health/live"] = Anonymous,
             ["* /health/ready"] = Anonymous,
 

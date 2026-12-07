@@ -63,7 +63,8 @@ rate-limit partition; identity never comes from headers ([threat model](../../se
 | `gdpr-export` | `GET /api/guests/{id}/export` | 3/hour per user | Fixed window | Service |
 | `global` | All gateway routes | 300/min per IP; 100 concurrent requests per instance | Sliding window + concurrency | Gateway |
 | `hub-connections` | `/hubs/*` | 5 concurrent connections per user | Concurrency | Service |
-| `internal` | booking-api `/internal/*` (never routed by the gateway) | 600/min per service client (`sub` of the service token) | Token bucket | Service |
+| `internal` (F-52: `internal-client`) | booking-api `/internal/*` (never routed by the gateway) | 600/min per service client (`client_id` of the service token; `sub` is `client:{id}`) | Token bucket (burst 600, one token every 100 ms) | Service |
+| `internal-token` (F-52) | `POST /internal/auth/token` (anonymous, client credentials) | 30/min per caller address | Fixed window | Service |
 | `browser-telemetry` | `POST /otlp/v1/logs` - only if the optional browser telemetry is switched on ([ADR 0012](0012-observability-opentelemetry.md) section 7); `POST` with `Content-Type: application/json` only, `Authorization` and cookies stripped before forwarding | 30/min per IP, 8 KB body | Fixed window | Gateway |
 
 Business cap (not a rate limit): max **5 active future bookings per guest** (API6, inventory hoarding).

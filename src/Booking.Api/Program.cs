@@ -3,6 +3,7 @@ using Booking.Api.Auth;
 using Booking.Api.Docs;
 using Booking.Api.Edge;
 using Booking.Api.Errors;
+using Booking.Api.Internal;
 using Booking.Api.Observability;
 using Booking.Application;
 using Booking.Application.Abstractions;
@@ -23,7 +24,9 @@ builder.Services.AddTrustedProxies(builder.Configuration);
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
-    .AddMockAuthentication(builder.Configuration, builder.Environment);
+    .AddMockAuthentication(builder.Configuration, builder.Environment)
+    // F-52: client-credentials service tokens for /internal/* (ADR 0014 section 6).
+    .AddServiceAuthentication(builder.Configuration, builder.Environment);
 
 // Errors are RFC 9457 ProblemDetails with code + traceId and no exception details (F-17).
 builder.Services.AddApiErrorHandling();

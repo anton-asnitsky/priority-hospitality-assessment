@@ -16,3 +16,9 @@ description = "PBKDF2 hashes of the documented demo users (A-05) in the API sett
 condition = "AND"
 paths = ['''^src/Booking\.Api/appsettings\.json$''']
 regexes = ['''^AQAAAAIAAYagAAAAE[A-Za-z0-9+/]{60,}={0,2}$''']
+
+[[allowlists]]
+description = "SHA-256 of the documented dev-only service client secret dev-only-notification-client (F-52); not a secret"
+condition = "AND"
+paths = ['''^(compose\.yaml|\.env\.example|src/Booking\.Api/Internal/ServiceAuth\.cs)$''']
+regexes = ['''b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629''']

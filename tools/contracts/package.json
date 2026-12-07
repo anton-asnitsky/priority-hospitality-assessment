@@ -4,7 +4,7 @@
   "description": "Pinned CI tooling for API contract linting (OpenAPI via Redocly CLI, AsyncAPI via @asyncapi/cli). See ADR 0019.",
   "engines": { "node": ">=24" },
   "scripts": {
-    "lint:openapi": "redocly lint ../../docs/api/openapi.yaml --config ../../redocly.yaml",
+    "lint:openapi": "redocly lint ../../docs/api/openapi.yaml ../../docs/api/booking-internal.yaml --config ../../redocly.yaml",
     "lint:asyncapi": "asyncapi validate ../../docs/api/asyncapi.yaml --fail-severity error",
     "lint": "npm run lint:openapi && npm run lint:asyncapi"
   },

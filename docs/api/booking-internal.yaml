@@ -1,0 +1,210 @@
+openapi: 3.1.0
+info:
+  title: Grand Hotel - Booking Service internal API
+  version: 1.0.0
+  summary: Service-to-service endpoints of booking-api (`/internal/*`, F-52).
+  description: |
+    Provider-owned contract of booking-api's **internal** endpoints (ADR 0014 section 6, D-15). Consumers generate
+    their clients from this file (notification-worker: Kiota C#). An integration test fails when a mapped
+    `/internal/*` route and this file disagree; the public `openapi.yaml` never lists these routes.
+
+    - Reachable only on the internal Docker network (and booking-api's loopback port 5080 for local checks). The
+      gateway's route allow-list and the SPA's nginx proxy never forward `/internal/*` (T-51).
+    - Every call except the token request needs a **service token**: an ES256 JWT from the same mock issuer as
+      user tokens, but with `aud=booking-internal`, `sub=client:{id}`, `client_id` and space-separated `scope`.
+      User tokens (`aud=priority-hospitality-api`) are refused here (401) and service tokens are refused on
+      `/api/*` (401), so neither can be replayed across the boundary.
+    - Client secrets live only in the calling service; booking-api keeps a SHA-256 hash per client
+      (`ServiceAuth:Clients:{id}:SecretSha256`) and the scopes the client may request.
+    - Errors of the token endpoint follow RFC 6749 section 5.2; all other errors are RFC 9457 problem details
+      with a stable `code`, as in the public API.
+  contact:
+    name: Architecture team (arch-software-architect)
+  license:
+    name: Proprietary - assessment use
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://booking-api:8080
+    description: Internal Docker network (compose services such as notification-worker).
+tags:
+  - name: ServiceAuth
+    description: Client-credentials tokens for internal callers
+  - name: Guests
+    description: Guest data for internal consumers (data minimised)
+security:
+  - serviceToken: []
+
+paths:
+  /internal/auth/token:
+    post:
+      tags: [ServiceAuth]
+      operationId: issueServiceToken
+      summary: Issue a service token (OAuth 2.0 client credentials)
+      description: |
+        RFC 6749 section 4.4. Without `scope` the token carries every scope the client is allowed; asking for a
+        scope outside that list is `invalid_scope`. Unknown client and wrong secret are indistinguishable
+        (`invalid_client`). Client credentials go in the form body only (HTTP Basic is not supported by this mock
+        issuer). Rate limited per caller address (30 per minute by default).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ServiceTokenRequest'
+      responses:
+        '200':
+          description: 'Token issued (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTokenResponse'
+        '400':
+          description: '`invalid_request`, `unsupported_grant_type` or `invalid_scope`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+        '401':
+          description: '`invalid_client`: unknown client or wrong secret'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /internal/guests/{id}/contact:
+    get:
+      tags: [Guests]
+      operationId: getGuestContact
+      summary: Contact details of a guest for a notification
+      description: |
+        Scope `guests.contact`. Returns only what an e-mail needs (T-51). Each read is logged with the client id
+        and guest id, never the contact itself. Rate limited per client (600 per minute by default).
+      security:
+        - serviceToken: [guests.contact]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Guest id (UUIDv7, ADR 0017)
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: "The guest's contact (`Cache-Control: no-store`)"
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuestContact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: '`guest_not_found`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    serviceToken:
+      type: oauth2
+      description: Service token from `POST /internal/auth/token` (`aud=booking-internal`).
+      flows:
+        clientCredentials:
+          tokenUrl: /internal/auth/token
+          scopes:
+            guests.contact: Read a guest's e-mail and first name (notification-worker)
+
+  headers:
+    NoStore:
+      description: Responses carry credentials or personal data and are never cached.
+      schema: { type: string, const: no-store }
+    RetryAfter:
+      description: Seconds until a new request may succeed.
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    ServiceTokenRequest:
+      type: object
+      required: [grant_type, client_id, client_secret]
+      properties:
+        grant_type: { type: string, const: client_credentials }
+        client_id: { type: string, maxLength: 64 }
+        client_secret: { type: string, maxLength: 256, writeOnly: true }
+        scope:
+          type: string
+          maxLength: 256
+          description: Space-separated scopes; empty or absent = every scope the client is allowed.
+    ServiceTokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, scope]
+      properties:
+        access_token: { type: string, description: ES256 JWT }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Lifetime in seconds (300 by default) }
+        scope: { type: string, description: Space-separated granted scopes }
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, invalid_client, unsupported_grant_type, invalid_scope]
+    GuestContact:
+      type: object
+      required: [guestId, email, firstName]
+      additionalProperties: false
+      properties:
+        guestId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        firstName: { type: string }
+    ProblemDetails:
+      type: object
+      description: RFC 9457 problem details, as in the public API.
+      required: [type, title, status, traceId]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        code: { type: string, description: 'Stable code: unauthorized, forbidden, guest_not_found, rate_limited' }
+        traceId: { type: string }
+      additionalProperties: true
+
+  responses:
+    Unauthorized:
+      description: No token, an invalid one, or a user token (`code` `unauthorized`)
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: Service token without the required scope (`code` `forbidden`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    TooManyRequests:
+      description: Rate limit exceeded (ADR 0016)
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'

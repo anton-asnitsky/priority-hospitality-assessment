@@ -19,7 +19,7 @@ public static class AuthSetup
     public const string AvailabilitySearchRateLimitPolicy = "availability-search";
 
     /// <summary>The partition a request was counted in, kept so a rejection logs the same client.</summary>
-    private const string PartitionItem = "rate-limit-partition";
+    internal const string PartitionItem = "rate-limit-partition";
 
     /// <summary>Random per process: logged client keys cannot be reversed by hashing every IPv4 address.</summary>
     private static readonly byte[] LogKey = RandomNumberGenerator.GetBytes(32);
@@ -183,7 +183,7 @@ public static class AuthSetup
         };
     }
 
-    private static async Task WriteProblemAsync(HttpContext httpContext, int status, string code)
+    internal static async Task WriteProblemAsync(HttpContext httpContext, int status, string code)
     {
         httpContext.Response.StatusCode = status;
         var problems = httpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
