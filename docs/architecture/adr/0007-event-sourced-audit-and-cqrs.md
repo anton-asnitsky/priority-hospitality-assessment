@@ -149,6 +149,23 @@ the security architect in [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
 - Neutral: switching an inline projection to async later is a configuration of
   the projector, not a redesign.
 
+## Implementation notes
+
+- **F-18 (M1, 2026-12-07):** the `AuditLog` projection ships ahead of the event
+  store. `Booking` raises domain events (`BookingCreated`); `AuditInterceptor`
+  (a `SaveChangesInterceptor` in `Booking.Infrastructure/Auditing`) turns each
+  pending event into an `AuditLog` row in the same `SaveChanges`, records the
+  acting user (`sub`) and the trace id, then clears the events so a retried save
+  (deadlock retry in `BookingStore`) writes each row once. A failed save rolls the
+  row back with the change. `Changes` holds ids, dates and amounts only. An event
+  type with no projection throws, so a new event cannot skip the audit silently.
+  F-14/F-15 add `BookingUpdated` / `BookingCancelled`; the event store and the
+  outbox (B-21, B-22) reuse the same events later.
+  Caveats (DBA review): only a context built through DI has the interceptor, so
+  test fixtures and the design-time factory write bookings without audit rows;
+  and a retry must reuse the same tracked context, because the events are
+  cleared when the rows are added, not when the save commits.
+
 ## Links
 
 - [`../services.md`](../services.md) sections 5, 8.4; [`../events/README.md`](../events/README.md)
