@@ -47,6 +47,19 @@ JWKS), header stripping and forwarded addresses, correlation ids, security heade
 the SPA's own CSP kept), the three rate limits, CORS and start-up validation. In CI, `compose-smoke` also runs
 the whole smoke test through port 8080 in full mode and `scripts/gateway-smoke.sh`.
 
+**Notification worker** (F-52): `tests/Notification.UnitTests` covers the EN/HE templates (subjects, ISO dates,
+invariant amounts, Hebrew right-to-left, HTML encoding), envelope reading (malformed, foreign producer or version,
+missing members, unknown event type), the use case with fakes (send and log, duplicate, unknown guest, failed send),
+the Kiota contact client and token provider on a stub handler (token only for booking-api's host, scheme and port;
+caching; 404 = unknown guest), the queues against `asyncapi.yaml`, and the layering rule.
+`tests/Notification.IntegrationTests` runs the worker with `WebApplicationFactory` against real PostgreSQL 18,
+RabbitMQ 4.4 (the committed broker definitions) and Mailpit: booking events become one EN + HE e-mail each even when
+delivered twice; an unknown guest is logged as skipped; a failing lookup is retried through a delay tier; a message
+that keeps failing, or a malformed one, reaches `notification.dead-letter` with its reason; the broker user cannot
+publish booking events or declare other services' queues; the database role has exactly its grants; the committed
+`db/scripts/notification.sql` builds the same schema twice; the inbox clean-up keeps recent rows. In CI,
+`scripts/messaging-smoke.sh` checks the same path on the full compose stack, including a broker outage.
+
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
 
@@ -90,6 +103,7 @@ journeys run serially because the token endpoint allows five sign-ins a minute p
 | Suite | Command |
 |-------|---------|
 | API integration | `dotnet test tests/Booking.IntegrationTests` (Docker) |
+| Notification worker | `dotnet test tests/Notification.UnitTests` and `dotnet test tests/Notification.IntegrationTests` (Docker) |
 | E2E | `docker compose up -d --build --wait`, then `cd frontend && npx playwright install chromium && npm run e2e` |
 
 `E2E_BASE_URL` points the journeys at another URL. In CI the journeys run in the `compose-smoke` job

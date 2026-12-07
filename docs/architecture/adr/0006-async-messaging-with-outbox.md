@@ -165,6 +165,11 @@ service is registered - the mandatory scope runs without a broker.
   (inside the delivery), then delay tiers 10 s, 1 min, 5 min, then DLQ (alert
   `DLQ > 0`). SMTP and contact-lookup failures follow this path.
 - Inbox rows older than 30 days are purged (longer than any redelivery window).
+- Implementation (F-52 part 3): `ConsumerTopology` declares the objects above per consumer; `RabbitMqConsumerHost`
+  consumes with prefetch 16 and one dispatch at a time per channel, resolves `IMessageHandler` per delivery in its own
+  DI scope, and republishes failures with publisher confirms before acking (a failed republish nacks with requeue, so
+  nothing is lost). `PermanentMessageException` skips the retries. The inbox (`ProcessedMessages`) and the effects live
+  in the consumer's own database (`notification`), not in `BuildingBlocks.Messaging`.
 
 ```mermaid
 flowchart LR

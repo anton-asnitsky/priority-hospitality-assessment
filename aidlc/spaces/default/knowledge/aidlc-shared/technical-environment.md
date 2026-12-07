@@ -53,7 +53,8 @@ NuGet with Central Package Management (`Directory.Packages.props`); npm.
   Messaging (bonus): **RabbitMQ** via the official **`RabbitMQ.Client` 7.x**
   (Apache-2.0 / MPL-2.0) with an in-house transactional outbox / inbox
   (`BuildingBlocks.Messaging`, ADR 0006). **No MassTransit** (human decision,
-  2026-12-06). Mock SMTP (bonus): **Mailpit**.
+  2026-12-06). Mock SMTP (bonus): **Mailpit**, sent with **MailKit** (MIT; F-52 - `System.Net.Mail.SmtpClient`
+  is not recommended by Microsoft for new code). Kiota CLI pinned in `dotnet-tools.json` (`scripts/generate-clients.sh`).
   Contracts: **OpenAPI 3.1** (`docs/api/openapi.yaml`) for HTTP and **AsyncAPI 3.0**
   (`docs/api/asyncapi.yaml`, ADR 0019) for events, payloads as JSON Schema; both linted in CI
   (`@asyncapi/cli` pinned, CI only).

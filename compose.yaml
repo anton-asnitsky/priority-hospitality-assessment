@@ -20,6 +20,9 @@ services:
       # Read by db/init/01-create-databases.sh (least-privilege roles, ADR 0018).
       BOOKING_MIGRATOR_PASSWORD: ${BOOKING_MIGRATOR_PASSWORD:-dev-only-booking-migrator}
       BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:-dev-only-booking}
+      # Read by db/init/02-create-notification-database.sh (F-52) on a new volume.
+      NOTIFICATION_MIGRATOR_PASSWORD: ${NOTIFICATION_MIGRATOR_PASSWORD:-dev-only-notification-migrator}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-dev-only-notification}
     ports:
       # Loopback only: reachable from this machine (psql, IDE, tests), never from the network.
       - "127.0.0.1:${DB_PORT:-5432}:5432"
@@ -107,7 +110,7 @@ services:
       # `dev-only-notification-client` (.env.example shows how to compute a new pair).
       ServiceAuth__Clients__notification__SecretSha256: ${NOTIFICATION_CLIENT_SECRET_SHA256:-b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629}
       ServiceAuth__Clients__notification__Scopes__0: guests.contact
-      # booking-api refuses that published hash outside Development unless this is true (proposed residual RR-19).
+      # booking-api refuses that published hash outside Development unless this is true (accepted residual RR-19).
       # Set NOTIFICATION_CLIENT_SECRET(_SHA256) in .env and ALLOW_DEMO_CLIENT_SECRET=false for anything but a local demo.
       ServiceAuth__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
     ports:
@@ -274,6 +277,7 @@ services:
     environment:
       RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}
       RABBITMQ_BOOKING_PASSWORD: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
+      RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}
     ports:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
@@ -294,6 +298,133 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 512M }
+    restart: unless-stopped
+
+  notification-db-init:
+    # F-52: one-shot. Creates database `notification` and its roles if they are missing (also on a volume created
+    # before F-52) and re-applies their passwords; db/init runs the same script only on an empty volume.
+    profiles: [messaging, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/02-create-notification-database.sh"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      NOTIFICATION_MIGRATOR_PASSWORD: ${NOTIFICATION_MIGRATOR_PASSWORD:-dev-only-notification-migrator}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-dev-only-notification}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+    restart: "no"
+
+  notification-migrate:
+    # F-52: one-shot, like `migrate`: applies db/scripts/notification.sql as the DDL owner; the worker never migrates.
+    profiles: [messaging, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    command:
+      - psql
+      - --host=db
+      - --username=notification_migrator
+      - --dbname=notification
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --file=/scripts/notification.sql
+    environment:
+      PGPASSWORD: ${NOTIFICATION_MIGRATOR_PASSWORD:-dev-only-notification-migrator}
+    volumes:
+      - ./db/scripts:/scripts:ro
+    depends_on:
+      notification-db-init: { condition: service_completed_successfully }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: "no"
+
+  mailpit:
+    # F-52 (B-07): mock SMTP. The worker sends to mailpit:1025 on the internal network; read the mail at
+    # http://localhost:8025 (loopback only). Messages live in the container's tmpfs and end with it.
+    profiles: [messaging, full]
+    image: axllent/mailpit:v1.34.1
+    user: "65534:65534"
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_DISABLE_RDNS: "true"
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks: [internal]
+    read_only: true
+    tmpfs: ["/tmp:uid=65534,gid=65534"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+    restart: unless-stopped
+
+  notification-worker:
+    # F-52 (B-07, services.md 6.3): consumes notification.booking-*.v1, reads the guest's contact from booking-api
+    # /internal/* with a service token and e-mails EN + HE through Mailpit. No published port: /health/* is for the
+    # healthcheck only.
+    profiles: [messaging, full]
+    build:
+      context: .
+      dockerfile: src/Notification.Worker/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/notification-worker:${TAG:-dev}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__NotificationDb: Host=db;Port=5432;Database=notification;Username=notification_app;Password=${NOTIFICATION_DB_PASSWORD:-dev-only-notification};GSS Encryption Mode=Disable
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Username: notification
+      RabbitMq__Password: ${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}
+      BookingApi__BaseUrl: http://booking-api:8080
+      BookingApi__ClientId: notification
+      BookingApi__ClientSecret: ${NOTIFICATION_CLIENT_SECRET:-dev-only-notification-client}
+      # Refused outside Development unless allowed, like booking-api's hash of it (accepted residual RR-19).
+      BookingApi__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+    depends_on:
+      notification-migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+      booking-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
     restart: unless-stopped
 
 networks:

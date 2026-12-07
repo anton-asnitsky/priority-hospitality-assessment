@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- F-52 (B-07, services.md 6.3): notification-worker. One project with Domain / Application / Infrastructure folders
+       (ADR 0003 "proportionate size"); an architecture test keeps the same dependency rule on namespaces.
+       Consumes booking events from RabbitMQ, reads the guest's contact from booking-api /internal/* (Kiota client,
+       D-15) and e-mails through SMTP (Mailpit locally). HTTP only for /health/*. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Booking.Contracts\Booking.Contracts.csproj" />
+    <ProjectReference Include="..\BuildingBlocks.Messaging\BuildingBlocks.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Kiota.Bundle" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Serilog.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Notification.UnitTests" />
+    <InternalsVisibleTo Include="Notification.IntegrationTests" />
+  </ItemGroup>
+</Project>

@@ -69,9 +69,16 @@ change and cancellation as an event into an outbox table in the same transaction
 `booking.events` exchange with publisher confirms (`booking-created.v1`, `booking-dates-changed.v1`,
 `booking-cancelled.v1`, [AsyncAPI](docs/api/asyncapi.yaml)). Events carry ids, dates and amounts, never names or
 e-mail addresses. If RabbitMQ is down, bookings still succeed, readiness reports `Degraded`, and the events are sent
-when it is back. Full mode starts `rabbitmq`; messaging is switched on in `deploy/full.env` together with the
-notification worker, until then `RABBITMQ_HOST=rabbitmq docker compose --env-file deploy/full.env up -d` turns it
-on. `sh scripts/messaging-smoke.sh` checks it.
+when it is back. Full mode (`deploy/full.env`) switches messaging on.
+
+**E-mail notifications (F-52, B-07).** Full mode also starts `notification-worker` and Mailpit (mock SMTP). For every
+booking, change and cancellation the worker e-mails the guest in English and Hebrew: open
+**http://localhost:8025** to read the mail. The worker has its own database (`notification`, created and migrated by
+the one-shot `notification-db-init` and `notification-migrate` services), reads the guest's e-mail address from
+booking-api's internal API with a short-lived service token only when it sends, and never stores it. A failing send is
+retried in-process, then after 10 s, 1 min and 5 min, then parked in the `notification.dead-letter` queue (RabbitMQ UI
+at http://localhost:15672, user `admin`). Duplicates are ignored (inbox by event id). `sh scripts/messaging-smoke.sh`
+checks the whole path, including a broker outage.
 
 ### Development setup (API and frontend from source)
 
