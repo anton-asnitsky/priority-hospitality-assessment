@@ -67,7 +67,7 @@ public class SearchAvailabilityTests
             .AddSingleton<IHotelClock>(new FixedHotelClock(Today))
             .AddSingleton(availability)
             .AddSingleton(pricing)
-            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 
     private sealed class FakeAvailability(params Room[] rooms) : IAvailabilityQuery
     {

@@ -24,13 +24,17 @@ public sealed class PersistenceErrorTranslator : IPersistenceErrorTranslator
         {
             PostgresErrorCodes.ExclusionViolation when postgres.ConstraintName == BookingConstraints.NoOverlap
                 => PersistenceErrors.RoomUnavailable,
-            PostgresErrorCodes.SerializationFailure => PersistenceErrors.ConcurrencyConflict,
+            PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected => PersistenceErrors.ConcurrencyConflict,
             PostgresErrorCodes.UniqueViolation => PersistenceErrors.Duplicate,
             PostgresErrorCodes.ForeignKeyViolation => PersistenceErrors.InvalidReference,
             PostgresErrorCodes.CheckViolation => PersistenceErrors.RuleViolated,
             _ => null,
         };
     }
+
+    /// <summary>A deadlock victim (40P01), possibly wrapped by EF Core's "transient failure" exception.</summary>
+    public static bool IsDeadlock(Exception exception) =>
+        Find<PostgresException>(exception)?.SqlState == PostgresErrorCodes.DeadlockDetected;
 
     private static T? Find<T>(Exception exception)
         where T : Exception

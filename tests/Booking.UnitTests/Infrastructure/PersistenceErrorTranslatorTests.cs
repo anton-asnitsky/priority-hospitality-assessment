@@ -16,6 +16,7 @@ public class PersistenceErrorTranslatorTests
 
     [Theory]
     [InlineData(PostgresErrorCodes.SerializationFailure, "concurrency_conflict")]
+    [InlineData(PostgresErrorCodes.DeadlockDetected, "concurrency_conflict")]
     [InlineData(PostgresErrorCodes.UniqueViolation, "duplicate")]
     [InlineData(PostgresErrorCodes.ForeignKeyViolation, "invalid_reference")]
     [InlineData(PostgresErrorCodes.CheckViolation, "invalid_request")]
@@ -24,6 +25,15 @@ public class PersistenceErrorTranslatorTests
         var wrapped = new DbUpdateException("save failed", new PostgresException("db said no", "ERROR", "ERROR", sqlState));
 
         _translator.Translate(wrapped)!.Code.ShouldBe(code);
+    }
+
+    [Fact]
+    public void Deadlock_is_found_inside_efs_transient_failure_wrapper()
+    {
+        var wrapped = new InvalidOperationException("transient", new DbUpdateException("save failed", new PostgresException("deadlock", "ERROR", "ERROR", PostgresErrorCodes.DeadlockDetected)));
+
+        PersistenceErrorTranslator.IsDeadlock(wrapped).ShouldBeTrue();
+        PersistenceErrorTranslator.IsDeadlock(new DbUpdateException("x", new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.ExclusionViolation))).ShouldBeFalse();
     }
 
     [Fact]

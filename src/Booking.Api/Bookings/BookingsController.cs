@@ -1,0 +1,61 @@
+using Booking.Api.Auth;
+using Booking.Api.Errors;
+using Booking.Application.Abstractions;
+using Booking.Application.Bookings;
+using Booking.Application.Validation;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Booking.Api.Bookings;
+
+/// <summary>Booking endpoints (R-06..R-09). Every action needs a token (ADR 0014); ownership is checked in the use cases.</summary>
+[ApiController]
+[Route("api/bookings")]
+[Authorize(Policy = AuthPolicies.GuestOrAbove)]
+public sealed class BookingsController : ControllerBase
+{
+    /// <summary><c>POST /api/bookings</c> (F-13): 201 with <c>Location</c>, 404 unknown room, 409 overlap.</summary>
+    [HttpPost]
+    [Consumes("application/json")]
+    [ProducesResponseType<BookingDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Create(
+        CreateBookingRequest request,
+        [FromServices] ICommandHandler<CreateBooking, BookingDto> createBooking,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(createBooking);
+
+        // Missing fields are reported per field, like the business rules, instead of defaulting to 0 / 0001-01-01.
+        var missing = new List<FieldError>();
+        Require(request.RoomId, "roomId", missing);
+        Require(request.CheckIn, "checkIn", missing);
+        Require(request.CheckOut, "checkOut", missing);
+        if (missing.Count > 0)
+        {
+            return this.Problem(new ValidationError(missing));
+        }
+
+        var command = new CreateBooking(request.RoomId!.Value, request.CheckIn!.Value, request.CheckOut!.Value, request.GuestId);
+        var result = await createBooking.HandleAsync(command, cancellationToken);
+        return result.IsSuccess
+            ? Created($"/api/bookings/{result.Value.Id}", result.Value)
+            : this.Problem(result.Error);
+    }
+
+    private static void Require<T>(T? value, string field, List<FieldError> errors)
+        where T : struct
+    {
+        if (value is null)
+        {
+            errors.Add(new FieldError(field, "required", "This field is required."));
+        }
+    }
+}
+
+/// <summary>OpenAPI <c>CreateBookingRequest</c>; nullable so a missing field is a 400, not a default value.</summary>
+public sealed record CreateBookingRequest(int? RoomId, DateOnly? CheckIn, DateOnly? CheckOut, Guid? GuestId);

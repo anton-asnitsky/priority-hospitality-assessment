@@ -5,8 +5,6 @@ using Booking.Domain.Bookings;
 using Booking.Domain.Rooms;
 using Booking.Infrastructure.Persistence;
 using Booking.IntegrationTests.Persistence;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using BookingEntity = Booking.Domain.Bookings.Booking;
 
@@ -176,15 +174,5 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
         await using var context = database.CreateMigratorContext();
         var value = status.ToString();
         await context.Database.ExecuteSqlAsync($"""UPDATE "Rooms" SET "Status" = {value} WHERE "Id" = {roomId}""", Ct);
-    }
-}
-
-/// <summary>The API on the test container's database, as <c>booking_app</c>.</summary>
-public sealed class BookingApiFactory(PostgresFixture database) : WebApplicationFactory<Program>
-{
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.UseSetting("ConnectionStrings:BookingDb", database.AppConnectionString);
     }
 }
