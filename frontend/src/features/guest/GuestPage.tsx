@@ -161,11 +161,7 @@ function BookingList({ bookings, empty }: { readonly bookings: readonly Booking[
           const to = formatStayDate(booking.checkOut);
           return (
             <li key={booking.id}>
-              <Link
-                to={`/booking/${booking.id}`}
-                className={styles.item}
-                aria-label={t('item.open', { number: booking.roomNumber, from, to })}
-              >
+              <Link to={`/booking/${booking.id}`} className={styles.item}>
                 <span className={styles.itemHead}>
                   <strong>
                     {t('item.title', { number: booking.roomNumber, type: roomTypeLabel(booking.roomType) })}

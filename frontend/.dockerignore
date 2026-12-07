@@ -3,3 +3,7 @@ dist/
 coverage/
 .env
 .env.*
+e2e/
+playwright-report/
+test-results/
+playwright.config.ts

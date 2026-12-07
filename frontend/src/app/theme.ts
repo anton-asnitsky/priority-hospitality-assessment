@@ -16,6 +16,8 @@ export const theme: ThemeConfig = {
     // inline validation messages and hints; these darker values pass on white and on the layout grey.
     colorError: '#c62828',
     colorTextSecondary: 'rgba(0, 0, 0, 0.65)',
+    // Typography type="secondary" uses the description colour (also 45% black by default); found by axe (F-44).
+    colorTextDescription: 'rgba(0, 0, 0, 0.65)',
     borderRadius: 8,
     // 44 px touch targets on phones (R-23, frontend.md section 10).
     controlHeight: 44,

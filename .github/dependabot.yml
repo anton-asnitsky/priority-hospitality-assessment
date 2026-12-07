@@ -49,6 +49,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Npgsql.*"
         update-types: ["version-update:semver-major"]
+      # Serilog.AspNetCore 11.x targets Microsoft.Extensions 11 (.NET 11), so it moves with the SDK/TFM upgrade too.
+      - dependency-name: "Serilog.AspNetCore"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
