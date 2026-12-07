@@ -70,3 +70,19 @@ updates:
       # @types/node must match the Node major CI and runtime use (24).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+  # F-43 (T-48): base images are pinned by digest; Dependabot moves the pins.
+  - package-ecosystem: docker
+    directories: ["/src/Booking.Api", "/frontend"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # Majors (.NET 11, Node 26, a new nginx line) are planned upgrades, not bumps.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

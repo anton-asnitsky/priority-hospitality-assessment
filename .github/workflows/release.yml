@@ -1,10 +1,12 @@
 name: Release
 
-# F-43 (B-24): a `vX.Y.Z` tag runs the full CI (ci.yml), then publishes both images to GHCR
-# (linux/amd64 + linux/arm64, SBOM, BuildKit provenance, signed GitHub build attestation) after a
-# Trivy gate, and creates a GitHub Release with the coverage reports and the image digests.
+# F-43 (B-24): a `vX.Y.Z` tag runs the full CI (ci.yml), builds and Trivy-scans both images per
+# platform (linux/amd64, linux/arm64), publishes them to GHCR (SBOM, BuildKit provenance, signed GitHub
+# build attestation, digest re-scanned after the push), and creates a GitHub Release with the
+# coverage reports and the image digests.
 #
-# Pull requests that touch the release path run a dry run: same build and Trivy gate, nothing pushed.
+# Pull requests that touch the release path run the `images` job only: same builds and Trivy gate,
+# read-only permissions, no cache writes, nothing pushed.
 #
 # Images: ghcr.io/<owner>/booking-api and ghcr.io/<owner>/frontend, tags X.Y.Z, X.Y and sha-<short>;
 # never `latest`. Run a release locally with
@@ -41,8 +43,72 @@ jobs:
 
   images:
     name: image (${{ matrix.service }})
+    # Builds and scans each platform separately before anything is pushed. Read-only: pull requests
+    # (dry run) never hold publishing permissions or an OIDC token.
     needs: ci
     if: ${{ !cancelled() && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - service: booking-api
+            context: .
+            file: src/Booking.Api/Dockerfile
+          - service: frontend
+            context: frontend
+            file: frontend/Dockerfile
+    env:
+      # Only tag builds write the build cache, so a pull request cannot seed layers a release reuses.
+      CACHE_TO: ${{ startsWith(github.ref, 'refs/tags/v') && format('type=gha,scope={0},mode=max', matrix.service) || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The runtime stages run `apk upgrade`, so the arm64 image needs emulation for that one step.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install scanners (pinned, checksum-verified)
+        run: sh scripts/ci/install-scanners.sh
+      - name: Build linux/amd64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          load: true
+          tags: scan/${{ matrix.service }}:amd64
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: ${{ env.CACHE_TO }}
+      - name: Build linux/arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/arm64
+          load: true
+          tags: scan/${{ matrix.service }}:arm64
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: ${{ env.CACHE_TO }}
+      - name: Trivy gate on both platforms (HIGH/CRITICAL with a fix available fails)
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          for arch in amd64 arm64; do
+            trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "scan/$SERVICE:$arch"
+          done
+
+  publish:
+    name: publish (${{ matrix.service }})
+    # Tags only. Pushes the multi-arch image (built from the cache the scan job just wrote), scans the
+    # pushed digest per platform again, and attaches a signed build attestation.
+    needs: images
+    if: startsWith(github.ref, 'refs/tags/v') && needs.images.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -60,16 +126,15 @@ jobs:
           - service: frontend
             context: frontend
             file: frontend/Dockerfile
-    env:
-      PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Image name (lower-case owner)
         id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.service }}" >> "$GITHUB_OUTPUT"
-      # The runtime stages run `apk upgrade`, so the arm64 image needs emulation for that one step.
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$SERVICE" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
@@ -85,54 +150,47 @@ jobs:
             type=sha,prefix=sha-
           labels: |
             org.opencontainers.image.title=${{ matrix.service }}
-      - name: Build for the scan (linux/amd64, loaded locally)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          platforms: linux/amd64
-          load: true
-          tags: scan/${{ matrix.service }}:candidate
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,scope=${{ matrix.service }},mode=max
-      - name: Install scanners (pinned, checksum-verified)
-        run: sh scripts/ci/install-scanners.sh
-      - name: Trivy gate (HIGH/CRITICAL with a fix available fails)
-        run: trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "scan/${{ matrix.service }}:candidate"
-      - name: Log in to GHCR
-        if: env.PUBLISH == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build multi-arch${{ env.PUBLISH == 'true' && ' and push' || ' (dry run, not pushed)' }}
+      - name: Build multi-arch and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
-          push: ${{ env.PUBLISH == 'true' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
           cache-from: type=gha,scope=${{ matrix.service }}
+      - name: Install scanners (pinned, checksum-verified)
+        run: sh scripts/ci/install-scanners.sh
+      - name: Trivy gate on the pushed digest, per platform
+        env:
+          REF: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            trivy image --platform "$platform" --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$REF"
+          done
       - name: Signed build provenance attestation
-        if: env.PUBLISH == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.name.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
       - name: Record the digest for the release notes
-        if: env.PUBLISH == 'true'
+        env:
+          SERVICE: ${{ matrix.service }}
+          REF: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
         run: |
           mkdir -p digests
-          echo "${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}" > "digests/${{ matrix.service }}.txt"
+          echo "$REF" > "digests/$SERVICE.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.PUBLISH == 'true'
         with:
           name: digest-${{ matrix.service }}
           path: digests/
@@ -141,8 +199,8 @@ jobs:
 
   release:
     name: github-release
-    needs: [ci, images]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ci, publish]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.publish.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
