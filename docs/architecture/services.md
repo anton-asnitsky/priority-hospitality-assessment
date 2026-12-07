@@ -300,6 +300,16 @@ flowchart TB
 | Calls (sync) | `GET /internal/guests/{id}/contact` on Booking at send time with a service token, through a Kiota-generated C# client from Booking's internal OpenAPI document (D-15) (timeout + retry; on failure the message is redelivered). `404/410` -> guest erased -> notification skipped. Contact data is held in memory only for the send. |
 | Store | PostgreSQL `notification` (`Notifications` keyed by `SourceEventId` unique - doubles as idempotency) |
 
+Implementation (F-52): `src/Notification.Worker`, one project with Domain / Application / Infrastructure folders and an
+architecture test (ADR 0003). The send log holds ids, kind, outcome and languages only. Every e-mail carries all
+configured languages (`Notification:Languages`, default `en,he`): English first, then Hebrew right-to-left, because
+booking-api keeps no language preference per guest. The inbox row is claimed first and committed with the log row after
+SMTP accepted the message; a crash between the two can repeat one e-mail (at-least-once), never a log row.
+`notification.guest-erased.v1` and `notification.loyalty-tier-changed.v1` are declared with F-62 and F-71.
+Retention: `ProcessedMessages` rows are purged after 30 days by a background job. `Notifications` rows are kept until
+the guest is erased; `notification_app` has `SELECT, INSERT` only on that table today, so F-62 must add the `DELETE`
+grant (new migration) together with the `GuestErased` consumer.
+
 > F-52 names the trigger `BookingConfirmed`; in the contract it is
 > **`BookingCreated`** (a created booking is `Confirmed` - there is no pending
 > state in scope). If a payment/pending step is ever added, `BookingConfirmed`

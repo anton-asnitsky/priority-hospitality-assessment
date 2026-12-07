@@ -26,17 +26,17 @@ if ! find "$results" -name coverage.cobertura.xml 2>/dev/null | grep -q .; then
   exit 1
 fi
 
-# Excluded from the numbers: EF Core migrations and the design-time DbContext factory (generated or
-# only used by `dotnet ef`; migrations run in every integration test anyway)
+# Excluded from the numbers: EF Core migrations and the design-time DbContext factories (generated or
+# only used by `dotnet ef`; migrations run in every integration test anyway), the Kiota-generated client
 # and source-generated files under obj/ (e.g. LoggerMessage).
 rm -rf "$report"
 dotnet reportgenerator \
   "-reports:$results/**/coverage.cobertura.xml" \
   "-targetdir:$report" \
   "-reporttypes:Html;TextSummary;MarkdownSummaryGithub;JsonSummary" \
-  "-classfilters:-Booking.Infrastructure.Persistence.Migrations.*;-Booking.Infrastructure.Persistence.DesignTimeDbContextFactory" \
+  "-classfilters:-Booking.Infrastructure.Persistence.Migrations.*;-Booking.Infrastructure.Persistence.DesignTimeDbContextFactory;-Notification.Worker.Infrastructure.Persistence.Migrations.*;-Notification.Worker.Infrastructure.Persistence.DesignTimeDbContextFactory;-Notification.Worker.Infrastructure.Contacts.Generated.*" \
   "-filefilters:-*/obj/*" \
-  "-title:Booking service" \
+  "-title:Booking platform services" \
   "-verbosity:Warning"
 
 cat "$report/Summary.txt"

@@ -1,10 +1,12 @@
 #!/bin/sh
 # F-52: integration events on the running full-mode stack with messaging on (ADR 0006). Run after compose-smoke.sh:
 #   RABBITMQ_HOST=rabbitmq docker compose --env-file deploy/full.env up -d --wait && sh scripts/messaging-smoke.sh
-# Covers: vhost /hotel and the per-service users exist; a booking and its cancellation reach booking.events through the
-# outbox as booking-created.v1 and booking-cancelled.v1 with message-id = eventId and no personal data; the booking
-# user cannot sign in to the management API; with RabbitMQ stopped a booking still commits (readiness Degraded) and its
-# event arrives once the broker is back. Uses a temporary queue, deleted at the end. Needs curl and jq.
+# Covers: vhost /hotel and the per-service users exist with their least-privilege permissions; a booking and its
+# cancellation reach booking.events through the outbox as booking-created.v1 and booking-cancelled.v1 with
+# message-id = eventId and no personal data; notification-worker e-mails the guest a confirmation and a cancellation
+# in English and Hebrew through Mailpit (F-52 part 3); the service users cannot sign in to the management API; with
+# RabbitMQ stopped a booking still commits (readiness Degraded) and its event arrives once the broker is back. Uses a
+# temporary queue, deleted at the end. Needs curl and jq.
 set -eu
 
 # booking-api directly: CI restarts it with messaging on, and the gateway re-reads the new signing key only after its
@@ -12,6 +14,7 @@ set -eu
 api=${API_BASE_URL:-http://localhost:5080}
 base=$api
 mgmt=${RABBITMQ_MANAGEMENT_URL:-http://localhost:15672}/api
+mailpit=${MAILPIT_URL:-http://localhost:8025}/api/v1
 vhost=%2Fhotel
 queue=smoke.booking-events
 checkin=$(date -u -d '+47 days' +%F 2>/dev/null || date -u -v+47d +%F)
@@ -21,6 +24,7 @@ tmp=$(mktemp -d)
 mgmt_host=$(echo "$mgmt" | sed -e 's|^[a-z]*://||' -e 's|[:/].*||')
 printf 'machine %s login admin password %s\n' "$mgmt_host" "${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}" > "$tmp/admin.netrc"
 printf 'machine %s login booking password %s\n' "$mgmt_host" "${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}" > "$tmp/booking.netrc"
+printf 'machine %s login notification password %s\n' "$mgmt_host" "${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}" > "$tmp/notification.netrc"
 admin="--netrc-file $tmp/admin.netrc"
 trap 'curl -sS -o /dev/null $admin -X DELETE "$mgmt/queues/$vhost/$queue" || true; rm -rf "$tmp"' EXIT
 
@@ -33,10 +37,15 @@ put() {
   curl -sS -o /dev/null -w '%{http_code}' $admin -X PUT -H 'Content-Type: application/json' --data "$2" "$mgmt/$1"
 }
 
-curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking"]' > /dev/null || fail "unexpected broker users"
-[ "$(curl -sS -o /dev/null -w '%{http_code}' --netrc-file "$tmp/booking.netrc" "$mgmt/whoami")" = 401 ] \
-  || fail "the booking user can use the management API"
-echo "ok  vhost /hotel with users admin and booking; booking has no management access"
+curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking","notification"]' > /dev/null || fail "unexpected broker users"
+for user in booking notification; do
+  [ "$(curl -sS -o /dev/null -w '%{http_code}' --netrc-file "$tmp/$user.netrc" "$mgmt/whoami")" = 401 ] \
+    || fail "the $user user can use the management API"
+done
+curl -sS $admin "$mgmt/permissions/$vhost/notification" \
+  | jq -e '.configure == "^notification\\." and .write == "^notification\\." and .read == "^(booking\\.events$|notification\\.)"' > /dev/null \
+  || fail "notification's broker permissions are not limited to notification.* (+ read booking.events)"
+echo "ok  vhost /hotel with users admin, booking and notification; least privilege, no management access"
 
 case "$(put "exchanges/$vhost/booking.events" '{"type":"topic","durable":true}')" in 201 | 204) ;; *) fail "cannot declare booking.events" ;; esac
 case "$(put "queues/$vhost/$queue" '{"durable":true,"auto_delete":false}')" in 201 | 204) ;; *) fail "cannot declare the smoke queue" ;; esac
@@ -77,6 +86,22 @@ jq -s -e 'all(.[]; .properties.message_id == (.payload | fromjson | .eventId) an
 ! grep -q '@' "$tmp/messages" || fail "an e-mail address is on the wire"
 echo "ok  booking and cancellation published to booking.events through the outbox"
 
+# mail <booking id> <count>: waits up to 60 s for notification-worker's e-mails about the booking in Mailpit.
+mail() {
+  for i in $(seq 1 60); do
+    curl -sS "$mailpit/search?query=$1" > "$tmp/mail"
+    [ "$(jq '.messages_count' "$tmp/mail")" -ge "$2" ] && break
+    sleep 1
+  done
+  [ "$(jq '.messages_count' "$tmp/mail")" -eq "$2" ] || fail "expected $2 e-mails about booking $1, got $(jq '.messages_count' "$tmp/mail")"
+}
+mail "$booking" 2
+jq -e '[.messages[].Subject] | sort == ["Your booking at the Grand Hotel is cancelled | ההזמנה שלך במלון גרנד בוטלה",
+  "Your booking at the Grand Hotel is confirmed | ההזמנה שלך במלון גרנד אושרה"]' "$tmp/mail" > /dev/null \
+  || fail "unexpected e-mail subjects: $(jq -c '[.messages[].Subject]' "$tmp/mail")"
+jq -e 'all(.messages[]; .To[0].Address == "guest1@grandhotel.example")' "$tmp/mail" > /dev/null || fail "e-mail sent to the wrong address"
+echo "ok  notification-worker e-mailed the confirmation and the cancellation (EN + HE) through Mailpit"
+
 docker compose stop rabbitmq > /dev/null 2>&1
 booking=$(book "$checkin" "$checkout")
 for i in $(seq 1 30); do [ "$(curl -sS "$api/health/ready")" = Degraded ] && break; sleep 1; done
@@ -86,5 +111,7 @@ receive "$booking" 1
 for i in $(seq 1 30); do [ "$(curl -sS "$api/health/ready")" = Healthy ] && break; sleep 1; done
 [ "$(curl -sS "$api/health/ready")" = Healthy ] || fail "readiness did not recover after RabbitMQ came back"
 curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $token" "$base/api/bookings/$booking"
-echo "ok  RabbitMQ outage: the booking committed, readiness Degraded, its event published after the restart"
+# The worker reconnects on its own (automatic recovery) and catches up.
+mail "$booking" 2
+echo "ok  RabbitMQ outage: the booking committed, readiness Degraded, its event published and e-mailed after the restart"
 echo "messaging smoke test passed"

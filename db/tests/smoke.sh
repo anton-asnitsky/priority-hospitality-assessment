@@ -50,4 +50,24 @@ for other_db in postgres template1; do
   echo "ok   - booking_app cannot connect to database $other_db"
 done
 
+# F-52: database `notification` (db/init/02-create-notification-database.sh), isolated from booking both ways.
+NOTIFICATION_MIGRATOR_PASSWORD="${NOTIFICATION_MIGRATOR_PASSWORD:-dev-only-notification-migrator}"
+NOTIFICATION_APP_PASSWORD="${NOTIFICATION_DB_PASSWORD:-dev-only-notification}"
+expect "notification_migrator owns database notification and schema public" "notification_migrator|notification_migrator" \
+  "$(as_role notification_migrator "$NOTIFICATION_MIGRATOR_PASSWORD" notification "select pg_get_userbyid(d.datdba), pg_get_userbyid(n.nspowner) from pg_database d, pg_namespace n where d.datname = 'notification' and n.nspname = 'public'")"
+expect "notification_app is not privileged and cannot create objects" "f|f|f|f" \
+  "$(as_role notification_app "$NOTIFICATION_APP_PASSWORD" notification "select rolsuper, rolcreatedb, rolcreaterole, has_schema_privilege('public', 'CREATE') from pg_roles where rolname = current_user")"
+expect "database notification is UTC (D-09)" "UTC" \
+  "$(as_role notification_app "$NOTIFICATION_APP_PASSWORD" notification "select current_setting('TimeZone')")"
+for pair in "notification_app:$NOTIFICATION_APP_PASSWORD:booking" "notification_app:$NOTIFICATION_APP_PASSWORD:postgres" \
+  "notification_migrator:$NOTIFICATION_MIGRATOR_PASSWORD:booking" "notification_migrator:$NOTIFICATION_MIGRATOR_PASSWORD:postgres" \
+  "booking_app:$APP_PASSWORD:notification" "booking_migrator:$MIGRATOR_PASSWORD:notification"; do
+  role=${pair%%:*}; rest=${pair#*:}; password=${rest%%:*}; other_db=${rest#*:}
+  if as_role "$role" "$password" "$other_db" "select 1" > /dev/null 2>&1; then
+    echo "FAIL - $role must not connect to database $other_db" >&2
+    exit 1
+  fi
+  echo "ok   - $role cannot connect to database $other_db"
+done
+
 echo "db smoke test passed"
