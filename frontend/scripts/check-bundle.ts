@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 
 // Bundle budget (ADR 0009 rule 7, frontend.md section 10): what a first visit to /search downloads -
 // the entry chunk, its static imports and the lazy /search route chunk - must stay inside the budget.
-const JS_BUDGET_KB = 220;
+const JS_BUDGET_KB = 260;
 const CSS_BUDGET_KB = 50;
 
 interface Chunk {

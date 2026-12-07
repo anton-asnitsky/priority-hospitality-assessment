@@ -34,7 +34,7 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 |-----|--------------|
 | `changes` | Detects which stacks exist (a .NET solution at the root, `frontend/package-lock.json`) |
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet; uploads `coverage-backend` |
-| `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage`, `build` (with the `/search` bundle budget, 220 kB gzip JS); uploads `coverage-frontend` |
+| `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage`, `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |

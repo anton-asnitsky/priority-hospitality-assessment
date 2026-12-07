@@ -90,6 +90,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: The last day to change a booking (F-14 `PUT`) is the **day before check-in** in the hotel's time zone (D-09). From the check-in day, or once the booking is not `Confirmed`, the API returns 409 `booking_not_modifiable`. Cancellation (F-15) uses the same cutoff (Human decision, 2026-12-07)
 - DECIDED: Cancellation (F-15 `DELETE`) follows the same cutoff as changes: the last day to cancel is the **day before check-in** in the hotel's time zone; from the check-in day, or once not `Confirmed`, the API returns 409 `booking_not_modifiable`. Cancelling an already cancelled booking returns 204 with no new audit row (Human decision, 2026-12-07)
 - DECIDED: The `/search` initial JS budget is **220 kB gzip** (was 150 kB). The F-20 shell measured 208 kB with the approved stack (React DOM, AntD, React Router, i18next), so the stack stays and `npm run build` enforces the new limit; CSS stays at 50 kB (Human decision, 2026-12-07)
+- DECIDED: The `/search` initial JS budget is raised again to **260 kB gzip**. The real F-21 page measures 243 kB: React Hook Form and Zod add about 26 kB to the 208 kB shell, and without them it would still be about 225 kB. The form stack stays (Human decision, 2026-12-07)
 
 ## Proposed (not decided)
 

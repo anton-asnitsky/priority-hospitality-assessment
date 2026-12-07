@@ -130,3 +130,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-16 guest booking history merged (PR #72): newest check-in first, status filter, paging; a Guest gets 403 for any other guest id (no existence oracle). **M1 Booking API complete** |
 | 2026-12-07 | `/search` initial JS budget raised from 150 to 220 kB gzip (Anton): the F-20 shell alone measures 208 kB with the approved stack |
 | 2026-12-07 | F-20 app shell merged (PR #73): React Router with protected routes, Orval client (CI fails on drift), in-memory demo login, global toast for network and server failures, AntD zero-runtime CSS, bundle check in `npm run build` |
+| 2026-12-07 | `/search` initial JS budget raised from 220 to 260 kB gzip (Anton): the real F-21 page measures 243 kB with React Hook Form and Zod; the AntD date picker (+71 kB) is replaced by the native date input |
