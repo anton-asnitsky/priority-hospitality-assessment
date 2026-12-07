@@ -12,7 +12,10 @@ name: CI
 # are skipped (= success for ci-gate) until F-01 adds the .NET solution and the
 # React app.
 #
-# Deferred: ReportGenerator summary + thresholds (F-33); CodeQL, dependency
+# Coverage (F-33): ReportGenerator HTML + job summary, gate Domain/Application >= 80 % lines
+# (scripts/coverage.sh); Vitest thresholds in frontend/vite.config.ts.
+#
+# Deferred: CodeQL, dependency
 # review, gitleaks, Trivy, GHCR (F-43); full-stack compose-smoke (F-40; `db` covers F-03); Playwright/k6
 # (F-44); iac-lint/k8s-smoke (F-47); generated OpenAPI == docs/api/openapi.yaml
 # + oasdiff (M1); Orval regenerate-and-diff (F-01/M2).
@@ -105,12 +108,17 @@ jobs:
           --collect "XPlat Code Coverage"
           --results-directory ./TestResults
           --logger trx
+      - name: Coverage report and gate (Domain + Application >= 80 % lines)
+        # F-33: ReportGenerator HTML (coverage-report/index.html in the artifact) and a summary on the run page.
+        run: sh scripts/coverage.sh --no-test
       - name: Upload test results and coverage
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-backend
-          path: TestResults/
+          path: |
+            TestResults/
+            coverage-report/
           retention-days: 14
           if-no-files-found: error
 
@@ -147,7 +155,15 @@ jobs:
       - run: npm run styles:antd
       - run: npm run lint
       - run: npm run typecheck
+      # Fails under the Vitest coverage thresholds (frontend/vite.config.ts, F-33).
       - run: npm run test:coverage
+      - name: Coverage summary
+        if: ${{ !cancelled() && hashFiles('frontend/coverage/coverage-summary.json') != '' }}
+        run: |
+          jq -r '.total as $t | "### Frontend coverage (Vitest, v8)\n\n| Metric | Covered | Total | % |\n|---|---:|---:|---:|",
+            (["lines", "statements", "functions", "branches"][] as $m
+              | "| \($m) | \($t[$m].covered) | \($t[$m].total) | \($t[$m].pct) |")' \
+            coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - name: Upload coverage
         if: ${{ !cancelled() }}

@@ -538,6 +538,7 @@ volumes/
 # =============================================================================
 coverage/
 coveragereport/
+coverage-report/
 TestResults/
 *.cobertura.xml
 lcov.info

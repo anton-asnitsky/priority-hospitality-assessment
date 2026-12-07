@@ -54,9 +54,9 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-30 | README with setup instructions | Must | 0.15 | 2026-12-07 | 2026-12-07 | 0.1 | Dev | [#17](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/17) | ✅ |
-| F-31 | OpenAPI / Swagger documentation | Must | 0.15 | 2026-12-07 | | | Dev | [#18](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/18) | 🟨 |
+| F-31 | OpenAPI / Swagger documentation | Must | 0.15 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#18](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/18) | ✅ |
 | F-32 | Architecture overview, diagram, ADRs | Must | 0.25 | 2026-12-06 | 2026-12-06 | 2.25 | Architecture | [#19](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/19) | ✅ |
-| F-33 | Test coverage report | Must | 0.1 | | | | Dev | [#20](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/20) | ⬜ |
+| F-33 | Test coverage report | Must | 0.1 | 2026-12-07 | | | Dev | [#20](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/20) | 🟨 |
 | F-34 | Idempotent SQL migration scripts | Must | 0.05 | | | | DBA | [#21](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/21) | ⬜ |
 
 ## M4 Platform & quality
@@ -135,3 +135,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-22 `/booking/:id` merged (PR #75): details and status, edit dates for the same room (shared stay-dates form), cancel with confirmation, read-only once cancelled or from the check-in day, own pages for 404/403 |
 | 2026-12-07 | F-23 `/guest/:id` dashboard merged (PR #76): Upcoming / Past / Cancelled tabs by the hotel's today, rows link to bookings, paging on demand, empty state with search CTA. **M2 Frontend core complete** |
 | 2026-12-07 | F-30 README merged (PR #77): verified quick start, test, API and page tables, docs links; dev-only `ConnectionStrings:BookingDb` so `dotnet run` works out of the box |
+| 2026-12-07 | F-31 Swagger merged (PR #78): Swagger UI at `/swagger` in Development only, serving the approved `docs/api/openapi.yaml` unchanged; a test fails if the API's routes and the contract differ, another proves Production serves nothing there |
