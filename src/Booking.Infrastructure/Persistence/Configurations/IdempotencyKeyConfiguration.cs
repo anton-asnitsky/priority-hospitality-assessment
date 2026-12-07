@@ -8,7 +8,12 @@ internal sealed class IdempotencyKeyConfiguration : IEntityTypeConfiguration<Ide
 {
     public void Configure(EntityTypeBuilder<IdempotencyKey> builder)
     {
-        builder.ToTable("IdempotencyKeys", table => table.HasCheckConstraint("CK_IdempotencyKeys_RequestHash", "\"RequestHash\" ~ '^[0-9a-f]{64}$'"));
+        builder.ToTable("IdempotencyKeys", table =>
+        {
+            table.HasCheckConstraint("CK_IdempotencyKeys_RequestHash", "\"RequestHash\" ~ '^[0-9a-f]{64}$'");
+            table.HasCheckConstraint("CK_IdempotencyKeys_ResponseStatus", "\"ResponseStatus\" BETWEEN 200 AND 299");
+            table.HasCheckConstraint("CK_IdempotencyKeys_Lifetime", "\"ExpiresAt\" > \"CreatedAt\"");
+        });
 
         builder.HasKey(entry => new { entry.UserId, entry.Key });
         builder.Property(entry => entry.RequestHash).HasMaxLength(64).IsFixedLength();

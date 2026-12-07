@@ -137,6 +137,21 @@ public class CreateBookingTests
     }
 
     [Fact]
+    public async Task A_replay_is_authorised_again_for_the_callers_current_role()
+    {
+        var store = new FakeBookingStore(Guest1, Guest2);
+        var staff = User(UserRole.Staff, null);
+        var command = Valid with { GuestId = Guest1, IdempotencyKey = Guid.NewGuid() };
+        (await HandleAsync(store, staff, command)).IsSuccess.ShouldBeTrue();
+
+        // The same account, now a guest with another guest id, retries within 24 h.
+        var demoted = staff with { Role = UserRole.Guest, GuestId = Guest2 };
+        var replay = await HandleAsync(store, demoted, command);
+
+        replay.Error.Type.ShouldBe(ErrorType.Forbidden);
+    }
+
+    [Fact]
     public void The_request_hash_covers_every_field_but_the_key()
     {
         var hash = Valid.RequestHash();

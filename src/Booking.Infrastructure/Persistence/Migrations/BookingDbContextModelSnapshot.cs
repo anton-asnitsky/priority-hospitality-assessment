@@ -304,7 +304,11 @@ namespace Booking.Infrastructure.Persistence.Migrations
 
                     b.ToTable("IdempotencyKeys", null, t =>
                         {
+                            t.HasCheckConstraint("CK_IdempotencyKeys_Lifetime", "\"ExpiresAt\" > \"CreatedAt\"");
+
                             t.HasCheckConstraint("CK_IdempotencyKeys_RequestHash", "\"RequestHash\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("CK_IdempotencyKeys_ResponseStatus", "\"ResponseStatus\" BETWEEN 200 AND 299");
                         });
                 });
 

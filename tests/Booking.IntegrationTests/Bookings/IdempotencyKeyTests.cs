@@ -34,9 +34,31 @@ public sealed class IdempotencyKeyTests(PostgresFixture database) : IDisposable
 
         first.StatusCode.ShouldBe(HttpStatusCode.Created);
         retry.StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await retry.Content.ReadAsStringAsync(Ct)).ShouldBe(await first.Content.ReadAsStringAsync(Ct), "the same response body");
         retry.Headers.Location.ShouldBe(first.Headers.Location);
+        using var current = await client.GetAsync(first.Headers.Location, Ct);
+        (await retry.Content.ReadAsStringAsync(Ct)).ShouldBe(await current.Content.ReadAsStringAsync(Ct), "the booking as stored");
         (await BookingsOfRoomAsync(2, D(55))).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_replay_shows_the_booking_as_it_is_now()
+    {
+        using var client = await _factory.CreateClientAsAsync("guest1");
+        var key = Guid.NewGuid();
+        var body = new { roomId = 12, checkIn = D(55), checkOut = D(56) };
+        using var first = await PostAsync(client, body, key);
+        var id = (await first.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using (var cancel = await client.DeleteAsync(new Uri($"/api/bookings/{id}", UriKind.Relative), Ct))
+        {
+            cancel.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        using var retry = await PostAsync(client, body, key);
+
+        retry.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var replayed = await retry.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        replayed.GetProperty("id").GetGuid().ShouldBe(id);
+        replayed.GetProperty("status").GetString().ShouldBe("Cancelled", "never a stale Confirmed");
     }
 
     [Fact]
@@ -107,11 +129,7 @@ public sealed class IdempotencyKeyTests(PostgresFixture database) : IDisposable
             first.StatusCode.ShouldBe(HttpStatusCode.Created);
         }
 
-        await using (var context = database.CreateMigratorContext())
-        {
-            await context.IdempotencyKeys.Where(k => k.Key == key)
-                .ExecuteUpdateAsync(set => set.SetProperty(k => k.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Ct);
-        }
+        await ExpireAsync(key);
 
         using var later = await PostAsync(client, new { roomId = 7, checkIn = D(70), checkOut = D(71) }, key);
         later.StatusCode.ShouldBe(HttpStatusCode.Created, "after 24 h the key is free");
@@ -122,11 +140,7 @@ public sealed class IdempotencyKeyTests(PostgresFixture database) : IDisposable
             other.StatusCode.ShouldBe(HttpStatusCode.Created);
         }
 
-        await using (var context = database.CreateMigratorContext())
-        {
-            await context.IdempotencyKeys.Where(k => k.Key == key)
-                .ExecuteUpdateAsync(set => set.SetProperty(k => k.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Ct);
-        }
+        await ExpireAsync(key);
 
         var cleanup = _factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<IdempotencyKeyCleanup>().Single();
         (await cleanup.CleanUpAsync(Ct)).ShouldBeGreaterThanOrEqualTo(1);
@@ -172,6 +186,14 @@ public sealed class IdempotencyKeyTests(PostgresFixture database) : IDisposable
         stored.ResponseBody.ShouldNotContain("Avery");
         stored.RequestHash.ShouldMatch("^[0-9a-f]{64}$");
         stored.ExpiresAt.ShouldBe(stored.CreatedAt + IdempotencyStore.Lifetime);
+    }
+
+    private async Task ExpireAsync(Guid key)
+    {
+        var expired = DateTimeOffset.UtcNow.AddMinutes(-1);
+        await using var context = database.CreateMigratorContext();
+        await context.IdempotencyKeys.Where(k => k.Key == key).ExecuteUpdateAsync(
+            set => set.SetProperty(k => k.ExpiresAt, expired).SetProperty(k => k.CreatedAt, expired - IdempotencyStore.Lifetime), Ct);
     }
 
     /// <summary>A date <paramref name="days"/> after today; 55..77 is used by no other test.</summary>

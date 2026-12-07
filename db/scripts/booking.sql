@@ -381,7 +381,7 @@ START TRANSACTION;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207170743_AddIdempotencyKeys') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207171647_AddIdempotencyKeys') THEN
     CREATE TABLE "IdempotencyKeys" (
         "UserId" uuid NOT NULL,
         "Key" uuid NOT NULL,
@@ -391,30 +391,39 @@ BEGIN
         "CreatedAt" timestamp with time zone NOT NULL,
         "ExpiresAt" timestamp with time zone NOT NULL,
         CONSTRAINT "PK_IdempotencyKeys" PRIMARY KEY ("UserId", "Key"),
-        CONSTRAINT "CK_IdempotencyKeys_RequestHash" CHECK ("RequestHash" ~ '^[0-9a-f]{64}$')
+        CONSTRAINT "CK_IdempotencyKeys_Lifetime" CHECK ("ExpiresAt" > "CreatedAt"),
+        CONSTRAINT "CK_IdempotencyKeys_RequestHash" CHECK ("RequestHash" ~ '^[0-9a-f]{64}$'),
+        CONSTRAINT "CK_IdempotencyKeys_ResponseStatus" CHECK ("ResponseStatus" BETWEEN 200 AND 299)
     );
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207170743_AddIdempotencyKeys') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207171647_AddIdempotencyKeys') THEN
     CREATE INDEX "IX_IdempotencyKeys_ExpiresAt" ON "IdempotencyKeys" ("ExpiresAt");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207170743_AddIdempotencyKeys') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207171647_AddIdempotencyKeys') THEN
     GRANT SELECT, INSERT, DELETE ON "IdempotencyKeys" TO booking_app;
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207170743_AddIdempotencyKeys') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207171647_AddIdempotencyKeys') THEN
+    ALTER TABLE "IdempotencyKeys" SET (autovacuum_vacuum_scale_factor = 0.05);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207171647_AddIdempotencyKeys') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261207170743_AddIdempotencyKeys', '10.0.15');
+    VALUES ('20261207171647_AddIdempotencyKeys', '10.0.15');
     END IF;
 END $EF$;
 COMMIT;

@@ -8,7 +8,7 @@ namespace Booking.Infrastructure.Persistence.Migrations
     /// <summary>
     /// F-52 / D-08: <c>Idempotency-Key</c> on <c>POST /api/bookings</c> (services.md 8.2). One row per user and key, written
     /// in the booking's transaction and kept 24 h. booking_app may SELECT, INSERT and DELETE (expired keys only, by the
-    /// clean-up job); no UPDATE: a stored response never changes.
+    /// clean-up job); no UPDATE: a stored response never changes. Insert/delete-heavy, so vacuumed early.
     /// </summary>
     public partial class AddIdempotencyKeys : Migration
     {
@@ -30,7 +30,9 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_IdempotencyKeys", x => new { x.UserId, x.Key });
+                    table.CheckConstraint("CK_IdempotencyKeys_Lifetime", "\"ExpiresAt\" > \"CreatedAt\"");
                     table.CheckConstraint("CK_IdempotencyKeys_RequestHash", "\"RequestHash\" ~ '^[0-9a-f]{64}$'");
+                    table.CheckConstraint("CK_IdempotencyKeys_ResponseStatus", "\"ResponseStatus\" BETWEEN 200 AND 299");
                 });
 
             migrationBuilder.CreateIndex(
@@ -39,6 +41,7 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 column: "ExpiresAt");
 
             migrationBuilder.Sql("""GRANT SELECT, INSERT, DELETE ON "IdempotencyKeys" TO booking_app;""");
+            migrationBuilder.Sql("""ALTER TABLE "IdempotencyKeys" SET (autovacuum_vacuum_scale_factor = 0.05);""");
         }
 
         /// <inheritdoc />

@@ -191,7 +191,7 @@ paths:
         - name: Idempotency-Key
           in: header
           required: false
-          description: Optional UUID (F-52, D-08). A retry by the same user with the same key and body within 24 h gets the original 201 response (same booking, nothing booked twice, also when the retries race); the same key with a different body -> 422 `idempotency_key_reused`. Keys are per user. A value that is not a UUID -> 400 with a field error on `Idempotency-Key`.
+          description: Optional UUID (F-52, D-08). A retry by the same user with the same key and body within 24 h gets 201 with the booking created by the first request, as it is now (nothing booked twice, also when the retries race; the caller is authorised again first); the same key with a different body -> 422 `idempotency_key_reused`. Keys are per user. A value that is not a UUID -> 400 with a field error on `Idempotency-Key`.
           schema: { type: string, format: uuid }
       requestBody:
         required: true
