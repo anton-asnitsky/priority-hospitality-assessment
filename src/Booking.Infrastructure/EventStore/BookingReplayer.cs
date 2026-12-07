@@ -40,6 +40,8 @@ public sealed record BookingSnapshot(
 /// <summary>
 /// Rebuilds a booking from its stream in <c>BookingEvents</c> (F-54, B-21: "a booking's history can be replayed").
 /// The stream must start with <c>BookingCreated</c> or the migration's <c>BookingImported</c> baseline and have no gaps.
+/// A baseline may start above version 1 (it continues the integration events published before F-54, ADR 0007): versions
+/// below it never exist in the store, so a replay always starts at the first stored event, never at version 1.
 /// </summary>
 public static class BookingReplayer
 {

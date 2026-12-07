@@ -540,8 +540,8 @@ BEGIN
              'bookingId', b."Id", 'guestId', b."GuestId", 'roomId', b."RoomId", 'hotelId', b."HotelId",
              'checkIn', b."CheckIn", 'checkOut', b."CheckOut", 'status', b."Status", 'totalAmount', b."TotalAmount",
              'priceSource', b."PriceSource", 'createdAt', b."CreatedAt", 'updatedAt', b."UpdatedAt"),
-           jsonb_build_object('importedBy', 'AddEventStore'),
-           now()
+           jsonb_build_object('importedBy', 'AddEventStore', 'importedAt', now()),
+           b."UpdatedAt"
     FROM "Bookings" b
     ORDER BY b."CreatedAt", b."Id";
     END IF;

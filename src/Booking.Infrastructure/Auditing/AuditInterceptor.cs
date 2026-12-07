@@ -76,7 +76,7 @@ public sealed class AuditInterceptor(
         var role = currentUser?.Role?.ToString();
         // The request's X-Correlation-ID (F-42); the trace id outside a request (tools, tests).
         var traceId = Activity.Current?.TraceId.ToString();
-        var correlationId = correlation?.CorrelationId ?? traceId;
+        var correlationId = CorrelationIds.Bounded(correlation?.CorrelationId) ?? traceId;
         var metadata = JsonSerializer.Serialize(new { userId, role, correlationId, traceId }, StoredEventSerializer.Json);
         var pending = new List<PendingEvents>(bookings.Count);
         foreach (var booking in bookings)

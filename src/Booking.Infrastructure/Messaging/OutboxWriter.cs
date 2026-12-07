@@ -49,7 +49,7 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
         var roomQuery = context.Set<Room>().AsNoTracking().Where(r => roomIds.Contains(r.Id));
         var rooms = (sync ? roomQuery.ToList() : await roomQuery.ToListAsync(cancellationToken)).ToDictionary(r => r.Id);
 
-        var correlationId = Bounded(correlation?.CorrelationId) ?? Bounded(Activity.Current?.TraceId.ToString());
+        var correlationId = CorrelationIds.Bounded(correlation?.CorrelationId) ?? CorrelationIds.Bounded(Activity.Current?.TraceId.ToString());
         var role = currentUser?.Role?.ToString();
         var headers = TraceHeaders(correlationId);
         foreach (var (aggregate, raised) in bookings)
@@ -95,11 +95,6 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
     /// The envelope allows 128 characters. The API already admits only <c>[A-Za-z0-9-]{1,64}</c> (F-42); checked again
     /// here so no other caller can put an unexpected value on the wire.
     /// </summary>
-    private static string? Bounded(string? value) =>
-        string.IsNullOrWhiteSpace(value) || value.Length > 128 || !value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ':')
-            ? null
-            : value;
-
     /// <summary>W3C trace context of the request, so the consumer's span joins the producer's trace (ADR 0012).</summary>
     private static Dictionary<string, string> TraceHeaders(string? correlationId)
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Booking.Application.Abstractions;
 using Booking.Contracts;
 using Booking.Domain.Bookings;
 using Booking.Infrastructure.Auditing;
@@ -96,19 +97,26 @@ public sealed class EventStoreTests(PostgresFixture database) : IDisposable
     }
 
     [Fact]
-    public async Task A_stale_write_appends_no_event()
+    public async Task Two_writers_on_one_stream_append_once_and_the_loser_is_a_concurrency_conflict()
     {
         using var client = await _factory.CreateClientAsAsync("guest1");
         var id = await BookAsync(client, 12, D(375), D(376));
+        await using var first = WriterContext(database.AppConnectionString);
+        await using var second = WriterContext(database.AppConnectionString);
+        var mine = await first.Bookings.SingleAsync(b => b.Id == id, Ct);
+        var theirs = await second.Bookings.SingleAsync(b => b.Id == id, Ct);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        mine.Cancel(today, DateTimeOffset.UtcNow).IsSuccess.ShouldBeTrue();
+        theirs.Cancel(today, DateTimeOffset.UtcNow).IsSuccess.ShouldBeTrue();
 
-        // A booking that does not exist: the command fails before SaveChanges, nothing is appended.
-        using (var missing = await client.DeleteAsync(new Uri($"/api/bookings/{Guid.CreateVersion7()}", UriKind.Relative), Ct))
-        {
-            missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        }
+        await first.SaveChangesAsync(Ct);
+        var error = await Should.ThrowAsync<DbUpdateException>(() => second.SaveChangesAsync(Ct));
 
+        // Either the xmin check on Bookings or the unique stream version stops the loser; both mean "changed meanwhile".
+        new PersistenceErrorTranslator().Translate(error).ShouldBe(PersistenceErrors.ConcurrencyConflict);
         await using var context = database.CreateAppContext();
-        (await StreamAsync(context, id)).Count.ShouldBe(1);
+        (await StreamAsync(context, id)).Select(e => e.EventType).ShouldBe([StoredEventTypes.BookingCreated, StoredEventTypes.BookingCancelled]);
+        (await context.AuditLog.CountAsync(a => a.EntityType == "Booking" && a.EntityId == id.ToString(), Ct)).ShouldBe(2);
     }
 
     /// <summary>
@@ -119,9 +127,7 @@ public sealed class EventStoreTests(PostgresFixture database) : IDisposable
     public async Task Migration_imports_existing_bookings_as_a_baseline_that_replays_and_continues()
     {
         var connection = await database.CreateUnmigratedDatabaseAsync("booking_f54_baseline", Ct);
-        // The interceptor the API registers (no acting user here, as in tools), so SaveChanges appends to the stream.
-        await using var context = new BookingDbContext(new DbContextOptionsBuilder<BookingDbContext>()
-            .UseNpgsql(connection).AddInterceptors(new AuditInterceptor(currentUser: null)).Options);
+        await using var context = WriterContext(connection);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync("20261207211255_AddPriceSource", cancellationToken: Ct);
 
@@ -156,6 +162,11 @@ public sealed class EventStoreTests(PostgresFixture database) : IDisposable
         var cancelled = await context.Bookings.AsNoTracking().SingleAsync(b => b.Id == bookingId, Ct);
         (await BookingReplayer.ReplayAsync(context, bookingId, Ct)).ShouldBe(BookingSnapshot.Of(cancelled));
     }
+
+    /// <summary>A context with the interceptor the API registers (no acting user, as in tools), so saves append events.</summary>
+    private static BookingDbContext WriterContext(string connectionString) =>
+        new(new DbContextOptionsBuilder<BookingDbContext>()
+            .UseNpgsql(connectionString).AddInterceptors(new AuditInterceptor(currentUser: null)).Options);
 
     private static Task<List<StoredEvent>> StreamAsync(BookingDbContext context, Guid id) =>
         context.BookingEvents.AsNoTracking()

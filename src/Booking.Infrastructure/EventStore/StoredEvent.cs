@@ -76,7 +76,7 @@ public static class StoredEventSerializer
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
     public static (string EventType, string Data) Serialize(IDomainEvent domainEvent) => domainEvent switch

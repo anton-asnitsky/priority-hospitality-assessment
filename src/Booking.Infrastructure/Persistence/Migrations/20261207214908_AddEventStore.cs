@@ -93,6 +93,9 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 """);
 
             // Baseline streams for bookings made before the event store (JSON names of BookingImported, camelCase).
+            // The version continues the integration events already published for the booking (one per audit row,
+            // F-52), so consumers that drop non-newer versions accept the next change (ADR 0007, F-54 note).
+            // OccurredAt is the instant of the captured state; the import time goes into the metadata.
             migrationBuilder.Sql("""
                 INSERT INTO "BookingEvents" ("StreamId", "StreamVersion", "EventId", "EventType", "EventVersion", "Data", "Metadata", "OccurredAt")
                 SELECT 'booking-' || b."Id",
@@ -104,8 +107,8 @@ namespace Booking.Infrastructure.Persistence.Migrations
                          'bookingId', b."Id", 'guestId', b."GuestId", 'roomId', b."RoomId", 'hotelId', b."HotelId",
                          'checkIn', b."CheckIn", 'checkOut', b."CheckOut", 'status', b."Status", 'totalAmount', b."TotalAmount",
                          'priceSource', b."PriceSource", 'createdAt', b."CreatedAt", 'updatedAt', b."UpdatedAt"),
-                       jsonb_build_object('importedBy', 'AddEventStore'),
-                       now()
+                       jsonb_build_object('importedBy', 'AddEventStore', 'importedAt', now()),
+                       b."UpdatedAt"
                 FROM "Bookings" b
                 ORDER BY b."CreatedAt", b."Id";
                 """);
@@ -121,6 +124,8 @@ namespace Booking.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             // The triggers and grants go with the table; then the function.
+            // Dropping BookingEvents discards the event history and cannot be undone: in any shared environment take
+            // `pg_dump --table='"BookingEvents"'` first (docs/architecture/deployment.md, Migrations).
             migrationBuilder.DropTable(
                 name: "BookingEvents");
 

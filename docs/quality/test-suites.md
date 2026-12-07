@@ -44,9 +44,9 @@ that `BookingEvents` holds `BookingCreated`, `BookingDatesChanged`, `BookingCanc
 acting user, role and correlation id in the metadata; that each event has exactly one `AuditLog` row with its `EventId`;
 and that `BookingReplayer` rebuilds the `Bookings` row from the stream after every step. A fresh database migrated to
 `AddPriceSource`, given a booking with two audit rows, then migrated to the latest version gets a `BookingImported`
-baseline at version 2 that replays to the row, and the next change is version 3. The outbox test checks that each
+baseline at version 2 that replays to the row, and the next change is version 3. Two writers that load the same booking and both save append one event; the loser fails with a concurrency conflict (409) whether the `Bookings` row version or the unique stream version stops it. The outbox test checks that each
 published `eventId` is the stored event's. `GrantMatrixTests` give `booking_app` only `SELECT, INSERT` on
-`BookingEvents` and show that `UPDATE`, `DELETE` and `TRUNCATE` fail with "append-only" even for the table owner (T-32).
+`BookingEvents` (and `USAGE` only on its sequence) and show that `UPDATE`, `DELETE` and `TRUNCATE` fail with "append-only" even for the table owner (T-32).
 `Booking.UnitTests/Infrastructure/BookingReplayerTests` cover the fold (imported baseline, gaps, a wrong first event,
 another booking's event, an empty stream), the payload round trip and the unknown type or version errors.
 
