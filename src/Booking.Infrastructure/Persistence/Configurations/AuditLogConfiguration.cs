@@ -21,5 +21,7 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogE
 
         // History of one entity, in order.
         builder.HasIndex(entry => new { entry.EntityType, entry.EntityId, entry.Timestamp });
+        // F-54: at most one audit row per stored event.
+        builder.HasIndex(entry => entry.EventId).IsUnique();
     }
 }

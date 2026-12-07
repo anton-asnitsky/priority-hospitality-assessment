@@ -165,6 +165,34 @@ the security architect in [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
   test fixtures and the design-time factory write bookings without audit rows;
   and a retry must reuse the same tracked context, because the events are
   cleared when the rows are added, not when the save commits.
+- **F-54 (M5, 2026-12-07):** the event store ships as described above, in the
+  `AddEventStore` migration. `AuditInterceptor` now appends each pending domain
+  event to `BookingEvents` (next `StreamVersion` per `booking-{id}`, `EventId` a
+  UUIDv7 from `OccurredAt`, `Metadata` = `userId`, `role`, `correlationId`,
+  `traceId`), projects the same event into `AuditLog` with that `EventId`, and
+  hands both ids to `OutboxWriter`, so the stored event, its audit row and its
+  integration event share one id and version and commit together. Stored types:
+  `BookingCreated`, `BookingDatesChanged` (the domain `BookingUpdated`),
+  `BookingCancelled`, `BookingImported`; `EventVersion` is 1 and an unknown type
+  or version fails on read instead of being skipped. Append-only is enforced
+  three ways: `booking_app` has `SELECT, INSERT` (plus sequence `USAGE`) only, a
+  row trigger rejects `UPDATE`/`DELETE` and a statement trigger rejects
+  `TRUNCATE` even for the owner (T-32, grant tests). `BookingReplayer.Fold`
+  rebuilds a booking and the integration tests prove it equals the `Bookings`
+  row after create, change and cancel; timestamps are compared at PostgreSQL's
+  microsecond precision.
+  **Deviation (baseline version):** the `BookingImported` baseline gets
+  `StreamVersion = max(1, number of AuditLog rows for the booking)`, not 1.
+  Since F-52 the integration events already published for a booking carried
+  versions 1..n counted from its audit rows, and consumers (pricing-api) drop an
+  event whose version is not newer than the last one seen; starting imported
+  streams at 1 would make the next real change look stale to them. A stream
+  therefore starts at its baseline version, and replay checks for gaps after
+  the first event only.
+  **Deferred:** the optional `PrevHash` hash chain (tamper evidence beyond the
+  grants and triggers), `causationId` in `Metadata` (no command causes another
+  yet), the `GET /internal/events?afterPosition=` catch-up feed (with F-68), and
+  the `read.*` read models plus the AuditLog verify job (F-55).
 
 ## Links
 

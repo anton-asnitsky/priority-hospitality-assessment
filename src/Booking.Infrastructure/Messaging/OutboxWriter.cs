@@ -7,23 +7,24 @@ using Booking.Domain.Bookings;
 using Booking.Domain.Common;
 using Booking.Domain.Rooms;
 using Booking.Infrastructure.Auditing;
-using Booking.Infrastructure.Persistence;
 using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 using BookingEntity = Booking.Domain.Bookings.Booking;
 
 namespace Booking.Infrastructure.Messaging;
 
-/// <summary>The domain events of one aggregate in one save, in the order they were raised.</summary>
-public sealed record PendingEvents(IHasDomainEvents Aggregate, IReadOnlyList<IDomainEvent> Events);
+/// <summary>A domain event as appended to the event store: its event id and stream version (F-54).</summary>
+public sealed record RecordedEvent(IDomainEvent Event, Guid EventId, int StreamVersion);
+
+/// <summary>The recorded events of one aggregate in one save, in the order they were raised.</summary>
+public sealed record PendingEvents(IHasDomainEvents Aggregate, IReadOnlyList<RecordedEvent> Events);
 
 /// <summary>
 /// F-52 (ADR 0006): adds one <see cref="OutboxMessage"/> per booking domain event to the save that commits the change,
-/// next to its AuditLog row. Registered only when messaging is on (<c>RabbitMq:Host</c>), so without a broker nothing
-/// accumulates. <c>streamVersion</c> is the booking's event count: the AuditLog rows already committed for it plus
-/// the event's position in this save (every domain event has exactly one AuditLog row, ADR 0007).
+/// next to its event-store and AuditLog rows. Registered only when messaging is on (<c>RabbitMq:Host</c>), so without a
+/// broker nothing accumulates. <c>eventId</c> and <c>streamVersion</c> are the stored event's (F-54, ADR 0007).
 /// </summary>
-public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext? correlation, TimeProvider time)
+public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext? correlation)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -43,26 +44,10 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
             return;
         }
 
-        var events = bookings.SelectMany(p => p.Events).ToList();
+        var events = bookings.SelectMany(p => p.Events).Select(r => r.Event).ToList();
         var roomIds = events.SelectMany(RoomIds).Distinct().ToList();
         var roomQuery = context.Set<Room>().AsNoTracking().Where(r => roomIds.Contains(r.Id));
         var rooms = (sync ? roomQuery.ToList() : await roomQuery.ToListAsync(cancellationToken)).ToDictionary(r => r.Id);
-
-        // Prior events of the bookings that already exist (a new booking has none).
-        var existing = bookings
-            .Where(p => p.Events[0] is not BookingCreated)
-            .Select(p => ((BookingEntity)p.Aggregate).Id.ToString())
-            .ToList();
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (existing.Count > 0)
-        {
-            var countQuery = context.Set<AuditLogEntry>().AsNoTracking()
-                .Where(a => a.EntityType == AuditEntityTypes.Booking && existing.Contains(a.EntityId))
-                .GroupBy(a => a.EntityId)
-                .Select(g => new { EntityId = g.Key, Count = g.Count() });
-            var rows = sync ? countQuery.ToList() : await countQuery.ToListAsync(cancellationToken);
-            counts = rows.ToDictionary(r => r.EntityId, r => r.Count, StringComparer.Ordinal);
-        }
 
         var correlationId = Bounded(correlation?.CorrelationId) ?? Bounded(Activity.Current?.TraceId.ToString());
         var role = currentUser?.Role?.ToString();
@@ -70,17 +55,14 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
         foreach (var (aggregate, raised) in bookings)
         {
             var booking = (BookingEntity)aggregate;
-            var version = counts.GetValueOrDefault(booking.Id.ToString());
-            foreach (var domainEvent in raised)
+            foreach (var (domainEvent, eventId, version) in raised)
             {
-                version++;
-                var eventId = Guid.CreateVersion7(time.GetUtcNow());
                 var (eventType, routingKey, data) = IntegrationEventMapper.Map(domainEvent, booking, rooms, role);
                 var envelope = new EventEnvelope(
                     eventId,
                     eventType,
                     Version: 1,
-                    OccurredAt(domainEvent).ToUniversalTime(),
+                    DomainEventTimes.OccurredAt(domainEvent).ToUniversalTime(),
                     correlationId ?? eventId.ToString("N"),
                     CausationId: null,
                     BookingEvents.Producer,
@@ -107,14 +89,6 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
         BookingUpdated updated => [updated.Previous.RoomId, updated.Current.RoomId],
         BookingCancelled cancelled => [cancelled.RoomId],
         _ => [],
-    };
-
-    private static DateTimeOffset OccurredAt(IDomainEvent domainEvent) => domainEvent switch
-    {
-        BookingCreated created => created.OccurredAt,
-        BookingUpdated updated => updated.OccurredAt,
-        BookingCancelled cancelled => cancelled.OccurredAt,
-        _ => throw new NotSupportedException($"No integration event for {domainEvent.GetType().Name}."),
     };
 
     /// <summary>

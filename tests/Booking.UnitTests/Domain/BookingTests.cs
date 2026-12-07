@@ -78,7 +78,7 @@ public class BookingTests
         booking.UpdatedAt.ShouldBe(later);
         booking.CreatedAt.ShouldBe(Now);
         booking.DomainEvents.ShouldHaveSingleItem().ShouldBe(new BookingUpdated(
-            booking.Id, GuestId, new BookingStay(6, Stay.CheckIn, Stay.CheckOut, 300m), new BookingStay(7, newStay.CheckIn, newStay.CheckOut, 400m), later));
+            booking.Id, GuestId, new BookingStay(6, Stay.CheckIn, Stay.CheckOut, 300m), new BookingStay(7, newStay.CheckIn, newStay.CheckOut, 400m, PriceSource: PriceSource.PricingService), later));
     }
 
     [Fact]

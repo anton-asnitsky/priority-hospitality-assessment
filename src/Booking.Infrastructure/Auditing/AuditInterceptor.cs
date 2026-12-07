@@ -3,20 +3,24 @@ using System.Globalization;
 using System.Text.Json;
 using Booking.Application.Abstractions;
 using Booking.Application.Security;
+using Booking.Contracts;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
+using Booking.Infrastructure.EventStore;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using BookingEntity = Booking.Domain.Bookings.Booking;
 
 namespace Booking.Infrastructure.Auditing;
 
 /// <summary>
-/// F-18 (R-14, ADR 0007): turns the domain events of tracked aggregates into <see cref="AuditLogEntry"/> rows
-/// inside the same <c>SaveChanges</c>, so the change and its audit row commit or roll back together.
-/// Events are cleared once projected: the rows stay Added, so a retried save (deadlock retry) writes them once.
-/// F-52: with messaging on, the same events become outbox rows in the same save (<see cref="OutboxWriter"/>).
+/// F-18 / F-54 (R-14, B-21, ADR 0007): inside the same <c>SaveChanges</c> as the change, appends each domain event of
+/// the tracked bookings to the event store (<see cref="StoredEvent"/>, next stream version) and projects it into its
+/// <see cref="AuditLogEntry"/> (linked by <c>EventId</c>), so the change, its events and its audit rows commit or roll
+/// back together. Events are cleared once recorded: the rows stay Added, so a retried save (deadlock retry) writes
+/// them once. F-52: with messaging on, the same events become outbox rows with the same event id and stream version.
 /// </summary>
 public sealed class AuditInterceptor(
     ICurrentUser? currentUser,
@@ -28,7 +32,7 @@ public sealed class AuditInterceptor(
         ArgumentNullException.ThrowIfNull(eventData);
         if (eventData.Context is { } context)
         {
-            var pending = AddAuditRows(context);
+            var pending = RecordAsync(context, sync: true, CancellationToken.None).AsTask().GetAwaiter().GetResult();
             outbox?.Enqueue(context, pending);
         }
 
@@ -43,7 +47,7 @@ public sealed class AuditInterceptor(
         ArgumentNullException.ThrowIfNull(eventData);
         if (eventData.Context is { } context)
         {
-            var pending = AddAuditRows(context);
+            var pending = await RecordAsync(context, sync: false, cancellationToken);
             if (outbox is not null)
             {
                 // F-52: the integration events join the same transaction as the change and its audit rows (ADR 0006).
@@ -54,30 +58,98 @@ public sealed class AuditInterceptor(
         return await base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    private List<PendingEvents> AddAuditRows(DbContext context)
+    private async ValueTask<List<PendingEvents>> RecordAsync(DbContext context, bool sync, CancellationToken cancellationToken)
     {
-        var aggregates = context.ChangeTracker.Entries<IHasDomainEvents>()
+        var bookings = context.ChangeTracker.Entries<IHasDomainEvents>()
             .Select(entry => entry.Entity)
             .Where(aggregate => aggregate.DomainEvents.Count > 0)
+            .Select(aggregate => aggregate as BookingEntity
+                ?? throw new NotSupportedException($"No event stream for {aggregate.GetType().Name}."))
             .ToList();
-        var userId = currentUser?.UserId?.ToString();
-        // The request's X-Correlation-ID (F-42); the trace id outside a request (tools, tests).
-        var correlationId = correlation?.CorrelationId ?? Activity.Current?.TraceId.ToString();
-        var pending = new List<PendingEvents>(aggregates.Count);
-        foreach (var aggregate in aggregates)
+        if (bookings.Count == 0)
         {
-            var events = aggregate.DomainEvents.ToList();
-            foreach (var domainEvent in events)
+            return [];
+        }
+
+        var versions = await CurrentVersionsAsync(context, bookings, sync, cancellationToken);
+        var userId = currentUser?.UserId?.ToString();
+        var role = currentUser?.Role?.ToString();
+        // The request's X-Correlation-ID (F-42); the trace id outside a request (tools, tests).
+        var traceId = Activity.Current?.TraceId.ToString();
+        var correlationId = correlation?.CorrelationId ?? traceId;
+        var metadata = JsonSerializer.Serialize(new { userId, role, correlationId, traceId }, StoredEventSerializer.Json);
+        var pending = new List<PendingEvents>(bookings.Count);
+        foreach (var booking in bookings)
+        {
+            var streamId = BookingEvents.StreamId(booking.Id);
+            var version = versions.GetValueOrDefault(streamId);
+            var recorded = new List<RecordedEvent>(booking.DomainEvents.Count);
+            foreach (var domainEvent in booking.DomainEvents)
             {
-                context.Add(AuditProjection.ToEntry(domainEvent, userId, correlationId));
+                version++;
+                var occurredAt = DomainEventTimes.OccurredAt(domainEvent).ToUniversalTime();
+                var eventId = Guid.CreateVersion7(occurredAt);
+                var (eventType, data) = StoredEventSerializer.Serialize(domainEvent);
+                context.Add(new StoredEvent
+                {
+                    StreamId = streamId,
+                    StreamVersion = version,
+                    EventId = eventId,
+                    EventType = eventType,
+                    EventVersion = StoredEventSerializer.CurrentVersion,
+                    Data = data,
+                    Metadata = metadata,
+                    OccurredAt = occurredAt,
+                });
+                var entry = AuditProjection.ToEntry(domainEvent, userId, correlationId);
+                entry.EventId = eventId;
+                context.Add(entry);
+                recorded.Add(new RecordedEvent(domainEvent, eventId, version));
             }
 
-            pending.Add(new PendingEvents(aggregate, events));
-            aggregate.ClearDomainEvents();
+            pending.Add(new PendingEvents(booking, recorded));
+            booking.ClearDomainEvents();
         }
 
         return pending;
     }
+
+    /// <summary>
+    /// The last stream version of each existing booking (a new booking, whose first event is <c>BookingCreated</c>,
+    /// has none). Two concurrent writers of one booking would pick the same next version; the unique
+    /// (<c>StreamId</c>, <c>StreamVersion</c>) index and the booking's own row version reject the second.
+    /// </summary>
+    private static async ValueTask<Dictionary<string, int>> CurrentVersionsAsync(
+        DbContext context, List<BookingEntity> bookings, bool sync, CancellationToken cancellationToken)
+    {
+        var existing = bookings
+            .Where(b => b.DomainEvents[0] is not BookingCreated)
+            .Select(b => BookingEvents.StreamId(b.Id))
+            .ToList();
+        if (existing.Count == 0)
+        {
+            return new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        var query = context.Set<StoredEvent>().AsNoTracking()
+            .Where(e => existing.Contains(e.StreamId))
+            .GroupBy(e => e.StreamId)
+            .Select(g => new { StreamId = g.Key, Version = g.Max(e => e.StreamVersion) });
+        var rows = sync ? query.ToList() : await query.ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.StreamId, r => r.Version, StringComparer.Ordinal);
+    }
+}
+
+/// <summary>When a booking domain event happened.</summary>
+public static class DomainEventTimes
+{
+    public static DateTimeOffset OccurredAt(IDomainEvent domainEvent) => domainEvent switch
+    {
+        BookingCreated created => created.OccurredAt,
+        BookingUpdated updated => updated.OccurredAt,
+        BookingCancelled cancelled => cancelled.OccurredAt,
+        _ => throw new NotSupportedException($"No time for {domainEvent?.GetType().Name}."),
+    };
 }
 
 /// <summary>Domain event -> AuditLog row, the table in ADR 0007 ("AuditLog as a projection").</summary>

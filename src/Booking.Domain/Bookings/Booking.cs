@@ -82,7 +82,7 @@ public sealed class Booking : IHasDomainEvents
         }
 
         var booking = new Booking(Guid.CreateVersion7(nowUtc), guestId, roomId, stay, decimal.Round(totalAmount, 2), priceSource, hotelId, nowUtc);
-        booking._domainEvents.Add(new BookingCreated(booking.Id, guestId, roomId, stay.CheckIn, stay.CheckOut, booking.TotalAmount, nowUtc));
+        booking._domainEvents.Add(new BookingCreated(booking.Id, guestId, roomId, stay.CheckIn, stay.CheckOut, booking.TotalAmount, nowUtc, hotelId, priceSource));
         return booking;
     }
 
@@ -122,8 +122,8 @@ public sealed class Booking : IHasDomainEvents
         var updated = new BookingUpdated(
             Id,
             GuestId,
-            new BookingStay(RoomId, CheckIn, CheckOut, TotalAmount),
-            new BookingStay(roomId, stay.CheckIn, stay.CheckOut, total),
+            new BookingStay(RoomId, CheckIn, CheckOut, TotalAmount, HotelId, PriceSource),
+            new BookingStay(roomId, stay.CheckIn, stay.CheckOut, total, hotelId, priceSource),
             nowUtc);
         RoomId = roomId;
         CheckIn = stay.CheckIn;
