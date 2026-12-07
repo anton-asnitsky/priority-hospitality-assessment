@@ -4,3 +4,6 @@ node_modules
 package-lock.json
 src/api/generated
 src/shared/styles/generated
+
+# nginx configuration and entrypoint scripts of the container image (F-40)
+docker/

@@ -16,7 +16,7 @@ name: CI
 # (scripts/coverage.sh); Vitest thresholds in frontend/vite.config.ts.
 #
 # Deferred: CodeQL, dependency
-# review, gitleaks, Trivy, GHCR (F-43); full-stack compose-smoke (F-40; `db` covers F-03); Playwright/k6
+# review, gitleaks, Trivy, GHCR (F-43); Playwright/k6
 # (F-44); iac-lint/k8s-smoke (F-47); generated OpenAPI == docs/api/openapi.yaml
 # + oasdiff (M1); Orval regenerate-and-diff (F-01/M2).
 
@@ -234,11 +234,49 @@ jobs:
         if: ${{ always() }}
         run: docker compose down -v
 
+  compose-smoke:
+    name: compose-smoke
+    # F-40: the reviewer's path. Builds both images, starts the core stack with `up --wait`
+    # (db -> migrate -> booking-api -> frontend, all health checks green) and drives it through the
+    # frontend's port with scripts/compose-smoke.sh. A second `up` proves the stack restarts cleanly.
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build images
+        run: docker compose build
+      - name: Start the stack
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Smoke test through the frontend
+        run: sh scripts/compose-smoke.sh
+      - name: Restart (migrate re-applies the idempotent script) and smoke test again
+        run: |
+          docker compose down
+          docker compose up -d --wait --wait-timeout 180
+          sh scripts/compose-smoke.sh
+      - name: Containers run as non-root
+        run: |
+          for service in booking-api frontend; do
+            uid=$(docker compose exec -T "$service" id -u)
+            echo "$service runs as uid $uid"
+            [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }
+          done
+      - name: Stack logs
+        if: ${{ failure() }}
+        run: docker compose logs --no-color
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose down -v
+
   ci-gate:
     name: ci-gate
     # The single required status check. Skipped jobs count as success
     # (stack not present yet); failure or cancellation fails the gate.
-    needs: [changes, backend, frontend, contracts-lint, db]
+    needs: [changes, backend, frontend, contracts-lint, db, compose-smoke]
     if: ${{ always() }}
     permissions: {}
     runs-on: ubuntu-24.04

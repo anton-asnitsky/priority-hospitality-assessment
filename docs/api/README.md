@@ -4,7 +4,7 @@
 
 | Artifact | Scope |
 |----------|-------|
-| [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 **draft** of the Booking service mandatory API (R-05..R-10 + `POST /api/auth/token`). Contract-first: the API serves this file with Swagger UI at `/swagger` in Development (F-31), and `ApiDocsTests` fails when a mapped route and the file disagree. |
+| [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 **draft** of the Booking service mandatory API (R-05..R-10 + `POST /api/auth/token`). Contract-first: the API serves this file with Swagger UI at `/swagger` in Development (F-31) and, opt-in, in the compose stack with `SWAGGER_UI=true` (F-40), and `ApiDocsTests` fails when a mapped route and the file disagree. |
 | [`asyncapi.yaml`](asyncapi.yaml) | AsyncAPI 3.0 **draft** of the integration events (M5+): RabbitMQ server, topic exchanges and routing keys, consumer quorum queues, retry and dead-letter queues, `send` / `receive` operations per service, AMQP bindings, headers (`X-Correlation-ID`, `traceparent`, `x-event-version`, ...) and `correlationId`. Payloads are `$ref`s to the JSON Schemas below ([ADR 0019](../architecture/adr/0019-asyncapi-event-contracts.md)). |
 | [`../architecture/events/`](../architecture/events/README.md) | Integration event JSON Schemas (M5+) - single source of payload truth; catalogue, envelope, versioning |
 

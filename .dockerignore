@@ -1,0 +1,18 @@
+# Build context hygiene (F-40): only sources reach the images, never local state or secrets.
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/coverage/
+coverage-report/
+TestResults/
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example
+*.user
+observability/data/

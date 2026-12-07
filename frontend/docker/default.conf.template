@@ -1,0 +1,51 @@
+# frontend nginx (F-40), rendered at start-up from ${HOTEL_TIME_ZONE} and ${API_UPSTREAM} only.
+# Runs as the unprivileged nginx user on port 8080.
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    client_max_body_size 64k;
+
+    # Same-origin API: the browser never needs CORS (ADR 0010). The API sees nginx as its client.
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # The browser's address only: a client-sent X-Forwarded-For is never passed on.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 30s;
+        # API answers carry PII and tokens: never cached by the browser or an intermediary (T-28).
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.inc;
+    }
+
+    # Liveness of the static tier only; booking-api has its own checks.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Hashed Vite assets never change.
+    location /assets/ {
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable" always;
+        include /etc/nginx/snippets/security-headers.inc;
+    }
+
+    # SPA routes (/search, /booking/:id, /guest/:id) fall back to index.html, which carries the hotel
+    # time zone the SPA uses for "today" (D-09), from the same HOTEL_TIME_ZONE as booking-api.
+    location / {
+        try_files $uri /index.html;
+        sub_filter_once on;
+        sub_filter_types text/html;
+        sub_filter '</head>' '<meta name="hotel-time-zone" content="${HOTEL_TIME_ZONE}" /></head>';
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.inc;
+    }
+}

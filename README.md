@@ -6,8 +6,8 @@ Take-home assessment for Priority Hospitality: a hotel booking platform with a
 **.NET / EF Core Booking microservice** and a **React** frontend, delivered with
 the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 
-> **Status:** the mandatory scope is built: the Booking API (M1) and the React app (M2) are on `main`;
-> documentation and submission (M3) are in progress. Track progress in [ROADMAP.md](ROADMAP.md).
+> **Status:** the mandatory scope (M0-M3) is complete; bonus milestones are in progress.
+> Track progress in [ROADMAP.md](ROADMAP.md).
 
 **Contents:** [Quick start](#quick-start) · [Tests](#running-the-tests) · [API](#api-at-a-glance) ·
 [Frontend](#frontend-pages) · [Documentation](#documentation) · [Project map](#project-map) ·
@@ -15,9 +15,32 @@ the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 
 ## Quick start
 
-Runs the whole app on your machine in about five minutes: PostgreSQL in Docker, the API and the
-frontend from source. (One-command `docker compose up` for the API and frontend too is bonus feature
-F-40 in M4; today `compose.yaml` runs the database.)
+**Prerequisites:** Docker with Compose v2.20+ (Docker Desktop, or Docker Engine on Linux). Nothing else.
+
+```bash
+git clone https://github.com/anton-asnitsky/priority-hospitality-assessment.git
+cd priority-hospitality-assessment
+docker compose up -d --build --wait     # first build takes a few minutes
+```
+
+Open <http://localhost:3000>, search for dates, and sign in as **`guest1` / `guest1-demo`** to book, then
+change or cancel the booking. `staff` / `staff-demo` and `admin` / `admin-demo` see every booking.
+
+| Container | What it does | Reach it at |
+|-----------|--------------|-------------|
+| `db` | PostgreSQL 18 with least-privilege roles | `127.0.0.1:5432` |
+| `migrate` | Applies `db/scripts/booking.sql` (schema + 12 rooms + demo guests) as `booking_migrator`, then exits | - |
+| `booking-api` | The Booking API (.NET 10, non-root, read-only file system), as `booking_app` | <http://localhost:5080/health/ready> |
+| `frontend` | The React app on unprivileged nginx; proxies `/api` to `booking-api` | <http://localhost:3000> |
+
+Every port is bound to `127.0.0.1`, and every credential is a dev-only default from
+[`.env.example`](.env.example): copy it to `.env` to change them. `docker compose down -v` stops the stack and
+deletes the data; `sh scripts/compose-smoke.sh` checks a running stack end to end (CI runs it on every PR).
+The containers run with Production settings. To try the API in Swagger UI, start the stack with
+`SWAGGER_UI=true docker compose up -d --build --wait` (or set `SWAGGER_UI=true` in `.env`) and open
+<http://localhost:5080/swagger>: **Authorize** with a token from `POST /api/auth/token`.
+
+### Development setup (API and frontend from source)
 
 **Prerequisites:** [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`),
 Node.js 24 LTS (22.12+ works), Docker with Compose v2.20+, and Git Bash or another POSIX shell on Windows
@@ -25,7 +48,7 @@ for the `.sh` helpers.
 
 ```bash
 # 1. Database: PostgreSQL 18 on 127.0.0.1:5432 with dev-only credentials (see .env.example)
-docker compose up -d --wait db
+docker compose up -d --wait db      # just the database (stop the full stack's booking-api/frontend first)
 
 # 2. Schema and seed data (12 rooms, demo guests), applied as the booking_migrator role
 dotnet tool restore
@@ -134,6 +157,7 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
+| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel), a restart, and a non-root check |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
 

@@ -40,12 +40,10 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
     [Theory]
     [InlineData("/swagger/index.html")]
     [InlineData("/swagger/v1/openapi.yaml")]
-    public async Task Docs_are_not_served_in_production(string path)
+    public async Task Docs_are_not_served_in_production_by_default(string path)
     {
         using var production = factory.WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
-            // No switch turns the docs on outside Development (ASVS V13).
-            .UseSetting("ApiDocs:Enabled", "true")
             .UseSetting("Jwt:SigningKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48))));
         using var client = production.CreateClient();
 
@@ -55,6 +53,23 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
         // Answered like any unknown path (deny-by-default makes that a 401 without a token), so nothing is served.
         response.StatusCode.ShouldBe(unknown.StatusCode);
         response.StatusCode.ShouldNotBe(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData("/swagger/index.html")]
+    [InlineData("/swagger/v1/openapi.yaml")]
+    public async Task Docs_are_served_in_production_when_explicitly_enabled(string path)
+    {
+        // F-40: the compose stack's opt-in SWAGGER_UI sets ApiDocs__Enabled=true.
+        using var production = factory.WithWebHostBuilder(builder => builder
+            .UseEnvironment("Production")
+            .UseSetting("ApiDocs:Enabled", "true")
+            .UseSetting("Jwt:SigningKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48))));
+        using var client = production.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]

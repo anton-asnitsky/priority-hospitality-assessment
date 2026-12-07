@@ -92,9 +92,9 @@ All .NET services listen on container port **8080** as a non-root user (the .NET
 | Service | Image (runtime) | Container port | Host port | Networks | Profile(s) | Milestone / feature |
 |---------|-----------------|----------------|-----------|----------|-----------|---------------------|
 | `db` | `postgres:18-alpine` | 5432 | `127.0.0.1:5432` | internal | *(core)* | M0 F-03 |
-| `migrate` | `booking-migrate` (EF Core `efbundle`) | - | - | internal | *(core)* | M1 F-10, F-34 |
-| `booking-api` | `booking-api` (`aspnet:10.0-alpine`) | 8080 | `127.0.0.1:5080` (Swagger) | edge, internal, observability | *(core)* | M0-M1 |
-| `frontend` | `frontend` (`nginxinc/nginx-unprivileged:1-alpine`) | 8080 | `3000` | edge | *(core)* | M2, F-40 |
+| `migrate` | `postgres:18.7-alpine` running `psql -f db/scripts/booking.sql` (F-40: the DBA-reviewed idempotent script of F-34 instead of an `efbundle`; no .NET build, same image on amd64 and arm64) | - | - | internal | *(core)* | M1 F-10, F-34, F-40 |
+| `booking-api` | `booking-api` (`aspnet:10.0-alpine-extra`: the `-extra` variant carries tzdata for the hotel time zone) | 8080 | `127.0.0.1:5080` (Production settings; Swagger UI at `/swagger` only with `SWAGGER_UI=true`) | edge, internal, observability | *(core)* | M0-M1, F-40 |
+| `frontend` | `frontend` (`nginxinc/nginx-unprivileged:1.31-alpine`) | 8080 | `127.0.0.1:3000` (F-40: loopback, because the demo signing key and credentials are public defaults) | edge | *(core)* | M2, F-40 |
 | `gateway` | `gateway` (YARP, `aspnet:10.0-alpine`) | 8080 | `8080` | edge, internal, observability | `gateway`, `full` | M5 F-50 |
 | `redis` | `redis:8-alpine` (`maxmemory 96mb`, `allkeys-lru`) | 6379 | - | internal | `cache`, `full` | M5 F-51 |
 | `rabbitmq` | `rabbitmq:4-management-alpine` | 5672, 15672, 15692 | `127.0.0.1:15672` | internal, observability | `messaging`, `full` | M5 F-52 |
@@ -112,7 +112,8 @@ No telemetry UI container ships **by default** (human decision D-07, 2026-12-06)
 Notes:
 - **Placement (Architecture Lead ruling, aligned with [`services.md`](services.md)):** the **SignalR hub** (F-66), the **event store** (F-54) and Booking's own **CQRS read models** (F-55: `read.RoomNightOccupancy`, `read.GuestBookingHistory`) live inside `booking-api` and the `booking` database, so they add no container. The **Analytics read side** (F-68) is a separate event-fed `analytics-api` with its own `analytics` database (long-range aggregations must not compete with the booking write path; Staff/Admin only), and **Loyalty** (F-71) is `loyalty-api` - both follow the same container pattern and profiles.
 - **Migrations** run only in the one-shot `migrate` container with the DDL owner role (`booking_migrator`); `booking-api` connects as `booking_app` (DML only) and never migrates on startup. Pricing, analytics and loyalty ship their own bundles in the same `migrate` step when they land. `dba-tech-leader` is the consulted party for this pattern (F-10, F-34).
-- Pin every third-party image to a minor version (and digest in CI) when F-40 lands; the majors above are the design baseline.
+- Third-party images are pinned to a minor version since F-40 (`postgres:18.7-alpine`, `nginx-unprivileged:1.31-alpine`, `node:24-alpine`, .NET `10.0-alpine`); digests are pinned in CI with F-43.
+- **Known limitation (F-40):** booking-api sees the frontend's nginx as the client, so the per-IP limiter of `POST /api/auth/token` is shared by every browser behind it (the per-username limiter is unaffected). nginx forwards only the real `$remote_addr` in `X-Forwarded-For`; trusting it in the API (`UseForwardedHeaders` limited to the proxy's network) lands with the gateway (F-50).
 
 ### 2.3 Networks
 
@@ -141,7 +142,7 @@ Redis has no volume on purpose. It is a cache, and starting cold is a valid stat
 | Service | Health check (compose) | Endpoint semantics |
 |---------|------------------------|--------------------|
 | db | `pg_isready -U $POSTGRES_USER -d booking` | - |
-| migrate | exit code 0 | Applies the EF Core bundle idempotently, then exits |
+| migrate | exit code 0 | Applies `db/scripts/booking.sql` idempotently as `booking_migrator`, then exits (runs again on every `up`; applied migrations are skipped) |
 | booking-api | `wget -qO- http://localhost:8080/health/ready` | `/health/live` = process up; `/health/ready` = the migrated schema is readable as `booking_app` (F-34: one call of `available_rooms`, so a database that is up but not migrated is not ready; one probe at a time, result reused for 2 s, so the anonymous endpoint cannot flood the pool). Pending migrations are not compared there, because `booking_app` may not read `__EFMigrationsHistory` (ADR 0018); in compose (F-40) booking-api starts only after `migrate` completed. Redis, RabbitMQ and Pricing are reported as **Degraded**, never Unhealthy, so an optional dependency cannot take the API out of rotation. |
 | pricing-api | same pattern | ready = own DB |
 | notification-worker | same pattern (minimal Kestrel host for health) | ready = broker connection; SMTP failure = Degraded |

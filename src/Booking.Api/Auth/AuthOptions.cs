@@ -27,6 +27,13 @@ public sealed class JwtOptions
     [Range(1, 120)]
     public int LifetimeMinutes { get; set; } = 30;
 
+    /// <summary>
+    /// When <see cref="SigningKey"/> is empty, generate a random 384-bit key for this process instead of failing
+    /// (F-40: the compose demo needs no key, and no key is committed). Tokens then die with the process, which
+    /// the in-memory SPA session already does on reload (ADR 0014). Never set where several instances validate.
+    /// </summary>
+    public bool GenerateEphemeralKey { get; set; }
+
     public byte[] SigningKeyBytes => Encoding.UTF8.GetBytes(SigningKey);
 }
 

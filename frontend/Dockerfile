@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1
+# frontend image (F-40). Build context: frontend/. The SPA is built once and served by unprivileged nginx,
+# which also proxies /api to booking-api, so the browser only ever talks to one origin (ADR 0009, 0010).
+
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+# `npm run build` = AntD CSS extraction, type check, Vite build and the /search bundle budget.
+RUN npm run build
+
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
+# Rendered by the image's entrypoint (envsubst) into /etc/nginx/conf.d/default.conf.
+COPY docker/default.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/security-headers.inc /etc/nginx/snippets/security-headers.inc
+COPY --chmod=0755 docker/10-validate-env.sh /docker-entrypoint.d/10-validate-env.sh
+COPY --from=build /app/dist /usr/share/nginx/html
+# Only these variables are substituted, so nginx's own $uri, $host, ... stay intact.
+ENV NGINX_ENVSUBST_FILTER="^(HOTEL_TIME_ZONE|API_UPSTREAM)$" \
+    HOTEL_TIME_ZONE=Asia/Jerusalem \
+    API_UPSTREAM=http://booking-api:8080
+EXPOSE 8080
+USER 101
