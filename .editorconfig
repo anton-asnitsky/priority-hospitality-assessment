@@ -91,3 +91,8 @@ dotnet_diagnostic.CA1303.severity = none
 # xUnit test classes and fixtures are public by convention.
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1707.severity = none
+
+[src/**/Migrations/*.cs]
+# EF Core generated code (hand-written SQL blocks are reviewed by the DBA team).
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
