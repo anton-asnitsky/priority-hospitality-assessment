@@ -42,7 +42,7 @@ app.Services.GetRequiredService<IHotelClock>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// Swagger UI over the approved contract, Development only (F-31).
+// Swagger UI over the approved contract: Development, or ApiDocs:Enabled=true (F-31, F-40).
 app.UseApiDocs();
 
 app.UseAuthentication();

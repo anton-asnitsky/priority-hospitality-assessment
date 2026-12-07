@@ -5,12 +5,19 @@ namespace Booking.Api.Docs;
 /// <summary>
 /// Swagger UI at <c>/swagger</c> (F-31) over the approved contract <c>docs/api/openapi.yaml</c>, embedded in the
 /// assembly. Contract-first: the document is the reviewed file itself, and an integration test checks that every
-/// route the API maps is in it and every operation in it is mapped. Development only (ASVS V13), with no
-/// override: in other environments <c>/swagger</c> is answered like any unknown path.
+/// route the API maps is in it and every operation in it is mapped. On in Development; elsewhere only when
+/// <c>ApiDocs:Enabled</c> is <c>true</c> (F-40: the compose stack's opt-in <c>SWAGGER_UI</c>, Anton 2026-12-07),
+/// and a start-up warning says so. Otherwise <c>/swagger</c> is answered like any unknown path (ASVS V13).
 /// </summary>
-internal static class ApiDocs
+internal static partial class ApiDocs
 {
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swagger UI is served at /swagger in environment {Environment} because ApiDocs:Enabled is true.")]
+    private static partial void LogEnabledOutsideDevelopment(ILogger logger, string environment);
+
     public const string DocumentPath = "/swagger/v1/openapi.yaml";
+
+    /// <summary>Opt-in outside Development (<c>ApiDocs__Enabled=true</c>).</summary>
+    public const string EnabledKey = "ApiDocs:Enabled";
 
     private const string ResourceName = "openapi.yaml";
 
@@ -30,7 +37,12 @@ internal static class ApiDocs
         ArgumentNullException.ThrowIfNull(app);
         if (!app.Environment.IsDevelopment())
         {
-            return app;
+            if (!app.Configuration.GetValue<bool>(EnabledKey))
+            {
+                return app;
+            }
+
+            LogEnabledOutsideDevelopment(app.Logger, app.Environment.EnvironmentName);
         }
 
         // "Try it out" should call the API that serves the page, so this origin is listed first; the contract's own

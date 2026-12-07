@@ -93,7 +93,7 @@ All .NET services listen on container port **8080** as a non-root user (the .NET
 |---------|-----------------|----------------|-----------|----------|-----------|---------------------|
 | `db` | `postgres:18-alpine` | 5432 | `127.0.0.1:5432` | internal | *(core)* | M0 F-03 |
 | `migrate` | `postgres:18.7-alpine` running `psql -f db/scripts/booking.sql` (F-40: the DBA-reviewed idempotent script of F-34 instead of an `efbundle`; no .NET build, same image on amd64 and arm64) | - | - | internal | *(core)* | M1 F-10, F-34, F-40 |
-| `booking-api` | `booking-api` (`aspnet:10.0-alpine-extra`: the `-extra` variant carries tzdata for the hotel time zone) | 8080 | `127.0.0.1:5080` (Production settings: no Swagger UI) | edge, internal, observability | *(core)* | M0-M1, F-40 |
+| `booking-api` | `booking-api` (`aspnet:10.0-alpine-extra`: the `-extra` variant carries tzdata for the hotel time zone) | 8080 | `127.0.0.1:5080` (Production settings; Swagger UI at `/swagger` only with `SWAGGER_UI=true`) | edge, internal, observability | *(core)* | M0-M1, F-40 |
 | `frontend` | `frontend` (`nginxinc/nginx-unprivileged:1.31-alpine`) | 8080 | `127.0.0.1:3000` (F-40: loopback, because the demo signing key and credentials are public defaults) | edge | *(core)* | M2, F-40 |
 | `gateway` | `gateway` (YARP, `aspnet:10.0-alpine`) | 8080 | `8080` | edge, internal, observability | `gateway`, `full` | M5 F-50 |
 | `redis` | `redis:8-alpine` (`maxmemory 96mb`, `allkeys-lru`) | 6379 | - | internal | `cache`, `full` | M5 F-51 |

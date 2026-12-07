@@ -36,8 +36,9 @@ change or cancel the booking. `staff` / `staff-demo` and `admin` / `admin-demo` 
 Every port is bound to `127.0.0.1`, and every credential is a dev-only default from
 [`.env.example`](.env.example): copy it to `.env` to change them. `docker compose down -v` stops the stack and
 deletes the data; `sh scripts/compose-smoke.sh` checks a running stack end to end (CI runs it on every PR).
-The containers run with Production settings, so Swagger UI is not served there (F-31): use the
-development setup below for Swagger, or read [docs/api/openapi.yaml](docs/api/openapi.yaml).
+The containers run with Production settings. To try the API in Swagger UI, start the stack with
+`SWAGGER_UI=true docker compose up -d --build --wait` (or set `SWAGGER_UI=true` in `.env`) and open
+<http://localhost:5080/swagger>: **Authorize** with a token from `POST /api/auth/token`.
 
 ### Development setup (API and frontend from source)
 

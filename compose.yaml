@@ -74,8 +74,8 @@ services:
       dockerfile: src/Booking.Api/Dockerfile
     image: ghcr.io/${GHCR_OWNER:-local}/booking-api:${TAG:-dev}
     environment:
-      # Production settings: no Swagger UI (F-31; the contract is docs/api/openapi.yaml), and the
-      # documented development signing key is refused (F-11).
+      # Production settings: the documented development signing key is refused (F-11), and Swagger UI
+      # is served only when SWAGGER_UI=true (below).
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking}
       # No key is committed: without JWT_SIGNING_KEY the API generates a random one per start, so
@@ -83,6 +83,9 @@ services:
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
       Jwt__GenerateEphemeralKey: "true"
       Hotel__TimeZone: ${HOTEL_TIME_ZONE:-Asia/Jerusalem}
+      # Swagger UI at http://localhost:5080/swagger over the approved contract (F-31). Off by default;
+      # turn it on with SWAGGER_UI=true in .env or `SWAGGER_UI=true docker compose up -d`.
+      ApiDocs__Enabled: ${SWAGGER_UI:-false}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
       - "127.0.0.1:${API_PORT:-5080}:8080"
