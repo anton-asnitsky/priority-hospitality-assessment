@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Booking.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Builder;
@@ -60,8 +62,27 @@ public sealed class AvailabilityRateLimitTests(PostgresFixture database)
 
         var rejection = factory.Events.Single(e => e.Level == LogEventLevel.Warning && e.MessageTemplate.Text.StartsWith("Rate limit", StringComparison.Ordinal));
         rejection.Properties["Policy"].ToString().ShouldBe("\"availability-search\"");
-        rejection.Properties["ClientHash"].ToString().Trim('"').Length.ShouldBe(12);
+        var hash = rejection.Properties["ClientHash"].ToString().Trim('"');
+        hash.Length.ShouldBe(12);
         rejection.RenderMessage(CultureInfo.InvariantCulture).ShouldNotContain(ProxyIp);
+        // Keyed: hashing candidate addresses offline does not find the client.
+        foreach (var candidate in new[] { ProxyIp, $"ip:{ProxyIp}" })
+        {
+            hash.ShouldNotBe(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(candidate)))[..12]);
+        }
+    }
+
+    [Fact]
+    public async Task Retry_after_follows_the_configured_window()
+    {
+        using var factory = new LimitedFactory(database, anonymousLimit: 1, userLimit: 1, trustProxy: false, windowSeconds: 120);
+        using var client = factory.CreateClient();
+        using var allowed = await SearchAsync(client);
+
+        using var rejected = await SearchAsync(client);
+
+        rejected.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        rejected.Headers.GetValues("Retry-After").Single().ShouldBe("120");
     }
 
     [Fact]
@@ -173,7 +194,7 @@ public sealed class AvailabilityRateLimitTests(PostgresFixture database)
     /// Small limits, and every request arrives from <see cref="ProxyIp"/> (TestServer has no TCP peer), which is
     /// trusted only when <paramref name="trustProxy"/> is set.
     /// </summary>
-    private sealed class LimitedFactory(PostgresFixture database, int anonymousLimit, int userLimit, bool trustProxy)
+    private sealed class LimitedFactory(PostgresFixture database, int anonymousLimit, int userLimit, bool trustProxy, int windowSeconds = 60)
         : BookingApiFactory(database)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -181,6 +202,7 @@ public sealed class AvailabilityRateLimitTests(PostgresFixture database)
             base.ConfigureWebHost(builder);
             builder.UseSetting("RateLimiting:AvailabilitySearch:AnonymousPermitLimit", anonymousLimit.ToString(CultureInfo.InvariantCulture));
             builder.UseSetting("RateLimiting:AvailabilitySearch:UserPermitLimit", userLimit.ToString(CultureInfo.InvariantCulture));
+            builder.UseSetting("RateLimiting:AvailabilitySearch:WindowSeconds", windowSeconds.ToString(CultureInfo.InvariantCulture));
             if (trustProxy)
             {
                 builder.UseSetting("ForwardedHeaders:KnownProxies:0", ProxyIp);

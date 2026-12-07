@@ -18,6 +18,12 @@ public static class AuthSetup
     public const string TokenRateLimitPolicy = "auth-token";
     public const string AvailabilitySearchRateLimitPolicy = "availability-search";
 
+    /// <summary>The partition a request was counted in, kept so a rejection logs the same client.</summary>
+    private const string PartitionItem = "rate-limit-partition";
+
+    /// <summary>Random per process: logged client keys cannot be reversed by hashing every IPv4 address.</summary>
+    private static readonly byte[] LogKey = RandomNumberGenerator.GetBytes(32);
+
     public static IServiceCollection AddMockAuthentication(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -113,6 +119,7 @@ public static class AuthSetup
             {
                 var limits = context.RequestServices.GetRequiredService<IOptions<AuthTokenRateLimitOptions>>().Value;
                 var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                context.Items[PartitionItem] = $"ip:{ip}";
                 return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = limits.PermitLimit,
@@ -130,6 +137,7 @@ public static class AuthSetup
                 var (key, permits) = userId is { } id
                     ? ($"user:{id}", limits.UserPermitLimit)
                     : ($"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}", limits.AnonymousPermitLimit);
+                context.Items[PartitionItem] = key;
                 return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
                 {
                     PermitLimit = permits,
@@ -140,8 +148,14 @@ public static class AuthSetup
             });
             limiter.OnRejected = async (context, _) =>
             {
-                LogRejection(context.HttpContext);
-                TimeSpan? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : null;
+                var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "global";
+                LogRejection(context.HttpContext, policy);
+                // The sliding window reports no Retry-After: a whole window is when every permit is back.
+                TimeSpan? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait)
+                    ? wait
+                    : policy == AvailabilitySearchRateLimitPolicy
+                        ? TimeSpan.FromSeconds(context.HttpContext.RequestServices.GetRequiredService<IOptions<AvailabilitySearchRateLimitOptions>>().Value.WindowSeconds)
+                        : null;
                 var result = TooManyRequests(context.HttpContext, retryAfter);
                 await result.ExecuteResultAsync(new ActionContext { HttpContext = context.HttpContext });
             };
@@ -185,18 +199,19 @@ public static class AuthSetup
     }
 
     /// <summary>
-    /// ADR 0016: a rejection is a security event. The client is logged as a short SHA-256 prefix of its address
-    /// (or user id), enough to correlate a flood without storing the IP.
+    /// ADR 0016: a rejection is a security event. The client is the partition key (IP or user id) as a keyed hash
+    /// (HMAC-SHA256 with a per-process random key, 12 hex digits): enough to correlate a flood within one run,
+    /// not reversible to the address.
     /// </summary>
-    private static void LogRejection(HttpContext httpContext)
+    private static void LogRejection(HttpContext httpContext, string policy)
     {
-        var policy = httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "global";
-        var client = httpContext.RequestServices.GetRequiredService<ICurrentUser>().UserId?.ToString()
-            ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        var hash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(client)))[..12];
+        var client = httpContext.Items[PartitionItem] as string ?? "unknown";
         var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Booking.Api.RateLimiting");
-        RateLimitLog.Rejected(logger, policy, httpContext.Request.Method, httpContext.Request.Path, hash);
+        RateLimitLog.Rejected(logger, policy, httpContext.Request.Method, httpContext.Request.Path, ClientHash(client));
     }
+
+    internal static string ClientHash(string partition) =>
+        Convert.ToHexStringLower(HMACSHA256.HashData(LogKey, System.Text.Encoding.UTF8.GetBytes(partition)))[..12];
 }
 
 /// <summary>Endpoint policies (ADR 0014 section 4); resource ownership is checked by the use cases (<see cref="GuestAccess"/>).</summary>
