@@ -14,14 +14,15 @@ using Microsoft.IdentityModel.JsonWebTokens;
 namespace Booking.IntegrationTests.Internal;
 
 /// <summary>
-/// F-52 (ADR 0014 section 6, T-51): client-credentials service tokens and <c>GET /internal/guests/{id}/contact</c>.
-/// User tokens never open <c>/internal/*</c>, and service tokens never open <c>/api/*</c>.
+/// F-52 (ADR 0014 section 6, T-51): client-credentials service tokens and <c>GET /internal/guests/{id}/contact</c>;
+/// F-53: <c>GET /internal/rooms</c>. User tokens never open <c>/internal/*</c>, and service tokens never open <c>/api/*</c>.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 public sealed class InternalApiTests(PostgresFixture database) : IDisposable
 {
     internal const string NotificationSecret = "test-notification-secret";
     internal const string AnalyticsSecret = "test-analytics-secret";
+    internal const string PricingSecret = "test-pricing-secret";
 
     private readonly ServiceAuthApiFactory _factory = new(database);
 
@@ -123,6 +124,52 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("forbidden");
     }
 
+    [Fact]
+    public async Task Room_inventory_is_returned_to_a_client_with_the_rooms_read_scope()
+    {
+        using var client = await ServiceClientAsync("pricing", PricingSecret);
+
+        using var response = await client.GetAsync(RoomsUrl, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        body.EnumerateObject().Select(p => p.Name).ShouldBe(["rooms"]);
+        var rooms = body.GetProperty("rooms").EnumerateArray().ToList();
+        rooms.Count.ShouldBe(SeedData.Rooms.Count);
+        rooms.Select(r => r.GetProperty("roomId").GetInt32()).ShouldBe(SeedData.Rooms.Select(r => r.Id).Order());
+        foreach (var (item, room) in rooms.Zip(SeedData.Rooms.OrderBy(r => r.Id)))
+        {
+            item.EnumerateObject().Select(p => p.Name).ShouldBe(["hotelId", "roomId", "roomNumber", "roomType", "status"], ignoreOrder: true);
+            item.GetProperty("hotelId").GetInt32().ShouldBe(room.HotelId);
+            item.GetProperty("roomNumber").GetString().ShouldBe(room.RoomNumber);
+            item.GetProperty("roomType").GetString().ShouldBe(room.RoomType.ToString());
+            item.GetProperty("status").GetString().ShouldBe(room.Status.ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData("notification", NotificationSecret)]
+    [InlineData("analytics", AnalyticsSecret)]
+    public async Task Room_inventory_needs_the_rooms_read_scope(string clientId, string secret)
+    {
+        using var client = await ServiceClientAsync(clientId, secret);
+
+        using var response = await client.GetAsync(RoomsUrl, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Pricing_client_cannot_read_guest_contacts()
+    {
+        using var client = await ServiceClientAsync("pricing", PricingSecret);
+
+        using var response = await client.GetAsync(ContactUrl(SeedData.DemoGuest1Id), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     [Theory]
     [InlineData("staff")]
     [InlineData("admin")]
@@ -132,6 +179,9 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
         using var client = await _factory.CreateClientAsAsync(username);
 
         using var response = await client.GetAsync(ContactUrl(SeedData.DemoGuest1Id), Ct);
+        using var rooms = await client.GetAsync(RoomsUrl, Ct);
+
+        rooms.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("unauthorized");
@@ -143,9 +193,11 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
         using var client = _factory.CreateClient();
 
         using var response = await client.GetAsync(ContactUrl(SeedData.DemoGuest1Id), Ct);
+        using var rooms = await client.GetAsync(RoomsUrl, Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         response.Headers.WwwAuthenticate.ToString().ShouldStartWith("Bearer");
+        rooms.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -239,12 +291,15 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
     private static async Task<string?> ErrorAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("error").GetString();
 
+    private static Uri RoomsUrl { get; } = new("/internal/rooms", UriKind.Relative);
+
     private static Uri ContactUrl(Guid guestId) => new($"/internal/guests/{guestId}/contact", UriKind.Relative);
 
     internal static string Sha256(string secret) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
 
     /// <summary>
-    /// Clients: <c>notification</c> (guests.contact), <c>analytics</c> (events.read only) and <c>disabled</c> (no secret).
+    /// Clients: <c>notification</c> (guests.contact), <c>pricing</c> (rooms.read), <c>analytics</c> (events.read only) and
+    /// <c>disabled</c> (no secret).
     /// </summary>
     private sealed class ServiceAuthApiFactory(PostgresFixture database, int tokenPermits = 1_000, int clientPermits = 1_000)
         : BookingApiFactory(database)
@@ -256,6 +311,8 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
             builder.UseSetting("ServiceAuth:ClientPermitLimit", clientPermits.ToString(CultureInfo.InvariantCulture));
             builder.UseSetting("ServiceAuth:Clients:notification:SecretSha256", Sha256(NotificationSecret));
             builder.UseSetting("ServiceAuth:Clients:notification:Scopes:0", "guests.contact");
+            builder.UseSetting("ServiceAuth:Clients:pricing:SecretSha256", Sha256(PricingSecret));
+            builder.UseSetting("ServiceAuth:Clients:pricing:Scopes:0", "rooms.read");
             builder.UseSetting("ServiceAuth:Clients:analytics:SecretSha256", Sha256(AnalyticsSecret));
             builder.UseSetting("ServiceAuth:Clients:analytics:Scopes:0", "events.read");
             builder.UseSetting("ServiceAuth:Clients:disabled:Scopes:0", "guests.contact");

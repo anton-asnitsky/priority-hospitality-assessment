@@ -119,6 +119,7 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
             // F-52: service-to-service (ADR 0014 section 6); never routed by the gateway.
             ["POST /internal/auth/token"] = Anonymous,
             ["GET /internal/guests/{id}/contact"] = "Internal.GuestsContact",
+            ["GET /internal/rooms"] = "Internal.RoomsRead",
             ["* /health/live"] = Anonymous,
             ["* /health/ready"] = Anonymous,
 

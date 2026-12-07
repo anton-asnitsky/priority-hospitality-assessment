@@ -30,8 +30,9 @@ public sealed class ServiceAuthOptions
     public int ClientPermitLimit { get; set; } = 600;
 
     /// <summary>
-    /// Outside Development the hash of the published demo secret (<see cref="ServiceAuthSetup.DemoSecretSha256"/>) is
-    /// refused at start-up unless this is set; the local compose demo sets it explicitly (proposed residual RR-19).
+    /// Outside Development the hashes of the published demo secrets (<see cref="ServiceAuthSetup.DemoSecretHashes"/>) are
+    /// refused at start-up unless this is set; the local compose demo sets it explicitly (accepted residual RR-19, both
+    /// the <c>notification</c> and the F-53 <c>pricing</c> client).
     /// </summary>
     public bool AllowDemoClientSecret { get; set; }
 
@@ -119,11 +120,18 @@ public static class ServiceAuthSetup
 {
     public const string Scheme = "ServiceToken";
     public const string GuestsContactPolicy = "Internal.GuestsContact";
+    public const string RoomsReadPolicy = "Internal.RoomsRead";
     public const string TokenRateLimitPolicy = "internal-token";
     public const string ClientRateLimitPolicy = "internal-client";
 
     /// <summary>SHA-256 of <c>dev-only-notification-client</c>, the published demo secret (compose default, .env.example).</summary>
     public const string DemoSecretSha256 = "b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629";
+
+    /// <summary>SHA-256 of <c>dev-only-pricing-client</c>, pricing-api's published demo secret (F-53; accepted residual RR-19).</summary>
+    public const string PricingDemoSecretSha256 = "3a01c6c84f3d92a127baacd693168df063cb4174dc175486ceb13bbbc24f8586";
+
+    /// <summary>Every published demo secret hash (RR-19).</summary>
+    public static readonly IReadOnlyList<string> DemoSecretHashes = [DemoSecretSha256, PricingDemoSecretSha256];
 
     private static readonly string[] KnownScopes = [ServiceScopes.GuestsContact, ServiceScopes.EventsRead, ServiceScopes.RoomsRead];
 
@@ -143,7 +151,7 @@ public static class ServiceAuthSetup
             .Validate(o => o.TokenLifetimeMinutes is >= 1 and <= 60 && o.TokenPermitLimit >= 1 && o.ClientPermitLimit >= 1,
                 "ServiceAuth:TokenLifetimeMinutes must be 1..60 and the permit limits at least 1.")
             .Validate(o => environment.IsDevelopment() || o.AllowDemoClientSecret
-                    || o.Clients.Values.All(c => !string.Equals(c.SecretSha256, DemoSecretSha256, StringComparison.OrdinalIgnoreCase)),
+                    || o.Clients.Values.All(c => !DemoSecretHashes.Contains(c.SecretSha256, StringComparer.OrdinalIgnoreCase)),
                 "A ServiceAuth client uses the published demo secret outside Development; set a new secret and hash, or ServiceAuth:AllowDemoClientSecret=true for a local demo.")
             .ValidateOnStart();
         services.AddSingleton<ServiceTokenIssuer>();
@@ -189,7 +197,12 @@ public static class ServiceAuthSetup
                 .AddAuthenticationSchemes(Scheme)
                 .RequireAuthenticatedUser()
                 .RequireClaim(ServiceClaims.ClientId)
-                .RequireAssertion(context => HasScope(context.User, ServiceScopes.GuestsContact)));
+                .RequireAssertion(context => HasScope(context.User, ServiceScopes.GuestsContact)))
+            .AddPolicy(RoomsReadPolicy, policy => policy
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(ServiceClaims.ClientId)
+                .RequireAssertion(context => HasScope(context.User, ServiceScopes.RoomsRead)));
 
         services.AddRateLimiter(limiter =>
         {
