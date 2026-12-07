@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using Booking.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -11,12 +12,21 @@ namespace Booking.IntegrationTests.Auth;
 /// <summary>ADR 0014 section 1: the API refuses to start with a weak or the documented dev signing key outside Development.</summary>
 public class StartupGuardTests
 {
-    [Theory]
-    [InlineData("Production", "dev-only-not-a-secret-change-me-32bytes!")]
-    [InlineData("Production", "")]
-    [InlineData("Development", "too-short")]
-    public void Weak_or_development_key_stops_startup(string environment, string signingKey)
+    public static TheoryData<string, string> InvalidSigningKeys => new()
     {
+        { "Production", "" },
+        { "Production", "dev-only-not-a-secret-change-me-32bytes!" },
+        { "Production", TestKeys.NewPem(ECCurve.NamedCurves.nistP384) },
+        { "Production", TestKeys.NewRsaPem() },
+        { "Development", "too-short" },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidSigningKeys))]
+    public void Anything_but_a_p256_private_key_stops_startup(string environment, string signingKey)
+    {
+        // ES256 only (ADR 0014, F-50): an HS256 secret, another curve or an RSA key is refused; an empty key only
+        // with GenerateEphemeralKey (Development sets it, Production does not).
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment(environment)
             .UseSetting("Jwt:SigningKey", signingKey));
@@ -38,11 +48,11 @@ public class StartupGuardTests
     }
 
     [Fact]
-    public void Strong_key_starts_in_production()
+    public void P256_key_starts_in_production()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
-            .UseSetting("Jwt:SigningKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48))));
+            .UseSetting("Jwt:SigningKey", TestKeys.NewPem(ECCurve.NamedCurves.nistP256)));
 
         using var client = factory.CreateClient();
         client.ShouldNotBeNull();

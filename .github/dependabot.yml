@@ -75,7 +75,7 @@ updates:
         update-types: ["version-update:semver-major"]
   # F-43 (T-48): base images are pinned by digest; Dependabot moves the pins.
   - package-ecosystem: docker
-    directories: ["/src/Booking.Api", "/frontend"]
+    directories: ["/src/Booking.Api", "/src/Gateway", "/frontend"]
     schedule:
       interval: weekly
     cooldown:

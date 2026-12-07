@@ -1,19 +1,16 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text;
 using Booking.Application.Security;
 
 namespace Booking.Api.Auth;
 
-/// <summary>JWT settings (section <c>Jwt</c>; secret <c>Jwt__SigningKey</c> from the environment, deployment.md 4.2).</summary>
+/// <summary>
+/// JWT settings (section <c>Jwt</c>). The ES256 private key comes from the environment (<c>Jwt__SigningKey</c>, PEM)
+/// and stays in booking-api; validators such as the gateway read the public key from
+/// <c>GET /.well-known/jwks.json</c> and hold no secret (ADR 0014, deployment.md 4.2, F-50).
+/// </summary>
 public sealed class JwtOptions
 {
     public const string SectionName = "Jwt";
-
-    /// <summary>The documented development key (compose default). Refused outside Development (ADR 0014, RR-02).</summary>
-    public const string DevelopmentSigningKey = "dev-only-not-a-secret-change-me-32bytes!";
-
-    /// <summary>HS256 needs at least 256 bits of key material.</summary>
-    public const int MinimumKeyBytes = 32;
 
     [Required]
     public string Issuer { get; set; } = "priority-hospitality-mock-issuer";
@@ -21,20 +18,18 @@ public sealed class JwtOptions
     [Required]
     public string Audience { get; set; } = "priority-hospitality-api";
 
-    [Required]
+    /// <summary>EC P-256 private key in PEM (SEC 1 or PKCS#8). Empty only with <see cref="GenerateEphemeralKey"/>.</summary>
     public string SigningKey { get; set; } = string.Empty;
 
     [Range(1, 120)]
     public int LifetimeMinutes { get; set; } = 30;
 
     /// <summary>
-    /// When <see cref="SigningKey"/> is empty, generate a random 384-bit key for this process instead of failing
-    /// (F-40: the compose demo needs no key, and no key is committed). Tokens then die with the process, which
-    /// the in-memory SPA session already does on reload (ADR 0014). Never set where several instances validate.
+    /// When <see cref="SigningKey"/> is empty, generate a P-256 key for this process instead of failing (F-40: the
+    /// compose demo needs no key, and no key is committed). Tokens then die with the process, which the in-memory
+    /// SPA session already does on reload (ADR 0014). Validators follow through the JWKS.
     /// </summary>
     public bool GenerateEphemeralKey { get; set; }
-
-    public byte[] SigningKeyBytes => Encoding.UTF8.GetBytes(SigningKey);
 }
 
 /// <summary>Hard-coded demo users (A-05), section <c>Auth:DemoUsers</c>. Passwords are stored as PBKDF2 hashes only.</summary>

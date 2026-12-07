@@ -108,6 +108,7 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
         var expected = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["POST /api/auth/token"] = Anonymous,
+            ["GET /.well-known/jwks.json"] = Anonymous,
             ["GET /api/rooms/availability"] = Anonymous,
             ["POST /api/bookings"] = AuthPolicies.GuestOrAbove,
             ["GET /api/bookings/{id}"] = AuthPolicies.GuestOrAbove,

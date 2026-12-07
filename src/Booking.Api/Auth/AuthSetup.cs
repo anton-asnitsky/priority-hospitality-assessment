@@ -29,23 +29,13 @@ public static class AuthSetup
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
 
-        // One key per process, shared by every options instance (IOptions and the start-up validator).
-        var ephemeralKey = new Lazy<string>(() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
-            .PostConfigure(jwt =>
-            {
-                if (jwt.GenerateEphemeralKey && string.IsNullOrEmpty(jwt.SigningKey))
-                {
-                    jwt.SigningKey = ephemeralKey.Value;
-                }
-            })
             .ValidateDataAnnotations()
-            .Validate(jwt => jwt.SigningKeyBytes.Length >= JwtOptions.MinimumKeyBytes,
-                $"Jwt:SigningKey must be at least {JwtOptions.MinimumKeyBytes} bytes (HS256).")
-            .Validate(jwt => environment.IsDevelopment() || jwt.SigningKey != JwtOptions.DevelopmentSigningKey,
-                "Jwt:SigningKey is the documented development key; set Jwt__SigningKey outside Development.")
+            .Validate(jwt => (jwt.GenerateEphemeralKey && string.IsNullOrWhiteSpace(jwt.SigningKey)) || IsValidSigningKey(jwt.SigningKey),
+                "Jwt:SigningKey must be an EC P-256 private key in PEM (ES256), or empty with Jwt:GenerateEphemeralKey=true.")
             .ValidateOnStart();
+        services.AddSingleton<JwtSigningKey>();
         services.AddOptions<DemoUsersOptions>()
             .Bind(configuration.GetSection(DemoUsersOptions.SectionName))
             .Validate(options => options.DemoUsers.All(user => user.Role != UserRole.Guest || user.GuestId is not null),
@@ -69,7 +59,7 @@ public static class AuthSetup
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
+            .Configure<IOptions<JwtOptions>, JwtSigningKey>((bearer, jwtOptions, signingKey) =>
             {
                 var jwt = jwtOptions.Value;
                 bearer.MapInboundClaims = false;
@@ -77,8 +67,8 @@ public static class AuthSetup
                 {
                     ValidIssuer = jwt.Issuer,
                     ValidAudience = jwt.Audience,
-                    IssuerSigningKey = new SymmetricSecurityKey(jwt.SigningKeyBytes),
-                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                    IssuerSigningKey = signingKey.PublicKey,
+                    ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
                     ValidateIssuer = true,
                     ValidateAudience = true,
                     ValidateLifetime = true,
@@ -162,6 +152,12 @@ public static class AuthSetup
         });
 
         return services;
+    }
+
+    private static bool IsValidSigningKey(string pem)
+    {
+        using var key = JwtSigningKey.Load(pem);
+        return key is not null;
     }
 
     /// <summary>429 ProblemDetails with <c>Retry-After</c> (OpenAPI <c>TooManyRequests</c>).</summary>

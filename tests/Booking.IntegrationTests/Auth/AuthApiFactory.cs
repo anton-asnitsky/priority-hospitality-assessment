@@ -30,6 +30,8 @@ public class AuthApiFactory : WebApplicationFactory<Program>
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseSetting("RateLimiting:AuthToken:PermitLimit", TokenPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // A known ES256 key, so BearerValidationTests can forge tokens with exactly one parameter wrong.
+        builder.UseSetting("Jwt:SigningKey", TestKeys.IssuerPem);
         builder.ConfigureTestServices(services =>
             services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly));
     }

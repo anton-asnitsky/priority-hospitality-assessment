@@ -69,13 +69,13 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-43 | CI/CD: security scans, images to GHCR, release | Should | 1 | 2026-12-07 | 2026-12-07 | 0.5 | DevOps | [#25](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/25) | ✅ |
 | F-44 | API integration & E2E test suites | Should | 2 | 2026-12-07 | 2026-12-07 | 0.85 | Dev | [#26](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/26) | ✅ |
 | F-45 | Role-based access (Guest / Staff / Admin) | Should | 1 | 2026-12-07 | 2026-12-07 | 0.3 | Security | [#27](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/27) | ✅ |
-| F-46 | Rate limiting on availability search | Should | 0.5 | 2026-12-07 | | | Security | [#28](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/28) | 🟨 |
+| F-46 | Rate limiting on availability search | Should | 0.5 | 2026-12-07 | 2026-12-07 | 0.3 | Security | [#28](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/28) | ✅ |
 
 ## M5 Distributed architecture
 
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
-| F-50 | API Gateway (YARP) | Could | 1 | | | | DevOps | [#29](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/29) | ⬜ |
+| F-50 | API Gateway (YARP) | Could | 1 | 2026-12-07 | | | DevOps | [#29](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/29) | 🟨 |
 | F-51 | Redis caching for availability | Could | 1 | | | | Dev | [#30](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/30) | ⬜ |
 | F-52 | Notification service via RabbitMQ + mock SMTP | Could | 2 | | | | Dev | [#31](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/31) | ⬜ |
 | F-53 | Pricing microservice (dynamic: occupancy / season) | Could | 2 | | | | Dev | [#39](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/39) | ⬜ |
@@ -144,3 +144,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-43 CI/CD merged (PR #84): gitleaks, Trivy (config, lock files, images), CodeQL and dependency review gate every PR, plus a weekly run; `vX.Y.Z` tags publish multi-arch images to GHCR with SBOM, provenance and signed attestations, and a GitHub Release with coverage; base images pinned by digest. v1.0.0 released |
 | 2026-12-07 | F-44 test suites merged (PR #86): Playwright journeys (search and book, edit and cancel, guest history) run against the compose stack in CI with axe-core accessibility and CSP checks; the CSP nonce fallback (D-14) replaces runtime inline styles, so `'unsafe-inline'` stays out of the policy; endpoint-to-test map in `docs/quality/test-suites.md` |
 | 2026-12-07 | F-45 RBAC merged (PR #87): Admin-only `GET /api/audit-log` (entity and time filters, newest first, `no-store`, reads logged); `RoleMatrixTests` checks every route against the ADR 0014 matrix and walks Guest / Staff / Admin through the booking endpoints. Follow-up: a `(Timestamp, Id)` index for unfiltered audit reads |
+| 2026-12-07 | F-46 search rate limit merged (PR #88): 30 searches/min per IP or 60 per user, 429 + `Retry-After`; booking-api trusts `X-Forwarded-For` only from the frontend's fixed address, so per-IP limits (search and sign-in) count browsers; Retry countdown in the SPA. **M4 complete** |

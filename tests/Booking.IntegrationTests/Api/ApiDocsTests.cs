@@ -44,7 +44,7 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
     {
         using var production = factory.WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
-            .UseSetting("Jwt:SigningKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48))));
+            .UseSetting("Jwt:SigningKey", Auth.TestKeys.IssuerPem));
         using var client = production.CreateClient();
 
         using var response = await client.GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
@@ -64,7 +64,7 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
         using var production = factory.WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
             .UseSetting("ApiDocs:Enabled", "true")
-            .UseSetting("Jwt:SigningKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48))));
+            .UseSetting("Jwt:SigningKey", Auth.TestKeys.IssuerPem));
         using var client = production.CreateClient();
 
         using var response = await client.GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
@@ -81,7 +81,9 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
             .OfType<RouteEndpoint>()
             .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
                 .Select(method => $"{method.ToUpperInvariant()} /{Normalise(endpoint.RoutePattern.RawText ?? string.Empty)}"))
-            .Where(operation => !operation.Contains(" /health/", StringComparison.Ordinal) && !operation.Contains(" /swagger/", StringComparison.Ordinal))
+            .Where(operation => !operation.Contains(" /health/", StringComparison.Ordinal) && !operation.Contains(" /swagger/", StringComparison.Ordinal)
+                // Internal key document for token validators (F-50); never routed publicly, so not in the public contract.
+                && !operation.Contains(" /.well-known/", StringComparison.Ordinal))
             .ToHashSet();
 
         var documented = ContractOperations(File.ReadAllText(ContractPath()));

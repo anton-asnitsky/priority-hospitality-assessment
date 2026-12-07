@@ -35,6 +35,14 @@ protected operation. Staff and Admin view, edit and cancel any guest's booking, 
 and read any history; a guest gets 403 `forbidden` on another guest's booking, history or `guestId`, and
 the booking is left unchanged; only Admin reads the audit log.
 
+**Gateway** (F-50): `tests/Gateway.IntegrationTests` hosts the YARP gateway with `WebApplicationFactory`
+in front of a fake booking-api and SPA on a real loopback port (JWKS, readiness, an `/api` echo and an HTML
+page with its own CSP). It covers routing and the never-routed paths, the token pre-check (valid, wrong key,
+HS256, expired, wrong audience, garbage, key rotation, a JWKS that is down, forged key ids not flooding the
+JWKS), header stripping and forwarded addresses, correlation ids, security headers (strict CSP on API answers,
+the SPA's own CSP kept), the three rate limits, CORS and start-up validation. In CI, `compose-smoke` also runs
+the whole smoke test through port 8080 in full mode and `scripts/gateway-smoke.sh`.
+
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
 

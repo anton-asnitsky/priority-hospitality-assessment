@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Booking.Api.Auth;
 using Booking.Application.Security;
 using Booking.Infrastructure.Persistence;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -66,7 +66,8 @@ public class BearerValidationTests(AuthApiFactory factory) : IClassFixture<AuthA
         Forge(issuer: "someone-else"),
         Forge(audience: "booking-internal"),
         Forge(expires: DateTime.UtcNow.AddMinutes(-5)),
-        Forge(key: "another-key-that-is-long-enough-for-hs256!!"),
+        Forge(key: TestKeys.NewPem(ECCurve.NamedCurves.nistP256)),
+        ForgeHs256(),
         Unsigned(),
         "not-a-jwt",
     };
@@ -112,6 +113,37 @@ public class BearerValidationTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
+    public async Task Jwks_publishes_only_the_public_key_that_verifies_issued_tokens()
+    {
+        // F-50: the gateway validates tokens from this document and holds no secret (ADR 0014).
+        using var client = factory.CreateClient();
+        using var signedIn = await factory.CreateClientAsAsync("guest1", AuthApiFactory.GuestPassword);
+        var token = signedIn.DefaultRequestHeaders.Authorization!.Parameter!;
+
+        using var response = await client.GetAsync(new Uri("/.well-known/jwks.json", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.CacheControl!.Public.ShouldBeTrue();
+        var json = await response.Content.ReadAsStringAsync(Ct);
+        var key = new JsonWebKeySet(json).Keys.ShouldHaveSingleItem();
+        key.Kty.ShouldBe("EC");
+        key.Crv.ShouldBe("P-256");
+        key.Alg.ShouldBe("ES256");
+        key.HasPrivateKey.ShouldBeFalse();
+        json.ShouldNotContain("\"d\"");
+        var header = new JsonWebToken(token);
+        header.Alg.ShouldBe("ES256");
+        header.Kid.ShouldBe(key.Kid);
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
+        {
+            ValidIssuer = "priority-hospitality-mock-issuer",
+            ValidAudience = "priority-hospitality-api",
+            IssuerSigningKey = key,
+        });
+        result.IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Health_endpoints_stay_anonymous()
     {
         using var client = factory.CreateClient();
@@ -125,8 +157,10 @@ public class BearerValidationTests(AuthApiFactory factory) : IClassFixture<AuthA
         string issuer = "priority-hospitality-mock-issuer",
         string audience = "priority-hospitality-api",
         DateTime? expires = null,
-        string key = JwtOptions.DevelopmentSigningKey)
+        string? key = null)
     {
+        using var ecdsa = ECDsa.Create();
+        ecdsa.ImportFromPem(key ?? TestKeys.IssuerPem);
         var now = DateTime.UtcNow;
         var expiry = expires ?? now.AddMinutes(10);
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -137,9 +171,23 @@ public class BearerValidationTests(AuthApiFactory factory) : IClassFixture<AuthA
             NotBefore = expiry.AddMinutes(-30),
             Expires = expiry,
             Claims = new Dictionary<string, object> { ["sub"] = Guid.CreateVersion7().ToString(), ["role"] = "Admin" },
-            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256),
+            // Uncached: the shared provider cache would keep a provider bound to this ECDsa after it is disposed.
+            SigningCredentials = new SigningCredentials(
+                new ECDsaSecurityKey(ecdsa) { CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false } },
+                SecurityAlgorithms.EcdsaSha256),
         });
     }
+
+    /// <summary>Algorithm confusion: HS256 with the old development secret and admin claims.</summary>
+    private static string ForgeHs256() => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = "priority-hospitality-mock-issuer",
+        Audience = "priority-hospitality-api",
+        Expires = DateTime.UtcNow.AddMinutes(10),
+        Claims = new Dictionary<string, object> { ["sub"] = Guid.CreateVersion7().ToString(), ["role"] = "Admin" },
+        SigningCredentials = new SigningCredentials(
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes("dev-only-not-a-secret-change-me-32bytes!")), SecurityAlgorithms.HmacSha256),
+    });
 
     /// <summary><c>alg: none</c> token with admin claims.</summary>
     private static string Unsigned()

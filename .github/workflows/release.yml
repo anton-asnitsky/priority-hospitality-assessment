@@ -8,7 +8,7 @@ name: Release
 # Pull requests that touch the release path run the `images` job only: same builds and Trivy gate,
 # read-only permissions, no cache writes, nothing pushed.
 #
-# Images: ghcr.io/<owner>/booking-api and ghcr.io/<owner>/frontend, tags X.Y.Z, X.Y and sha-<short>;
+# Images: ghcr.io/<owner>/booking-api, ghcr.io/<owner>/frontend and ghcr.io/<owner>/gateway (F-50), tags X.Y.Z, X.Y and sha-<short>;
 # never `latest`. Run a release locally with
 #   GHCR_OWNER=<owner> TAG=X.Y.Z docker compose up -d --no-build --wait
 
@@ -20,6 +20,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - src/Booking.Api/Dockerfile
+      - src/Gateway/Dockerfile
       - frontend/Dockerfile
       - scripts/ci/install-scanners.sh
   workflow_dispatch: # dry run from any branch
@@ -61,6 +62,9 @@ jobs:
           - service: frontend
             context: frontend
             file: frontend/Dockerfile
+          - service: gateway
+            context: .
+            file: src/Gateway/Dockerfile
     env:
       # Only tag builds write the build cache, so a pull request cannot seed layers a release reuses.
       CACHE_TO: ${{ startsWith(github.ref, 'refs/tags/v') && format('type=gha,scope={0},mode=max', matrix.service) || '' }}
@@ -126,6 +130,9 @@ jobs:
           - service: frontend
             context: frontend
             file: frontend/Dockerfile
+          - service: gateway
+            context: .
+            file: src/Gateway/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
