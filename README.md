@@ -113,6 +113,12 @@ The signing key comes from `Jwt__SigningKey`; the dev key in `appsettings.Develo
 refused outside Development. The token endpoint allows 5 attempts per minute per IP and per username,
 so 5 wrong passwords lock that demo user out for up to a minute (accepted demo risk RR-01).
 
+### Room availability
+
+`GET /api/rooms/availability?checkin=2027-01-10&checkout=2027-01-13` is anonymous and returns the
+Active rooms that are free for every night, priced at $100 per night (A-02). It is backed by the
+database function `available_rooms` (plan and rules in `docs/architecture/data-model.md`).
+
 ### Errors and validation
 
 Every error is an RFC 9457 `application/problem+json` response with a stable `code` and the `traceId`

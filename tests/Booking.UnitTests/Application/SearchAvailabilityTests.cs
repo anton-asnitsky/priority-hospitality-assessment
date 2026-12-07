@@ -1,0 +1,91 @@
+using Booking.Application;
+using Booking.Application.Abstractions;
+using Booking.Application.Pricing;
+using Booking.Application.Rooms;
+using Booking.Application.Validation;
+using Booking.Domain.Bookings;
+using Booking.Domain.Rooms;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Booking.UnitTests.Application;
+
+public class SearchAvailabilityTests
+{
+    private static readonly DateOnly Today = new(2027, 1, 1);
+
+    [Fact]
+    public async Task Each_free_room_is_priced_for_the_stay()
+    {
+        var availability = new FakeAvailability(new Room(6, "204", RoomType.Deluxe), new Room(1, "101", RoomType.Standard));
+        await using var provider = Provider(availability, new FlatPricing(100m, "USD"));
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await Handler(scope).HandleAsync(new SearchAvailability(new(2027, 1, 10), new(2027, 1, 13)), TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Nights.ShouldBe(3);
+        result.Value.Currency.ShouldBe("USD");
+        result.Value.Rooms.ShouldBe([
+            new AvailableRoom(6, "204", RoomType.Deluxe, 100m, 300m),
+            new AvailableRoom(1, "101", RoomType.Standard, 100m, 300m),
+        ]);
+        availability.LastHotelId.ShouldBe(Room.DefaultHotelId);
+        availability.LastStay!.Nights.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task No_room_is_an_empty_result_in_the_default_currency()
+    {
+        await using var provider = Provider(new FakeAvailability(), new FlatPricing(80m, "EUR"));
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await Handler(scope).HandleAsync(new SearchAvailability(new(2027, 1, 10), new(2027, 1, 11)), TestContext.Current.CancellationToken);
+
+        result.Value.Rooms.ShouldBeEmpty();
+        result.Value.Currency.ShouldBe("USD");
+    }
+
+    [Fact]
+    public async Task Invalid_dates_never_reach_the_database()
+    {
+        var availability = new FakeAvailability();
+        await using var provider = Provider(availability, new FlatPricing(100m, "USD"));
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await Handler(scope).HandleAsync(new SearchAvailability(new(2027, 1, 10), new(2027, 1, 10)), TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBeOfType<ValidationError>().Errors.ShouldHaveSingleItem().Code.ShouldBe(StayDateCodes.CheckOutAfterCheckIn);
+        availability.LastStay.ShouldBeNull();
+    }
+
+    private static IQueryHandler<SearchAvailability, AvailabilityResult> Handler(AsyncServiceScope scope) =>
+        scope.ServiceProvider.GetRequiredService<IQueryHandler<SearchAvailability, AvailabilityResult>>();
+
+    private static ServiceProvider Provider(IAvailabilityQuery availability, IPricingProvider pricing) =>
+        new ServiceCollection()
+            .AddApplication()
+            .AddSingleton<IHotelClock>(new FixedHotelClock(Today))
+            .AddSingleton(availability)
+            .AddSingleton(pricing)
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+    private sealed class FakeAvailability(params Room[] rooms) : IAvailabilityQuery
+    {
+        public int? LastHotelId { get; private set; }
+
+        public StayPeriod? LastStay { get; private set; }
+
+        public Task<IReadOnlyList<Room>> FindAvailableRoomsAsync(int hotelId, StayPeriod stay, CancellationToken cancellationToken)
+        {
+            LastHotelId = hotelId;
+            LastStay = stay;
+            return Task.FromResult<IReadOnlyList<Room>>(rooms);
+        }
+    }
+
+    private sealed class FlatPricing(decimal rate, string currency) : IPricingProvider
+    {
+        public Task<PriceQuote> QuoteAsync(RoomType roomType, StayPeriod stay, CancellationToken cancellationToken) =>
+            Task.FromResult(new PriceQuote(rate, rate * stay.Nights, currency));
+    }
+}

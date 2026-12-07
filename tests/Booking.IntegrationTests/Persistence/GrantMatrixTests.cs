@@ -57,6 +57,40 @@ public class GrantMatrixTests(PostgresFixture database)
         tables.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("booking_app", true)]
+    [InlineData("public", false)]
+    public async Task Only_booking_app_may_execute_available_rooms(string role, bool expected)
+    {
+        await using var context = database.CreateMigratorContext();
+
+        // Grantee 0 is PUBLIC: its default EXECUTE grant was revoked (ADR 0018 rule 6).
+        var granted = await context.Database
+            .SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                    WHERE p.oid = 'public.available_rooms(integer, date, date)'::regprocedure
+                      AND a.privilege_type = 'EXECUTE'
+                      AND a.grantee = CASE WHEN {role} = 'public' THEN 0::oid ELSE (SELECT oid FROM pg_roles WHERE rolname = {role}) END
+                ) AS "Value"
+                """)
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        granted.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Available_rooms_runs_with_the_callers_rights()
+    {
+        await using var context = database.CreateMigratorContext();
+
+        var definer = await context.Database
+            .SqlQuery<bool>($"""SELECT prosecdef AS "Value" FROM pg_proc WHERE oid = 'public.available_rooms(integer, date, date)'::regprocedure""")
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        definer.ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Booking_app_cannot_change_the_schema()
     {
