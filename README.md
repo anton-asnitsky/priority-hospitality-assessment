@@ -42,6 +42,8 @@ npm run dev
 ```
 
 Open <http://localhost:3000>, search for dates, and sign in as **`guest1` / `guest1-demo`** to book.
+The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): **Authorize** with a token from
+`POST /api/auth/token` to try the protected endpoints.
 `docker compose down -v` stops the database and deletes its data.
 
 ## Running the tests
@@ -60,7 +62,8 @@ CI runs all of them on every pull request (see [Continuous integration](#continu
 
 ## API at a glance
 
-The contract is [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (approved at gate G2); every error is
+The contract is [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (approved at gate G2), served with Swagger UI
+at `/swagger` in Development; an integration test fails if the API's routes and the file disagree. Every error is
 RFC 9457 Problem Details with a stable `code` and a `traceId`.
 
 | Method and path | Who | What |

@@ -6,6 +6,11 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The approved contract (contract-first, F-31) is the document /swagger shows: one source, no drift. -->
+    <EmbeddedResource Include="..\..\docs\api\openapi.yaml" LogicalName="openapi.yaml" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Booking.IntegrationTests" />

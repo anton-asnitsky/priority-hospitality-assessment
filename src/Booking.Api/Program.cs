@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Booking.Api.Auth;
+using Booking.Api.Docs;
 using Booking.Api.Errors;
 using Booking.Application;
 using Booking.Application.Abstractions;
@@ -36,6 +37,9 @@ app.Services.GetRequiredService<IHotelClock>();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// Swagger UI over the approved contract, Development only (F-31).
+app.UseApiDocs();
 
 app.UseAuthentication();
 app.UseAuthorization();
