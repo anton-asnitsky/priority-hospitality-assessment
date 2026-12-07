@@ -6,8 +6,99 @@ Take-home assessment for Priority Hospitality: a hotel booking platform with a
 **.NET / EF Core Booking microservice** and a **React** frontend, delivered with
 the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 
-> **Status:** project set up; Ideation/Inception artifacts awaiting approval.
-> Track progress in [ROADMAP.md](ROADMAP.md).
+> **Status:** the mandatory scope is built: the Booking API (M1) and the React app (M2) are on `main`;
+> documentation and submission (M3) are in progress. Track progress in [ROADMAP.md](ROADMAP.md).
+
+**Contents:** [Quick start](#quick-start) · [Tests](#running-the-tests) · [API](#api-at-a-glance) ·
+[Frontend](#frontend-pages) · [Documentation](#documentation) · [Project map](#project-map) ·
+[CI](#continuous-integration) · [Development details](#development-details)
+
+## Quick start
+
+Runs the whole app on your machine in about five minutes: PostgreSQL in Docker, the API and the
+frontend from source. (One-command `docker compose up` for the API and frontend too is bonus feature
+F-40 in M4; today `compose.yaml` runs the database.)
+
+**Prerequisites:** [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`),
+Node.js 24 LTS (22.12+ works), Docker with Compose v2.20+, and Git Bash or another POSIX shell on Windows
+for the `.sh` helpers.
+
+```bash
+# 1. Database: PostgreSQL 18 on 127.0.0.1:5432 with dev-only credentials (see .env.example)
+docker compose up -d --wait db
+
+# 2. Schema and seed data (12 rooms, demo guests), applied as the booking_migrator role
+dotnet tool restore
+dotnet ef database update --project src/Booking.Infrastructure
+
+# 3. API on http://localhost:5080 (terminal 1). Development settings connect as the runtime role
+#    booking_app with the same dev-only password as compose; override with ConnectionStrings__BookingDb
+dotnet run --project src/Booking.Api
+
+# 4. Frontend on http://localhost:3000, /api proxied to the API (terminal 2)
+cd frontend
+npm ci
+npm run dev
+```
+
+Open <http://localhost:3000>, search for dates, and sign in as **`guest1` / `guest1-demo`** to book.
+`docker compose down -v` stops the database and deletes its data.
+
+## Running the tests
+
+| What | Command | Needs |
+|------|---------|-------|
+| Backend unit tests | `dotnet test tests/Booking.UnitTests` | .NET SDK |
+| Backend integration tests | `dotnet test tests/Booking.IntegrationTests` | Docker (Testcontainers starts its own PostgreSQL 18) |
+| All backend tests | `dotnet test` | Docker |
+| Frontend unit and component tests | `cd frontend && npm test` (`npm run test:coverage` for coverage) | Node.js |
+| Frontend lint, types, bundle budget | `cd frontend && npm run lint && npm run typecheck && npm run build` | Node.js |
+| Database smoke test | `docker compose up -d --wait db && sh db/tests/smoke.sh` | Docker |
+| API contract lint | `cd tools/contracts && npm ci && npm run lint` | Node.js |
+
+CI runs all of them on every pull request (see [Continuous integration](#continuous-integration)).
+
+## API at a glance
+
+The contract is [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (approved at gate G2); every error is
+RFC 9457 Problem Details with a stable `code` and a `traceId`.
+
+| Method and path | Who | What |
+|-----------------|-----|------|
+| `POST /api/auth/token` | anyone | Demo login: returns a 30-minute bearer token |
+| `GET /api/rooms/availability?checkin=&checkout=` | anyone | Rooms free for every night of the stay, $100 per night |
+| `POST /api/bookings` | Guest (Staff/Admin with `guestId`) | Book a room; 409 `room_unavailable` on overlap |
+| `GET /api/bookings/{id}` | owner, Staff, Admin | Booking details |
+| `PUT /api/bookings/{id}` | owner, Staff, Admin | Change room and dates; closes the day before check-in |
+| `DELETE /api/bookings/{id}` | owner, Staff, Admin | Cancel (soft delete, idempotent 204); closes the day before check-in |
+| `GET /api/guests/{id}/bookings?status=&page=&pageSize=` | owner, Staff, Admin | Booking history, newest check-in first |
+| `GET /health/live`, `GET /health/ready` | anyone | Liveness and readiness (the database check joins readiness with F-34) |
+
+Every create, change and cancel writes an audit row in the same transaction (F-18).
+
+## Frontend pages
+
+| Route | What |
+|-------|------|
+| `/search` | Pick dates (kept in the URL), see free rooms with total prices, **Book** (sign-in first if needed) |
+| `/booking/:id` | Booking details and status, **Edit dates**, **Cancel booking** with confirmation; read-only once cancelled or from the check-in day |
+| `/guest/:id` (`/me` for your own) | Booking history in Upcoming / Past / Cancelled tabs |
+| `/login` | Demo login; the token stays in memory, so a page reload signs you out (ADR 0014) |
+
+Mobile-first (usable at 360 px), keyboard accessible, every form validated inline, and every data fetch
+shows a loading state. Dates follow the hotel's time zone (D-09).
+
+## Documentation
+
+| Topic | Where |
+|-------|-------|
+| Architecture overview, C4 diagrams, request flow | [docs/architecture/README.md](docs/architecture/README.md) |
+| Architecture decisions (ADRs) | [docs/architecture/adr/](docs/architecture/adr) |
+| Data model, double-booking prevention, migrations | [docs/architecture/data-model.md](docs/architecture/data-model.md) |
+| Frontend architecture and budgets | [docs/architecture/frontend.md](docs/architecture/frontend.md) |
+| API contract and later endpoints | [docs/api/openapi.yaml](docs/api/openapi.yaml), [docs/api/README.md](docs/api/README.md) |
+| Threat model and OWASP ASVS mapping | [docs/security/threat-model.md](docs/security/threat-model.md), [docs/security/asvs-mapping.md](docs/security/asvs-mapping.md) |
+| Decision log | [aidlc/spaces/default/memory/project.md](aidlc/spaces/default/memory/project.md) |
 
 ## Project map
 | What | Where |
@@ -23,7 +114,7 @@ the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 | Agent definitions | [.claude/agents/](.claude/agents) |
 | Tech stack & rules (AI-DLC knowledge/memory) | [aidlc/spaces/default/](aidlc/spaces/default) |
 
-## Tech stack (proposed)
+## Tech stack
 .NET 10 · ASP.NET Core · EF Core 10 · PostgreSQL 18 · React 19 + TypeScript + Vite ·
 xUnit + Testcontainers · Vitest + Playwright · Docker Compose · GitHub Actions.
 
@@ -43,9 +134,7 @@ A stack job is skipped (and counts as passed) until that stack exists, so the
 required check always reports. Run the contract lint locally with
 `cd tools/contracts && npm ci && npm run lint`.
 
-## Getting started
-Prerequisites: [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`)
-and Node.js 24 LTS (22.12+ works), and Docker with Compose v2.20+.
+## Development details
 
 ```bash
 # Database: PostgreSQL 18 on 127.0.0.1:5432 (dev-only credentials, see .env.example)
