@@ -6,9 +6,9 @@ info:
   description: |
     **Status: Approved at gate G2 by Anton, 2026-12-06** (AI-DLC Inception 2.8 Contract Design, issue F-32).
 
-    Contract-first draft of the Booking service. The implementation (F-31) must
-    generate an equivalent document at `/swagger`; this file is kept in sync on
-    every PR that changes the API.
+    Contract-first: this file is the Booking service's API documentation. The API
+    serves it with Swagger UI at `/swagger` in Development (F-31), and an integration
+    test fails when a mapped route and this file disagree.
 
     Conventions
     - JSON, camelCase. Dates are `YYYY-MM-DD` hotel-local calendar dates; a stay
