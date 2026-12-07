@@ -5,7 +5,6 @@ using System.Text.Json;
 using Booking.Application.Abstractions;
 using Booking.Contracts;
 using Booking.Domain.Bookings;
-using Booking.Infrastructure.Auditing;
 using Booking.Infrastructure.EventStore;
 using Booking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -101,8 +100,8 @@ public sealed class EventStoreTests(PostgresFixture database) : IDisposable
     {
         using var client = await _factory.CreateClientAsAsync("guest1");
         var id = await BookAsync(client, 12, D(375), D(376));
-        await using var first = WriterContext(database.AppConnectionString);
-        await using var second = WriterContext(database.AppConnectionString);
+        await using var first = database.CreateWriterContext();
+        await using var second = database.CreateWriterContext();
         var mine = await first.Bookings.SingleAsync(b => b.Id == id, Ct);
         var theirs = await second.Bookings.SingleAsync(b => b.Id == id, Ct);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -127,7 +126,7 @@ public sealed class EventStoreTests(PostgresFixture database) : IDisposable
     public async Task Migration_imports_existing_bookings_as_a_baseline_that_replays_and_continues()
     {
         var connection = await database.CreateUnmigratedDatabaseAsync("booking_f54_baseline", Ct);
-        await using var context = WriterContext(connection);
+        await using var context = PostgresFixture.CreateWriterContext(connection);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync("20261207211255_AddPriceSource", cancellationToken: Ct);
 
@@ -162,11 +161,6 @@ public sealed class EventStoreTests(PostgresFixture database) : IDisposable
         var cancelled = await context.Bookings.AsNoTracking().SingleAsync(b => b.Id == bookingId, Ct);
         (await BookingReplayer.ReplayAsync(context, bookingId, Ct)).ShouldBe(BookingSnapshot.Of(cancelled));
     }
-
-    /// <summary>A context with the interceptor the API registers (no acting user, as in tools), so saves append events.</summary>
-    private static BookingDbContext WriterContext(string connectionString) =>
-        new(new DbContextOptionsBuilder<BookingDbContext>()
-            .UseNpgsql(connectionString).AddInterceptors(new AuditInterceptor(currentUser: null)).Options);
 
     private static Task<List<StoredEvent>> StreamAsync(BookingDbContext context, Guid id) =>
         context.BookingEvents.AsNoTracking()

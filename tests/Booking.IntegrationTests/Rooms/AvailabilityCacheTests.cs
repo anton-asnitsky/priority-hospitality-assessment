@@ -191,7 +191,8 @@ public sealed class AvailabilityCacheTests(PostgresFixture database, RedisFixtur
     private async Task AddBookingDirectlyAsync(int roomId, string checkIn, string checkOut)
     {
         var stay = StayPeriod.Create(DateOnly.Parse(checkIn, CultureInfo.InvariantCulture), DateOnly.Parse(checkOut, CultureInfo.InvariantCulture)).Value;
-        await using var context = database.CreateAppContext();
+        // Through the interceptor, so the occupancy read model that search probes is written too (F-55).
+        await using var context = database.CreateWriterContext();
         context.Add(BookingEntity.Create(SeedData.DemoGuest1Id, roomId, stay, 100m * stay.Nights, DateTimeOffset.UtcNow));
         await context.SaveChangesAsync(Ct);
     }

@@ -486,6 +486,88 @@ namespace Booking.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLog", (string)null);
                 });
 
+            modelBuilder.Entity("Booking.Infrastructure.ReadModels.GuestBookingHistory", b =>
+                {
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("CheckIn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("CheckOut")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GuestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("HotelId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Nights")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RoomNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("RoomType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("BookingId");
+
+                    b.HasIndex("GuestId", "CheckIn", "BookingId")
+                        .IsDescending(false, true, true);
+
+                    b.HasIndex("GuestId", "Status", "CheckIn");
+
+                    b.ToTable("GuestBookingHistory", "read", t =>
+                        {
+                            t.HasCheckConstraint("CK_GuestBookingHistory_Nights", "\"Nights\" >= 1");
+
+                            t.HasCheckConstraint("CK_GuestBookingHistory_Status", "\"Status\" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut')");
+                        });
+                });
+
+            modelBuilder.Entity("Booking.Infrastructure.ReadModels.RoomNightOccupancy", b =>
+                {
+                    b.Property<int>("RoomId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Night")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RoomId", "Night")
+                        .HasName("PK_RoomNightOccupancy");
+
+                    b.HasIndex("BookingId");
+
+                    b.ToTable("RoomNightOccupancy", "read");
+                });
+
             modelBuilder.Entity("Booking.Domain.Bookings.Booking", b =>
                 {
                     b.HasOne("Booking.Domain.Guests.Guest", null)

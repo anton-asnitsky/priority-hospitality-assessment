@@ -11,8 +11,16 @@ using Booking.Infrastructure;
 using Booking.Infrastructure.Caching;
 using Booking.Infrastructure.Health;
 using Booking.Infrastructure.Messaging;
+using Booking.Infrastructure.ReadModels;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+// F-55: `projections rebuild|verify` is an operator command, not the API (ADR 0007).
+if (await ReadModelCommand.TryRunAsync(args, Console.Out, CancellationToken.None) is { } exitCode)
+{
+    Environment.ExitCode = exitCode;
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 

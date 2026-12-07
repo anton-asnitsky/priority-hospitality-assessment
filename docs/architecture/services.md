@@ -106,7 +106,7 @@ there as an Infrastructure-only upgrade path, not planned.
 | Service | Store | Database / schema | Tables it owns (writes) | Others may read it? |
 |---------|-------|-------------------|--------------------------|---------------------|
 | Booking | PostgreSQL | `booking` / `public` | `Rooms`, `Guests`, `Bookings`, `AuditLog` (R-11..R-14); `Hotels`, `GuestPreferences` (M7); `IdempotencyKeys`, `BookingEvents`, `OutboxMessage`, `ProcessedMessage` (inbox for `booking.realtime-push`) (M5, [ADR 0006](adr/0006-async-messaging-with-outbox.md)) | No - only via API / events |
-| Booking (read side) | PostgreSQL | `booking` / `read` | `RoomNightOccupancy`, `GuestBookingHistory`, `ProjectionCheckpoints` (M5, F-55) | No |
+| Booking (read side) | PostgreSQL | `booking` / `read` | `RoomNightOccupancy`, `GuestBookingHistory` (M5, F-55; inline projections, rebuilt from `BookingEvents` by `projections rebuild`) | No |
 | Booking (cache) | Redis | keys `avail:v1:*`, tags `avail:h{hotelId}[:m{yyyy-MM}]` | Anonymous availability results only (HybridCache cache-aside, [ADR 0013](adr/0013-availability-caching-redis.md)) | No |
 | Pricing | PostgreSQL | `pricing` | `RatePlans`, `SeasonRules`, `OccupancyRules`, `OccupancyByNight` (projection), `MemberTiers` (projection), inbox | No |
 | Notification | PostgreSQL | `notification` | `Notifications` (send log, **no e-mail addresses**), inbox | No |

@@ -193,6 +193,38 @@ the security architect in [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
   grants and triggers), `causationId` in `Metadata` (no command causes another
   yet), the `GET /internal/events?afterPosition=` catch-up feed (with F-68), and
   the `read.*` read models plus the AuditLog verify job (F-55).
+- **F-55 (M5, 2026-12-07):** the two Booking read models ship in schema `read`
+  (migration `AddReadModels`, backfilled from `Bookings`).
+  `read.RoomNightOccupancy (RoomId, Night, BookingId)` holds one row per night of
+  a non-cancelled booking, keyed by (`RoomId`, `Night`).
+  `read.GuestBookingHistory` holds one denormalised row per booking (room number
+  and type, nights, status, total).
+  `AuditInterceptor` calls `ReadModelProjector` in the same `SaveChanges` as the
+  change, its events, its audit rows and its outbox rows. The projector writes
+  the history row and replaces only the nights the booking no longer holds, so
+  every read inside Booking is read-your-writes.
+  `public.available_rooms` keeps its signature and rights but now probes the
+  occupancy model (`CREATE OR REPLACE`, ADR 0018 rule 7).
+  `GET /api/guests/{id}/bookings` reads the history model without a join, and
+  `IGuestBookingsQuery` returns contract rows.
+  `GET /api/bookings/{id}` stays on the write model as planned.
+  The overlap guarantee is still the exclusion constraint (ADR 0005). The
+  occupancy key is a second guard, and a violation of it is translated to the
+  same `room_unavailable` 409.
+  Handlers stay explicit, with no mediator (D-02). `CqrsTests` enforce the
+  split: no command handler depends on a read port (`*Query`), and no query
+  handler depends on `IUnitOfWork`.
+  **Rebuild, simplified from the table above:** `booking-api projections rebuild`
+  runs as `booking_migrator`, because `booking_app` may not delete history rows.
+  It replays `BookingEvents` through `BookingReplayer.Fold` and the same
+  `ReadModelRows.For` the inline projection uses, and replaces both tables in
+  one transaction. That transaction holds an `EXCLUSIVE` lock on the event store
+  and the read models: searches keep reading the old rows and writers wait.
+  `projections verify` only reports drift (exit code 3). At hotel scale this
+  takes seconds. The `_next` shadow tables, `ProjectionCheckpoints` and
+  `ProjectionVersion` are left until a projection is too large to replace under
+  a lock or becomes asynchronous (F-68 Analytics keeps its own async read side).
+  The AuditLog verify job and the `/internal/events` feed stay deferred to F-68.
 
 ## Links
 

@@ -564,3 +564,134 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+        IF NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname = 'read') THEN
+            CREATE SCHEMA read;
+        END IF;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    CREATE TABLE read."GuestBookingHistory" (
+        "BookingId" uuid NOT NULL,
+        "GuestId" uuid NOT NULL,
+        "RoomId" integer NOT NULL,
+        "HotelId" integer NOT NULL,
+        "RoomNumber" character varying(10) NOT NULL,
+        "RoomType" character varying(20) NOT NULL,
+        "CheckIn" date NOT NULL,
+        "CheckOut" date NOT NULL,
+        "Nights" integer NOT NULL,
+        "Status" character varying(20) NOT NULL,
+        "TotalAmount" numeric(10,2) NOT NULL,
+        "CreatedAt" timestamp with time zone NOT NULL,
+        "UpdatedAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_GuestBookingHistory" PRIMARY KEY ("BookingId"),
+        CONSTRAINT "CK_GuestBookingHistory_Nights" CHECK ("Nights" >= 1),
+        CONSTRAINT "CK_GuestBookingHistory_Status" CHECK ("Status" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut'))
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    CREATE TABLE read."RoomNightOccupancy" (
+        "RoomId" integer NOT NULL,
+        "Night" date NOT NULL,
+        "BookingId" uuid NOT NULL,
+        CONSTRAINT "PK_RoomNightOccupancy" PRIMARY KEY ("RoomId", "Night")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    CREATE INDEX "IX_GuestBookingHistory_GuestId_CheckIn_BookingId" ON read."GuestBookingHistory" ("GuestId", "CheckIn" DESC, "BookingId" DESC);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    CREATE INDEX "IX_GuestBookingHistory_GuestId_Status_CheckIn" ON read."GuestBookingHistory" ("GuestId", "Status", "CheckIn");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    CREATE INDEX "IX_RoomNightOccupancy_BookingId" ON read."RoomNightOccupancy" ("BookingId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    REVOKE ALL ON SCHEMA read FROM PUBLIC;
+    GRANT USAGE ON SCHEMA read TO booking_app;
+    GRANT SELECT, INSERT, UPDATE ON read."GuestBookingHistory" TO booking_app;
+    GRANT SELECT, INSERT, DELETE ON read."RoomNightOccupancy" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    INSERT INTO read."GuestBookingHistory"
+      ("BookingId", "GuestId", "RoomId", "HotelId", "RoomNumber", "RoomType", "CheckIn", "CheckOut", "Nights",
+       "Status", "TotalAmount", "CreatedAt", "UpdatedAt")
+    SELECT b."Id", b."GuestId", b."RoomId", b."HotelId", r."RoomNumber", r."RoomType", b."CheckIn", b."CheckOut",
+           b."CheckOut" - b."CheckIn", b."Status", b."TotalAmount", b."CreatedAt", b."UpdatedAt"
+    FROM public."Bookings" b
+    JOIN public."Rooms" r ON r."Id" = b."RoomId";
+
+    INSERT INTO read."RoomNightOccupancy" ("RoomId", "Night", "BookingId")
+    SELECT b."RoomId", n.night::date, b."Id"
+    FROM public."Bookings" b
+    CROSS JOIN LATERAL generate_series(b."CheckIn", b."CheckOut" - 1, interval '1 day') AS n(night)
+    WHERE b."Status" <> 'Cancelled';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    CREATE OR REPLACE FUNCTION public.available_rooms(p_hotel_id integer, p_check_in date, p_check_out date)
+    RETURNS SETOF public."Rooms"
+    LANGUAGE sql
+    STABLE
+    SECURITY INVOKER
+    AS $fn$
+        SELECT r.*
+        FROM public."Rooms" AS r
+        WHERE p_check_in < p_check_out
+          AND r."HotelId" = p_hotel_id
+          AND r."Status" = 'Active'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM read."RoomNightOccupancy" AS o
+              WHERE o."RoomId" = r."Id"
+                AND o."Night" >= p_check_in
+                AND o."Night" < p_check_out
+          )
+    $fn$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261207222118_AddReadModels', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

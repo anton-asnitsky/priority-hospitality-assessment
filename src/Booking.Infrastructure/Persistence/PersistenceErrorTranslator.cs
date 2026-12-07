@@ -29,6 +29,10 @@ public sealed class PersistenceErrorTranslator : IPersistenceErrorTranslator
             // is a concurrent change of the booking, the same answer as the xmin check on the Bookings row.
             PostgresErrorCodes.UniqueViolation when postgres.ConstraintName == BookingConstraints.StreamVersion
                 => PersistenceErrors.ConcurrencyConflict,
+            // F-55: the occupancy read model's key is a second guard against two bookings of one room-night; when EF
+            // writes it before the booking row, the loser sees it before the exclusion constraint. Same answer.
+            PostgresErrorCodes.UniqueViolation when postgres.ConstraintName == BookingConstraints.RoomNight
+                => PersistenceErrors.RoomUnavailable,
             PostgresErrorCodes.UniqueViolation => PersistenceErrors.Duplicate,
             PostgresErrorCodes.ForeignKeyViolation => PersistenceErrors.InvalidReference,
             PostgresErrorCodes.CheckViolation => PersistenceErrors.RuleViolated,
@@ -63,4 +67,7 @@ public static class BookingConstraints
 
     /// <summary>F-54: unique (<c>StreamId</c>, <c>StreamVersion</c>) of the event store, optimistic concurrency on a stream.</summary>
     public const string StreamVersion = "IX_BookingEvents_StreamId_StreamVersion";
+
+    /// <summary>F-55: primary key (<c>RoomId</c>, <c>Night</c>) of <c>read.RoomNightOccupancy</c>.</summary>
+    public const string RoomNight = ReadModels.ReadModelNames.OccupancyKey;
 }
