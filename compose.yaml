@@ -91,6 +91,9 @@ services:
       # per-IP limits (search 30/min, sign-in 5/min) count each browser, not the proxy. Calls on port 5080
       # come from Docker's gateway and are limited as that one address.
       ForwardedHeaders__KnownProxies__0: ${FRONTEND_EDGE_IP:-172.28.250.10}
+      # Full mode (F-50): the gateway is the other trusted proxy; it overwrites X-Forwarded-For with the client
+      # address it decided on.
+      ForwardedHeaders__KnownProxies__1: ${GATEWAY_EDGE_IP:-172.28.250.20}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
       - "127.0.0.1:${API_PORT:-5080}:8080"
@@ -121,11 +124,15 @@ services:
     environment:
       # Rendered into index.html so the SPA's "today" matches booking-api's (D-09).
       HOTEL_TIME_ZONE: ${HOTEL_TIME_ZONE:-Asia/Jerusalem}
-      API_UPSTREAM: http://booking-api:8080
+      # Core mode: booking-api directly. Full mode (deploy/full.env): the gateway, so port 3000 gets the same
+      # edge policy as port 8080.
+      API_UPSTREAM: ${API_UPSTREAM:-http://booking-api:8080}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
     depends_on:
       booking-api: { condition: service_healthy }
+      # nginx resolves its upstream at start-up; ignored when the gateway profile is off.
+      gateway: { condition: service_healthy, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -144,6 +151,45 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.25", memory: 64M }
+    restart: unless-stopped
+
+  # F-50 (B-02, ADR 0010): the single public entry point in full mode (`--env-file deploy/full.env`). Routes
+  # /api/** to booking-api and the rest to the frontend; internal paths are never routed. Edge policy: token
+  # pre-check against booking-api's JWKS (no secret here), ADR 0016 rate limits and headers, correlation id.
+  gateway:
+    profiles: [gateway, full]
+    build:
+      context: .
+      dockerfile: src/Gateway/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/gateway:${TAG:-dev}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      # The frontend's nginx forwards the browser's address when port 3000 is used in full mode.
+      ForwardedHeaders__KnownProxies__0: ${FRONTEND_EDGE_IP:-172.28.250.10}
+      # Development origins only (e.g. Vite): Cors__AllowedOrigins__0=http://localhost:5173. Empty = no CORS.
+      Cors__AllowedOrigins__0: ${GATEWAY_CORS_ORIGIN:-}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      booking-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      # Edge only, at a fixed address: booking-api trusts exactly this hop (ForwardedHeaders__KnownProxies__1).
+      edge:
+        ipv4_address: ${GATEWAY_EDGE_IP:-172.28.250.20}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
     restart: unless-stopped
 
 networks:

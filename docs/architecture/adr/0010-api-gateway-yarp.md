@@ -48,6 +48,16 @@ Edge responsibilities:
 - **Negative:** one more hop (about 1-3 ms locally) and one more deployable to patch. Rate-limit counters are per gateway instance (in-memory). With 2+ instances the effective limit is N x the configured value, which is acceptable for B-18. A Redis-backed limiter or the WAF is the upgrade path.
 - **Neutral:** core mode (no gateway) keeps working because booking-api has its own correlation and rate-limit middleware. Service-to-service calls (booking -> pricing, notification -> booking) do **not** go through the gateway (deployment view Q4, ruled by the Architecture Lead at consolidation).
 
+## Implementation notes (F-50, 2026-12-07)
+- `src/Gateway` (YARP 2.3) in compose profiles `gateway` / `full`; `deploy/full.env` switches full mode on and sends the SPA nginx's `/api` through the gateway too, so ports 3000 and 8080 get the same edge policy.
+- Routes: `POST /api/auth/token` and `GET /api/rooms/availability` anonymous with their ADR 0016 policies; every other `/api/**` needs a valid token; `GET|HEAD /**` to the frontend. `/internal`, `/.well-known`, `/health/*` (except the gateway's own `/health/live`), `/metrics` and `/swagger` answer 404. `/hubs/**` is added with F-66.
+- Token pre-check: ES256 only, `iss` / `aud` / lifetime, keys from `Jwt__JwksUrl` cached for an hour and refetched when a token names an unknown key id, at most once per `Jwt__KeyRefreshSeconds` (30 s), so forged key ids cannot flood booking-api. A failed fetch keeps the old keys and the request gets 401.
+- The gateway joins only the `edge` network, at a fixed address that booking-api trusts as a proxy (`ForwardedHeaders__KnownProxies__1`); the client address it decided on replaces any inbound `X-Forwarded-For`. It trusts the frontend's nginx the same way.
+- Security headers are set only where the upstream did not, so nginx's CSP with the style nonce (D-14) reaches the browser unchanged; API answers and gateway errors get `default-src 'none'`. `Server` is removed.
+- Path agreement with nginx (security review): paths with encoded `/` or `\` or empty segments are refused (400) before routing; nginx forwards the normalised `/api/` path and adds `X-Edge-Hop`, and the gateway answers 508 when such a request would go back to the frontend. The rate limiter runs before authorization, so requests rejected with 401 count against the limits.
+- The JWKS is filtered to `EC` / `P-256` / `sig` / `ES256` keys. Remaining gaps (direct API port on loopback, JWKS over internal HTTP, per-process ephemeral key) are RR-18, pending acceptance.
+- Deferred: OpenTelemetry export (F-64; correlation ids and JSON logs are in), Redis-backed limits (RR-10), ALB/WAF (cloud).
+
 ## Links
 - [Deployment view](../deployment.md) sections 2.8, 5, 7.2
 - [ADR 0011](0011-deployment-topology-and-cloud-target.md) topology, [ADR 0012](0012-observability-opentelemetry.md) observability, [ADR 0014](0014-identity-and-access.md) identity, [ADR 0016](0016-edge-protection-rate-limiting-and-headers.md) edge protection, [ADR 0008](0008-pricing-integration.md) pricing call path

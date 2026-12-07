@@ -6,18 +6,20 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Booking.Api.Auth;
 
-/// <summary>The mock issuer (ADR 0014 option A): checks demo credentials and signs an HS256 JWT.</summary>
+/// <summary>The mock issuer (ADR 0014 option A): checks demo credentials and signs an ES256 JWT.</summary>
 public sealed class TokenIssuer
 {
     private readonly JwtOptions _jwt;
+    private readonly JwtSigningKey _signingKey;
     private readonly Dictionary<string, DemoUser> _users;
     private readonly PasswordHasher<DemoUser> _hasher = new();
     private readonly string _dummyHash;
     private readonly TimeProvider _time;
 
-    public TokenIssuer(IOptions<JwtOptions> jwt, IOptions<DemoUsersOptions> users, TimeProvider time)
+    public TokenIssuer(IOptions<JwtOptions> jwt, JwtSigningKey signingKey, IOptions<DemoUsersOptions> users, TimeProvider time)
     {
         _jwt = jwt.Value;
+        _signingKey = signingKey;
         _time = time;
         _users = users.Value.DemoUsers.ToDictionary(user => user.Username, StringComparer.OrdinalIgnoreCase);
         // Unknown users are verified against this hash too, so response time does not reveal valid usernames.
@@ -61,7 +63,7 @@ public sealed class TokenIssuer
             IssuedAt = now,
             NotBefore = now,
             Expires = now + lifetime,
-            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(_jwt.SigningKeyBytes), SecurityAlgorithms.HmacSha256),
+            SigningCredentials = _signingKey.SigningCredentials,
         });
 
         return new IssuedToken(token, (int)lifetime.TotalSeconds, user.Role, user.Role == UserRole.Guest ? user.GuestId : null);

@@ -31,7 +31,8 @@ change or cancel the booking. `staff` / `staff-demo` and `admin` / `admin-demo` 
 | `db` | PostgreSQL 18 with least-privilege roles | `127.0.0.1:5432` |
 | `migrate` | Applies `db/scripts/booking.sql` (schema + 12 rooms + demo guests) as `booking_migrator`, then exits | - |
 | `booking-api` | The Booking API (.NET 10, non-root, read-only file system), as `booking_app` | <http://localhost:5080/health/ready> |
-| `frontend` | The React app on unprivileged nginx; proxies `/api` to `booking-api` | <http://localhost:3000> |
+| `frontend` | The React app on unprivileged nginx; proxies `/api` to `booking-api` (to `gateway` in full mode) | <http://localhost:3000> |
+| `gateway` | Full mode only (`--env-file deploy/full.env`): YARP edge gateway, the single entry point | <http://localhost:8080> |
 
 Every port is bound to `127.0.0.1`, and every credential is a dev-only default from
 [`.env.example`](.env.example): copy it to `.env` to change them. `docker compose down -v` stops the stack and
@@ -39,6 +40,19 @@ deletes the data; `sh scripts/compose-smoke.sh` checks a running stack end to en
 The containers run with Production settings. To try the API in Swagger UI, start the stack with
 `SWAGGER_UI=true docker compose up -d --build --wait` (or set `SWAGGER_UI=true` in `.env`) and open
 <http://localhost:5080/swagger>: **Authorize** with a token from `POST /api/auth/token`.
+
+**Full mode with the API gateway (F-50, ADR 0010).** `docker compose --env-file deploy/full.env up -d --build --wait`
+(with your own `.env`: `--env-file .env --env-file deploy/full.env`, because `--env-file` replaces the default `.env`)
+adds `gateway` (YARP, .NET 10) and makes it the single entry point at <http://localhost:8080>: `/api/**` goes to
+booking-api, everything else to the frontend, and `/internal`, `/.well-known`, `/health/*` detail, `/metrics` and
+`/swagger` are never routed (404). The gateway checks the bearer token before booking-api sees the request
+(authentication only; roles and ownership stay in booking-api), validating it against booking-api's public key
+(JWKS) with no secret of its own. It applies the ADR 0016 limits (search 30/min per IP, sign-in 5/min per IP, 300
+requests/min per IP and 100 concurrent overall), strips client-sent identity and tracing headers, sets the security
+headers where the upstream did not, and passes one `X-Correlation-ID` through to booking-api's logs. Port 3000
+still works and sends its `/api` calls through the gateway too. `GATEWAY_CORS_ORIGIN` opens CORS for one
+development origin (e.g. Vite at `http://localhost:5173`); otherwise there is none. Stop it with
+`docker compose --profile full down -v`; `sh scripts/gateway-smoke.sh` checks it (CI runs both modes).
 
 ### Development setup (API and frontend from source)
 
@@ -75,6 +89,7 @@ The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): *
 |------|---------|-------|
 | Backend unit tests | `dotnet test tests/Booking.UnitTests` | .NET SDK |
 | Backend integration tests | `dotnet test tests/Booking.IntegrationTests` | Docker (Testcontainers starts its own PostgreSQL 18) |
+| Gateway tests | `dotnet test tests/Gateway.IntegrationTests` | .NET SDK (a fake booking-api and SPA on a loopback port) |
 | All backend tests | `dotnet test` | Docker |
 | Backend coverage report and gate | `dotnet tool restore && sh scripts/coverage.sh` (HTML in `coverage-report/index.html`) | Docker, `jq` |
 | Frontend unit and component tests | `cd frontend && npm test` (`npm run test:coverage` for coverage) | Node.js |
@@ -159,7 +174,7 @@ Every pull request to `main`, every push to `main` and a weekly scheduled run (M
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
-| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
+| `compose-smoke` | Builds the images (booking-api, frontend, gateway), `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), full mode through the gateway (`compose-smoke.sh` on port 8080 and `scripts/gateway-smoke.sh`, F-50), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `security-scan` | gitleaks over the full git history (`.gitleaks.toml`; reviewed findings in `.gitleaksignore`), Trivy misconfiguration scan of the Dockerfiles, Trivy vulnerability scan of the NuGet and npm lock files (HIGH/CRITICAL with a fix fails). Scanner binaries are pinned and checksum-verified in `scripts/ci/install-scanners.sh` |
 | `codeql (csharp, javascript-typescript, actions)` | CodeQL `security-extended`; results under the repository's Security tab |
@@ -239,6 +254,7 @@ npm run styles:antd && npm run lint && npm run typecheck && npm run test:coverag
 | `src/Booking.Api` | ASP.NET Core composition root, ProblemDetails, health (`/health/live`, `/health/ready`) |
 | `tests/Booking.UnitTests` | xUnit v3 + Shouldly; architecture tests enforce the dependency rule (NetArchTest) |
 | `tests/Booking.IntegrationTests` | `WebApplicationFactory` API tests (Testcontainers PostgreSQL from F-10) |
+| `src/Gateway`, `tests/Gateway.IntegrationTests` | YARP edge gateway (F-50, full mode) and its tests against a fake upstream |
 | `frontend/` | Vite + React 19 + strict TypeScript, Ant Design 6 (zero-runtime CSS), React Router, TanStack Query with an Orval-generated client, i18next, React Hook Form + Zod; ESLint + Prettier, Vitest + Testing Library + MSW |
 
 ### Demo users (mock authentication, A-05 / ADR 0014)
@@ -253,8 +269,11 @@ These passwords are public on purpose (demo only; stored as PBKDF2 hashes in `ap
 | `admin` | `admin-demo` | Admin | - |
 
 Every endpoint needs a token unless it is explicitly anonymous (token, availability, health).
-The signing key comes from `Jwt__SigningKey`; the dev key in `appsettings.Development.json` is
-refused outside Development. The token endpoint allows 5 attempts per minute per IP and per username,
+Tokens are signed with ES256 (F-50, ADR 0014). The private key is an EC P-256 PEM in `Jwt__SigningKey`
+(`JWT_SIGNING_KEY` in `.env`), or, when that is empty, a key booking-api generates at start-up (compose and
+Development do this, so no key is committed and tokens end with the container). Anything else, an HS256
+secret included, stops start-up. The public key is at booking-api's internal `GET /.well-known/jwks.json`,
+which the gateway reads; it is not routed publicly. The token endpoint allows 5 attempts per minute per IP and per username,
 so 5 wrong passwords lock that demo user out for up to a minute (accepted demo risk RR-01).
 
 ### Room availability

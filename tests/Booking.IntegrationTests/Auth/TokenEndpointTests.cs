@@ -38,7 +38,7 @@ public class TokenEndpointTests(AuthApiFactory factory) : IClassFixture<AuthApiF
         body.GuestId.ShouldBe(SeedData.DemoGuest1Id);
 
         var jwt = new JsonWebToken(body.AccessToken);
-        jwt.Alg.ShouldBe("HS256");
+        jwt.Alg.ShouldBe("ES256");
         jwt.Issuer.ShouldBe("priority-hospitality-mock-issuer");
         jwt.Audiences.ShouldBe(["priority-hospitality-api"]);
         Guid.TryParse(jwt.Subject, out _).ShouldBeTrue();
