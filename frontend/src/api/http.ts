@@ -40,7 +40,13 @@ export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<
     // Only when the rejected token is still the current one: a late 401 for a previous user's request must not
     // end the session of whoever signed in since.
     if (response.status === 401 && token && getAccessToken() === token) notifyUnauthorized();
-    throw new ApiError('http', response.status, correlationId, toProblem(response.status, body));
+    throw new ApiError(
+      'http',
+      response.status,
+      correlationId,
+      toProblem(response.status, body),
+      retryAfterSeconds(response.headers.get('Retry-After')),
+    );
   }
 
   if (response.status === 204 || response.headers.get('Content-Length') === '0') {
@@ -48,4 +54,10 @@ export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<
   }
 
   return (await response.json()) as T;
+}
+
+/** `Retry-After` in its delta-seconds form (what the API sends); an HTTP date or junk is ignored. */
+function retryAfterSeconds(value: string | null): number | undefined {
+  if (!value || !/^\d{1,6}$/.test(value.trim())) return undefined;
+  return Number(value.trim());
 }

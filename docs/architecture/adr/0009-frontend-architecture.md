@@ -157,8 +157,16 @@ Full design: [`../frontend.md`](../frontend.md).
    and sets `id`, `aria-invalid`, `aria-describedby`. AntD `Form` is used with
    `component={false}` or as a layout container only - **no AntD `rules` and no
    `name` binding**. Zod schemas mirror the API and are checked against Orval's
-   generated request schemas in a unit test.
-5. **Dates:** AntD `DatePicker` / `RangePicker` with dayjs (`customParseFormat`,
+   generated request schemas in a unit test. Schemas import **`zod/mini`** (the tree-shakable Zod 4 build, same
+   rules and `zodResolver` support): classic `zod` cost about 8 kB gzip more on `/search` (measured at F-21).
+5. **Dates:** *Amended at F-21 (2026-12-07):* the stay-date fields use the **native
+   `<input type="date">`** (`shared/ui/DateField`, styled with `var(--ant-*)` tokens) instead of
+   `DatePicker` / `RangePicker`. Measured cost of the AntD picker on `/search`: **+71 kB gzip JS**,
+   more than the whole budget headroom. The native input gives the platform picker on phones (360 px
+   fits by design), typed input for keyboards and screen readers, and `min` / `max` from the same
+   hotel-zone rules; the display format follows the browser's locale. The text below is the original
+   design, kept for the rules that still apply (calendar dates, hotel time zone, 18-month horizon):
+   AntD `DatePicker` / `RangePicker` with dayjs (`customParseFormat`, AntD `DatePicker` / `RangePicker` with dayjs (`customParseFormat`,
    locale `he` loaded with the language). Stay dates are **calendar dates**
    serialised as `YYYY-MM-DD`, never `Date`/ISO instants. Time (D-09, decided by
    Anton at G2 2026-12-06 - "UTC in DB, Hotels timezone in UI"): the UI displays
@@ -189,6 +197,9 @@ Full design: [`../frontend.md`](../frontend.md).
    inside it: no AntD `App` in the shell (the notification hook is used instead),
    `Result` pages and route pages are lazy, and `Typography` stays out of the
    `/search` route.
+   **Measured at F-21 (2026-12-07):** the real `/search` page (form, validation, results, Book) adds
+   React Hook Form (about 14 kB), Zod core (about 12 kB even with `zod/mini`) and a few AntD
+   components, for **243 kB**; without React Hook Form and Zod it would still be about 225 kB.
    Initial CSS is tracked separately (target <= 50 kB gzip, themed subset).
 8. **Mobile-first layout:** AntD `Grid` (`Row`/`Col`, breakpoints `xs` < 576,
    `sm` >= 576, `md` >= 768, `lg` >= 992, `xl` >= 1200, `xxl` >= 1600),

@@ -14,5 +14,12 @@
   "room_unavailable": "This room is no longer available for these dates.",
   "booking_not_modifiable": "This booking can no longer be changed or cancelled.",
   "concurrency_conflict": "This booking was changed elsewhere. It has been reloaded.",
-  "validation_failed": "Check the highlighted fields."
+  "validation_failed": "Check the highlighted fields.",
+  "required": "This field is required.",
+  "invalid_format": "Use a date in the format YYYY-MM-DD.",
+  "checkin_in_past": "Choose a check-in date from today onwards.",
+  "checkin_too_far": "Bookings open 18 months ahead.",
+  "checkout_after_checkin": "Check-out must be after check-in.",
+  "max_stay_exceeded": "Stays are limited to 30 nights.",
+  "booking_limit_reached": "You have reached the limit of active bookings."
 }

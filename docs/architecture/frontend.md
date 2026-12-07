@@ -23,7 +23,7 @@ the same shell.
 | UI components | **Ant Design 6** (`antd`, React 19 native) + `@ant-design/icons` - **human decision 2026-12-06** | M2 | Complete, accessible-by-default widget set incl. date range picking; built-in RTL and `he_IL` locale |
 | Theming | AntD **design tokens** in `src/app/theme.ts` via one `ConfigProvider` (`cssVar` on, **`zeroRuntime`**, wave disabled); CSS extracted at build time with `@ant-design/static-style-extract` | M2 | Brand and contrast by tokens; no runtime `<style>` injection, so the strict CSP of ADR 0016 is unchanged |
 | Forms | React Hook Form + **Zod** schemas mirroring API validation; AntD inputs via `Controller`, AntD `Form.Item` for label/help/status only (no AntD `rules`) | M2 | R-24; one rule set, same rules and copy as the API |
-| Dates | AntD `DatePicker` / `RangePicker` on **dayjs** (`utc`, `timezone` plugins); stay dates as `YYYY-MM-DD` calendar dates; displayed and validated in the **hotel's** time zone (D-09) | M2 | Check-in/out ranges; no time-zone shift; UI and API share the hotel-zone "today" |
+| Dates | Native `<input type="date">` (`shared/ui/DateField`; the AntD picker costs 71 kB gzip, ADR 0009 rule 5); stay dates as `YYYY-MM-DD` calendar dates; validated in the **hotel's** time zone (D-09) with `Intl` (`shared/lib/hotelTime.ts`), no dayjs time-zone plugins | M2 | Check-in/out ranges; no time-zone shift; UI and API share the hotel-zone "today" |
 | Auth token | **In memory only** (never `localStorage` - prohibited) | M2 | XSS token theft |
 | Layout styling | AntD `Grid` / `Flex` / `Space` + CSS Modules for page layout using `var(--ant-*)` tokens, **logical properties only** | M2 | Mobile-first (R-23); RTL is configuration, not a rewrite |
 | Real-time | `@microsoft/signalr` client, invalidates queries | M6 (F-66) | B-13 |
@@ -85,7 +85,8 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
 
 ## 4. Forms and validation (R-24)
 
-- One Zod schema per form in `features/<x>/schemas.ts`, mirroring the API rules
+- One Zod schema per form (`zod/mini`), mirroring the API rules; rules shared by several forms live in
+  `shared/forms/` (stay dates: `shared/forms/stayDates.ts`, used by `/search` and, from F-22, edit dates)
   (check-in >= today in the hotel's time zone, check-out > check-in, <= 30 nights) and using i18n keys for
   messages (copy from the UX validation table).
 - React Hook Form with `zodResolver`, `mode: 'onTouched'`; submit disabled while
@@ -95,23 +96,26 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
   `help`) around an RHF `Controller` and sets `id`, `aria-invalid` and
   `aria-describedby` explicitly. AntD `Form` `rules`/`name` binding is not used,
   so there is one validation rule set (Zod).
-- **Stay dates:** `shared/ui/StayDatesField` uses AntD `RangePicker` from `md`
-  up and two `DatePicker`s on phones (`xs`/`sm`, 360 px); values are dayjs
-  objects in the form and `YYYY-MM-DD` strings in the Zod output and API
-  request. **Time rule (D-09, decided by Anton at G2 2026-12-06 - "UTC in DB,
+- **Stay dates:** `shared/ui/DateField` is a native `<input type="date">` with
+  label, hint and error wired like `FormField` (amended at F-21: the AntD picker
+  would add 71 kB gzip to `/search`); values are `YYYY-MM-DD` strings in the form,
+  the Zod output and the API request; `min` / `max` grey out impossible days. **Time rule (D-09, decided by Anton at G2 2026-12-06 - "UTC in DB,
   Hotels timezone in UI"):** "today" is the current date in the **hotel's** time
   zone (IANA id from `HOTEL_TIME_ZONE`, rendered by the frontend nginx into a
   `<meta>` flag from the same compose value as booking-api's `Hotel__TimeZone`;
   from M7 `Hotels.TimeZone` via `GET /api/hotels`), never the browser's zone, so
-  the SPA and the API (`checkin_in_past`) agree. `disabledDate` blocks days before
+  the SPA and the API (`checkin_in_past`) agree. `min` / `max` block days before
   that "today" and dates beyond 18 months; the 30-night rule is enforced by Zod and shown as a hint.
-  Typed input in the displayed format is allowed (keyboard and screen readers).
+  Typed input is allowed (keyboard and screen readers). Until the frontend container renders the
+  `<meta name="hotel-time-zone">` flag (F-40), `VITE_HOTEL_TIME_ZONE` or the default `Asia/Jerusalem` applies.
 - **Server errors are merged into the form:** `ValidationProblemDetails.errorCodes`
   -> `setError(field, { message: t('errors.' + code) })`; `409 room_unavailable`
   -> inline message on the form + refresh availability; `409 concurrency_conflict`
   -> "Booking changed elsewhere - reloaded" and refetch.
-- Contract drift guard: a unit test feeds the boundary cases through both the
-  Zod schema and the generated request schema.
+- Contract drift guard: `shared/forms/stayDates.test.ts` runs the API's boundary
+  cases (today, 30 nights, the 18-month horizon and one past each) through the
+  schema. Orval is not configured to emit Zod request schemas, so the cases are
+  mirrored from `StayDatesValidator` rather than compared with generated code.
 
 ## 5. Authentication in the browser
 
@@ -212,7 +216,7 @@ frontend/
     pwa/                 # M6 - SW registration, offline banner, persister config
     i18n/                # i18next setup, locales/en, locales/he (M6)
     shared/
-      ui/                # thin wrappers over AntD: FormField (RHF Controller + Form.Item), StayDatesField,
+      ui/                # thin wrappers over AntD: FormField (RHF Controller + Form.Item), DateField (native date input),
                          # PageState (Skeleton / Empty / Alert + Retry), LiveRegion, DirIcon
       lib/               # dates (StayPeriod helpers, dayjs setup), money, format
       styles/            # global.css (logical properties, uses var(--ant-*) tokens); generated/antd.css (build output, git-ignored)

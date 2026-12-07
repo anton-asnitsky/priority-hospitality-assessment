@@ -1,0 +1,30 @@
+{
+  "title": "Find a room",
+  "intro": "Choose your dates to see the rooms free for every night of your stay.",
+  "submit": "Search availability",
+  "results": {
+    "heading": "Available rooms",
+    "summary_one": "{{count}} room available for {{nights}} nights",
+    "summary_other": "{{count}} rooms available for {{nights}} nights",
+    "loading": "Searching for rooms...",
+    "emptyTitle": "No rooms available for these dates",
+    "emptyHint": "Try other dates.",
+    "error": "We could not load the rooms.",
+    "retry": "Retry",
+    "rateLimited": "Too many searches. Wait {{seconds}} seconds and try again.",
+    "rateLimitedNoWait": "Too many searches. Wait a moment and try again."
+  },
+  "room": {
+    "title": "Room {{number}}",
+    "perNight": "{{price}} per night",
+    "total_one": "{{price}} for {{count}} night",
+    "total_other": "{{price}} for {{count}} nights",
+    "book": "Book",
+    "bookLabel": "Book room {{number}}",
+    "signInToBook": "Sign in to book",
+    "guestsOnly": "Booking from this page is for guest accounts. Staff booking for a guest comes later.",
+    "signInToBookLabel": "Sign in to book room {{number}}"
+  },
+  "bookingFailed": "We could not book this room.",
+  "roomTaken": "Room {{number}} was just booked by someone else. The list has been refreshed."
+}

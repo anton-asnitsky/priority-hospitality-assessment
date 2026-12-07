@@ -5,16 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { apiFetch } from '../api/http.ts';
 import { getAccessToken, notifyUnauthorized } from '../api/session.ts';
 import { GUEST1_ID, server } from '../test/server.ts';
-import { renderApp } from '../test/render.tsx';
+import { renderApp, signIn } from '../test/render.tsx';
 import { AppProviders } from './providers/AppProviders.tsx';
 import { createQueryClient } from './queryClient.ts';
 import { routes } from './router.tsx';
-
-async function signIn(user: ReturnType<typeof renderApp>['user'], username: string, password = `${username}-demo`) {
-  await user.type(await screen.findByLabelText('User name'), username);
-  await user.type(screen.getByLabelText('Password'), password);
-  await user.click(screen.getByRole('button', { name: 'Sign in' }));
-}
 
 describe('routing and session', () => {
   it('redirects / to the search page', async () => {
