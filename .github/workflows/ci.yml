@@ -13,7 +13,7 @@ name: CI
 # React app.
 #
 # Deferred: ReportGenerator summary + thresholds (F-33); CodeQL, dependency
-# review, gitleaks, Trivy, GHCR (F-43); compose-smoke (F-40); Playwright/k6
+# review, gitleaks, Trivy, GHCR (F-43); full-stack compose-smoke (F-40; `db` covers F-03); Playwright/k6
 # (F-44); iac-lint/k8s-smoke (F-47); generated OpenAPI == docs/api/openapi.yaml
 # + oasdiff (M1); Orval regenerate-and-diff (F-01/M2).
 
@@ -168,11 +168,35 @@ jobs:
           npx asyncapi config analytics --disable
           npm run lint:asyncapi
 
+  db:
+    name: db
+    # F-03: the compose `db` service starts healthy and the init script creates the
+    # booking database and least-privilege roles (db/tests/smoke.sh). Superseded in
+    # scope, not replaced, by compose-smoke (F-40).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate compose file
+        run: docker compose config --quiet
+      - name: Start database
+        run: docker compose up -d --wait --wait-timeout 120 db
+      - name: Smoke test roles and database
+        run: sh db/tests/smoke.sh
+      - name: Database logs
+        if: ${{ failure() }}
+        run: docker compose logs db
+      - name: Stop database
+        if: ${{ always() }}
+        run: docker compose down -v
+
   ci-gate:
     name: ci-gate
     # The single required status check. Skipped jobs count as success
     # (stack not present yet); failure or cancellation fails the gate.
-    needs: [changes, backend, frontend, contracts-lint]
+    needs: [changes, backend, frontend, contracts-lint, db]
     if: ${{ always() }}
     permissions: {}
     runs-on: ubuntu-24.04

@@ -35,6 +35,7 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 | `changes` | Detects which stacks exist (a .NET solution at the root, `frontend/package-lock.json`) |
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet; uploads `coverage-backend` |
 | `frontend` | `npm ci`, `lint`, `typecheck`, `test:coverage`, `build`; uploads `coverage-frontend` |
+| `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
 
@@ -44,7 +45,19 @@ required check always reports. Run the contract lint locally with
 
 ## Getting started
 Prerequisites: [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`)
-and Node.js 24 LTS (22.12+ works). Docker arrives with F-03 (PostgreSQL).
+and Node.js 24 LTS (22.12+ works), and Docker with Compose v2.20+.
+
+```bash
+# Database: PostgreSQL 18 on 127.0.0.1:5432 (dev-only credentials, see .env.example)
+cp .env.example .env              # optional, every variable has a dev-only default
+docker compose up -d --wait db
+sh db/tests/smoke.sh              # checks the database and roles
+docker compose down -v            # stop and reset the data
+```
+
+The init script `db/init/01-create-databases.sh` creates database `booking` and two
+roles (ADR 0018): `booking_migrator` (owns the schema, runs migrations) and
+`booking_app` (the API's runtime role; table grants come from EF Core migrations).
 
 ```bash
 # Backend: Booking service (Clean Architecture, ADR 0003)

@@ -1,0 +1,2 @@
+# Shell scripts run inside Linux containers (db init, smoke tests): LF even on Windows checkouts.
+*.sh text eol=lf
