@@ -131,7 +131,7 @@ paths:
         - name: checkin
           in: query
           required: true
-          description: First night (hotel-local calendar date). Must be today or later, where "today" is the current date in the hotel's time zone (D-09).
+          description: First night (hotel-local calendar date). Must be today or later, where "today" is the current date in the hotel's time zone (D-09), and at most 18 months ahead (`checkin_too_far`).
           schema: { type: string, format: date }
           example: '2027-01-10'
         - name: checkout

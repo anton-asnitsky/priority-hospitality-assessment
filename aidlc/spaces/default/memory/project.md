@@ -85,6 +85,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: Test assertions use **Shouldly** (BSD-3); FluentAssertions v8+ is commercially licensed and not used (F-01, PR #55) (Human decision, 2026-12-06)
 - DECIDED: xUnit v3 test projects run through the **VSTest** runner (`IsTestingPlatformApplication=false`) so `dotnet test --collect "XPlat Code Coverage"` + coverlet and trx keep working on the .NET 10 SDK; revisit when CI moves to Microsoft.Testing.Platform (F-01, PR #55) (Human decision, 2026-12-06)
 - DECIDED: Frontend pins **TypeScript 6.0.x** until typescript-eslint supports TypeScript 7 (F-01, PR #55) (Human decision, 2026-12-06)
+- DECIDED: Booking horizon: check-in at most **18 months** after the hotel's today, enforced by the API (`checkin_too_far`) as the SPA date picker already does (F-12, PR #65) (Human decision, 2026-12-07)
 
 ## Proposed (not decided)
 

@@ -116,7 +116,8 @@ so 5 wrong passwords lock that demo user out for up to a minute (accepted demo r
 ### Room availability
 
 `GET /api/rooms/availability?checkin=2027-01-10&checkout=2027-01-13` is anonymous and returns the
-Active rooms that are free for every night, priced at $100 per night (A-02). It is backed by the
+Active rooms that are free for every night, priced at $100 per night (A-02). Check-in may be at most
+18 months ahead and a stay at most 30 nights. It is backed by the
 database function `available_rooms` (plan and rules in `docs/architecture/data-model.md`).
 
 ### Errors and validation

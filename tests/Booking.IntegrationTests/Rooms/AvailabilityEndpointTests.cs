@@ -28,10 +28,10 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     {
         using var client = _factory.CreateClient();
 
-        var result = await SearchAsync(client, "2032-01-10", "2032-01-13");
+        var result = await SearchAsync(client, D(50), D(53));
 
-        result.GetProperty("checkIn").GetString().ShouldBe("2032-01-10");
-        result.GetProperty("checkOut").GetString().ShouldBe("2032-01-13");
+        result.GetProperty("checkIn").GetString().ShouldBe(D(50));
+        result.GetProperty("checkOut").GetString().ShouldBe(D(53));
         result.GetProperty("nights").GetInt32().ShouldBe(3);
         result.GetProperty("currency").GetString().ShouldBe("USD");
         var rooms = result.GetProperty("rooms").EnumerateArray().ToList();
@@ -47,15 +47,15 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     [Fact]
     public async Task Overlapping_bookings_block_and_touching_ones_do_not()
     {
-        await AddBookingAsync(roomId: 1, "2032-02-10", "2032-02-13");   // overlaps the search
-        await AddBookingAsync(roomId: 2, "2032-02-08", "2032-02-10");   // ends on check-in: free
-        await AddBookingAsync(roomId: 3, "2032-02-13", "2032-02-15");   // starts on check-out: free
-        await AddBookingAsync(roomId: 4, "2032-02-01", "2032-02-28");   // covers the search
-        var cancelled = await AddBookingAsync(roomId: 5, "2032-02-11", "2032-02-12");
+        await AddBookingAsync(roomId: 1, D(90), D(93));   // overlaps the search
+        await AddBookingAsync(roomId: 2, D(88), D(90));   // ends on check-in: free
+        await AddBookingAsync(roomId: 3, D(93), D(95));   // starts on check-out: free
+        await AddBookingAsync(roomId: 4, D(81), D(108));   // covers the search
+        var cancelled = await AddBookingAsync(roomId: 5, D(91), D(92));
         await CancelAsync(cancelled);
         using var client = _factory.CreateClient();
 
-        var result = await SearchAsync(client, "2032-02-10", "2032-02-13");
+        var result = await SearchAsync(client, D(90), D(93));
 
         RoomIds(result).ShouldBe([2, 3, 5, 6, 7, 8, 9, 10, 11, 12]);
     }
@@ -68,7 +68,7 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
         {
             using var client = _factory.CreateClient();
 
-            var result = await SearchAsync(client, "2032-03-10", "2032-03-11");
+            var result = await SearchAsync(client, D(130), D(131));
 
             RoomIds(result).ShouldNotContain(12);
             RoomIds(result).Count.ShouldBe(11);
@@ -84,12 +84,12 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     {
         for (var roomId = 1; roomId <= 12; roomId++)
         {
-            await AddBookingAsync(roomId, "2032-04-10", "2032-04-12");
+            await AddBookingAsync(roomId, D(170), D(172));
         }
 
         using var client = _factory.CreateClient();
 
-        var result = await SearchAsync(client, "2032-04-11", "2032-04-12");
+        var result = await SearchAsync(client, D(171), D(172));
 
         result.GetProperty("rooms").GetArrayLength().ShouldBe(0);
         result.GetProperty("currency").GetString().ShouldBe("USD");
@@ -103,6 +103,7 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     [InlineData("checkin=2032-01-10&checkout=2032-02-10", "checkOut", "max_stay_exceeded")]
     [InlineData("checkin=2020-01-10&checkout=2020-01-12", "checkIn", "checkin_in_past")]
     [InlineData("checkin=2032-01-10&checkin=2032-01-11&checkout=2032-01-13", "checkIn", "invalid_format")]
+    [InlineData("checkin=2032-01-10&checkout=2032-01-12", "checkIn", "checkin_too_far")]
     public async Task Invalid_dates_are_field_errors(string query, string field, string code)
     {
         using var client = _factory.CreateClient();
@@ -120,7 +121,7 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     {
         using var client = _factory.CreateClient();
 
-        using var response = await client.GetAsync(new Uri("/api/rooms/availability?checkin=2032-05-10&checkout=2032-05-11", UriKind.Relative), Ct);
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?checkin={D(210)}&checkout={D(211)}", UriKind.Relative), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -137,6 +138,10 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
+
+    /// <summary>A date <paramref name="days"/> after today, inside the 18-month booking horizon.</summary>
+    private static string D(int days) =>
+        DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static async Task<JsonElement> SearchAsync(HttpClient client, string checkIn, string checkOut)
     {
