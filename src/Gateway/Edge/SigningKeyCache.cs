@@ -85,7 +85,15 @@ internal sealed partial class SigningKeyCache(
         {
             using var client = httpClients.CreateClient(HttpClientName);
             var json = await client.GetStringAsync(new Uri(options.Value.JwksUrl), cancellationToken);
-            var keys = new JsonWebKeySet(json).GetSigningKeys();
+            var set = new JsonWebKeySet(json);
+            // Only the issuer's key type is trusted (security review F-50, L2): an RSA or other-curve key slipped into the
+            // document is ignored even though ES256 pinning would refuse it later.
+            foreach (var rejected in set.Keys.Where(key => !IsIssuerKey(key)).ToList())
+            {
+                set.Keys.Remove(rejected);
+            }
+
+            var keys = set.GetSigningKeys();
             if (keys.Count > 0)
             {
                 _keys = [.. keys];
@@ -102,4 +110,10 @@ internal sealed partial class SigningKeyCache(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the signing keys from the JWKS ({Error}); keeping the current keys")]
     private static partial void LogFetchFailed(ILogger logger, string error);
+
+    internal static bool IsIssuerKey(JsonWebKey key) =>
+        key.Kty == JsonWebAlgorithmsKeyTypes.EllipticCurve
+        && key.Crv == JsonWebKeyECTypes.P256
+        && key.Use is null or "sig"
+        && key.Alg is null or SecurityAlgorithms.EcdsaSha256;
 }

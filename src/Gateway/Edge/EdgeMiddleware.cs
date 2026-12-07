@@ -78,4 +78,51 @@ internal static partial class EdgeMiddleware
     private static bool IsStripped(string name) =>
         name.StartsWith("X-User-", StringComparison.OrdinalIgnoreCase)
         || StrippedRequestHeaders.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Set by the SPA's nginx on everything it proxies to the gateway. A request that carries it and would go back to
+    /// the frontend is a proxy loop (security review F-50, H1), so it stops here; the header never reaches an upstream.
+    /// </summary>
+    public const string HopHeader = "X-Edge-Hop";
+
+    /// <summary>
+    /// Encoded separators and empty segments make the gateway and nginx disagree about the path (<c>/api%2Faudit-log</c>
+    /// misses the <c>/api</c> route here but matches <c>location /api/</c> there): rejected before routing.
+    /// </summary>
+    public static IApplicationBuilder UseAmbiguousPathGuard(this IApplicationBuilder app) =>
+        app.Use(async (httpContext, next) =>
+        {
+            var raw = httpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget ?? string.Empty;
+            var query = raw.IndexOf('?', StringComparison.Ordinal);
+            var rawPath = query < 0 ? raw : raw[..query];
+            if (IsAmbiguous(rawPath) || IsAmbiguous(httpContext.Request.Path.Value ?? string.Empty))
+            {
+                await Problems.WriteAsync(httpContext, StatusCodes.Status400BadRequest, "invalid_path", "Bad Request");
+                return;
+            }
+
+            await next(httpContext);
+        });
+
+    /// <summary>Runs inside the proxy pipeline, where the chosen cluster is known.</summary>
+    public static void UseHopGuard(this IReverseProxyApplicationBuilder proxy) =>
+        proxy.Use(async (httpContext, next) =>
+        {
+            var looped = httpContext.Request.Headers.ContainsKey(HopHeader)
+                && httpContext.GetReverseProxyFeature().Route.Config.ClusterId == "frontend";
+            httpContext.Request.Headers.Remove(HopHeader);
+            if (looped)
+            {
+                await Problems.WriteAsync(httpContext, StatusCodes.Status508LoopDetected, "loop_detected", "Loop Detected");
+                return;
+            }
+
+            await next();
+        });
+
+    internal static bool IsAmbiguous(string path) =>
+        path.Contains("%2F", StringComparison.OrdinalIgnoreCase)
+        || path.Contains("%5C", StringComparison.OrdinalIgnoreCase)
+        || path.Contains('\\', StringComparison.Ordinal)
+        || path.Contains("//", StringComparison.Ordinal);
 }

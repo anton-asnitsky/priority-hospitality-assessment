@@ -310,6 +310,72 @@ public sealed class GatewayTests : IAsyncLifetime
         live.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Requests_rejected_with_401_still_count_against_the_global_limit()
+    {
+        using var factory = new GatewayFactory(_upstream, GatewayFactory.Settings(("RateLimiting:Global:PermitLimit", 2)));
+        using var client = factory.CreateClient();
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 4; i++)
+        {
+            using var response = await client.GetAsync(new Uri("/api/audit-log", UriKind.Relative), Ct);
+            statuses.Add(response.StatusCode);
+        }
+
+        statuses.ShouldBe([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests, HttpStatusCode.TooManyRequests]);
+        _upstream.Received.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/api%2Faudit-log")]
+    [InlineData("/api%2faudit-log")]
+    [InlineData("/health%2Fready")]
+    [InlineData("/api%5Caudit-log")]
+    [InlineData("/api//audit-log")]
+    [InlineData("/search%2F..%2Finternal")]
+    public async Task Paths_with_encoded_separators_or_empty_segments_are_rejected_before_routing(string path)
+    {
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ProblemCodeAsync(response)).ShouldBe("invalid_path");
+        _upstream.Received.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_request_from_the_spa_proxy_that_would_loop_back_to_it_is_stopped()
+    {
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+
+        using var looped = new HttpRequestMessage(HttpMethod.Get, new Uri("/search", UriKind.Relative));
+        looped.Headers.Add("X-Edge-Hop", "frontend");
+        using var loopedResponse = await client.SendAsync(looped, Ct);
+        using var api = new HttpRequestMessage(HttpMethod.Get, new Uri("/api/rooms/availability?checkin=2027-01-10&checkout=2027-01-12", UriKind.Relative));
+        api.Headers.Add("X-Edge-Hop", "frontend");
+        using var apiResponse = await client.SendAsync(api, Ct);
+
+        loopedResponse.StatusCode.ShouldBe((HttpStatusCode)508);
+        apiResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var forwarded = _upstream.Received.Single();
+        forwarded.PathAndQuery.ShouldStartWith("/api/rooms/availability");
+        forwarded.Headers.ShouldNotContainKey("X-Edge-Hop");
+    }
+
+    [Theory]
+    [InlineData("EC", "P-256", "sig", "ES256", true)]
+    [InlineData("EC", "P-256", null, null, true)]
+    [InlineData("EC", "P-384", "sig", "ES384", false)]
+    [InlineData("EC", "P-256", "enc", null, false)]
+    [InlineData("EC", "P-256", "sig", "ES384", false)]
+    [InlineData("RSA", null, "sig", "RS256", false)]
+    [InlineData("oct", null, "sig", "HS256", false)]
+    public void Only_p256_es256_signing_keys_are_taken_from_the_jwks(string kty, string? crv, string? use, string? alg, bool accepted) =>
+        Gateway.Edge.SigningKeyCache.IsIssuerKey(new JsonWebKey { Kty = kty, Crv = crv, Use = use, Alg = alg }).ShouldBe(accepted);
+
     [Theory]
     [InlineData("http://localhost:5173", true)]
     [InlineData("https://evil.example", false)]

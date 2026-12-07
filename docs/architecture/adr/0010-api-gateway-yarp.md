@@ -54,6 +54,8 @@ Edge responsibilities:
 - Token pre-check: ES256 only, `iss` / `aud` / lifetime, keys from `Jwt__JwksUrl` cached for an hour and refetched when a token names an unknown key id, at most once per `Jwt__KeyRefreshSeconds` (30 s), so forged key ids cannot flood booking-api. A failed fetch keeps the old keys and the request gets 401.
 - The gateway joins only the `edge` network, at a fixed address that booking-api trusts as a proxy (`ForwardedHeaders__KnownProxies__1`); the client address it decided on replaces any inbound `X-Forwarded-For`. It trusts the frontend's nginx the same way.
 - Security headers are set only where the upstream did not, so nginx's CSP with the style nonce (D-14) reaches the browser unchanged; API answers and gateway errors get `default-src 'none'`. `Server` is removed.
+- Path agreement with nginx (security review): paths with encoded `/` or `\` or empty segments are refused (400) before routing; nginx forwards the normalised `/api/` path and adds `X-Edge-Hop`, and the gateway answers 508 when such a request would go back to the frontend. The rate limiter runs before authorization, so requests rejected with 401 count against the limits.
+- The JWKS is filtered to `EC` / `P-256` / `sig` / `ES256` keys. Remaining gaps (direct API port on loopback, JWKS over internal HTTP, per-process ephemeral key) are RR-18, pending acceptance.
 - Deferred: OpenTelemetry export (F-64; correlation ids and JSON logs are in), Redis-backed limits (RR-10), ALB/WAF (cloud).
 
 ## Links

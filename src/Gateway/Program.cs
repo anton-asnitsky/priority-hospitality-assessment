@@ -28,6 +28,7 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseEdgeHygiene();
+app.UseAmbiguousPathGuard();
 app.UseSerilogRequestLogging(options =>
 {
     options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0} ms";
@@ -39,8 +40,10 @@ app.UseSerilogRequestLogging(options =>
 app.UseRouting();
 app.UseCors();
 app.UseAuthentication();
-app.UseAuthorization();
+// Before authorization: requests the fallback policy rejects with 401 still count against the limits
+// (ADR 0016 "global"), and authentication has already run, so per-user partitions see the user.
 app.UseRateLimiter();
+app.UseAuthorization();
 
 // The gateway's own liveness; it does not include the upstreams (deployment.md section 2.4).
 app.MapGet("/health/live", () => Results.Text("Healthy")).AllowAnonymous().DisableRateLimiting();
@@ -52,7 +55,14 @@ foreach (var prefix in new[] { "/internal", "/.well-known", "/health", "/metrics
     app.Map(prefix, NotFound).AllowAnonymous();
 }
 
-app.MapReverseProxy();
+app.MapReverseProxy(proxy =>
+{
+    proxy.UseHopGuard();
+    // The default proxy pipeline, which a custom one must repeat.
+    proxy.UseSessionAffinity();
+    proxy.UseLoadBalancing();
+    proxy.UsePassiveHealthChecks();
+});
 
 await app.RunAsync();
 

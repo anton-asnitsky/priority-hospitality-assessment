@@ -2,7 +2,7 @@
 # F-50: the gateway in full mode (ADR 0010). Run after compose-smoke.sh has passed through the gateway:
 #   docker compose --env-file deploy/full.env up -d --build --wait
 #   SMOKE_BASE_URL=http://localhost:8080 sh scripts/compose-smoke.sh && sh scripts/gateway-smoke.sh
-# Covers: liveness, the routing allow-list (internal paths are 404), the token pre-check, edge headers,
+# Covers: liveness, the routing allow-list (internal paths are 404), the token pre-check, encoded paths, edge headers,
 # and one correlation id from the gateway to booking-api's logs. Needs curl and jq.
 set -eu
 
@@ -39,6 +39,15 @@ status=$(get "$gw/api/audit-log" -H 'Authorization: Bearer not-a-jwt')
 [ "$status" = 401 ] || fail "garbage token answered $status"
 grep -qi 'invalid_token' "$tmp/h" || fail "garbage token: no invalid_token"
 echo "ok  token pre-check (401 without or with a bad token)"
+
+# Encoded separators (security review H1): the gateway refuses them, and the SPA's nginx normalises them, so
+# /api%2F... can no longer bounce between the two. A loop would show as a timeout or 5xx/429 here.
+spa=${SPA_URL:-http://localhost:3000}
+status=$(get "$gw/api%2Faudit-log" --path-as-is)
+[ "$status" = 400 ] || fail "gateway: /api%2Faudit-log answered $status, expected 400"
+status=$(get "$spa/api%2Faudit-log" --path-as-is --max-time 10)
+[ "$status" = 401 ] || fail "SPA proxy: /api%2Faudit-log answered $status, expected 401 (normalised, no loop)"
+echo "ok  encoded separators: refused at the gateway, normalised by nginx, no proxy loop"
 
 cid="gw-smoke-$(date +%s)"
 status=$(get "$gw/api/rooms/availability?checkin=2030-01-01&checkout=2030-01-02" -H "X-Correlation-ID: $cid" -H 'X-User-Id: admin' -H 'X-Role: Admin')
