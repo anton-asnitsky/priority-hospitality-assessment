@@ -74,7 +74,7 @@ public class StartupGuardTests
     [InlineData("pricing", Booking.Api.Internal.ServiceAuthSetup.PricingDemoSecretSha256, true, false)]
     public void Published_demo_client_secret_needs_an_explicit_opt_in_outside_development(string clientId, string hash, bool allow, bool refused)
     {
-        // RR-19 (accepted for notification, proposed for pricing): both published demo hashes are in the repo.
+        // RR-19 (accepted): both published demo hashes, notification and pricing, are in the repo.
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
             .UseSetting("Jwt:SigningKey", TestKeys.NewPem(ECCurve.NamedCurves.nistP256))

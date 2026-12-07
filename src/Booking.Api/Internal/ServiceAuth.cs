@@ -31,8 +31,8 @@ public sealed class ServiceAuthOptions
 
     /// <summary>
     /// Outside Development the hashes of the published demo secrets (<see cref="ServiceAuthSetup.DemoSecretHashes"/>) are
-    /// refused at start-up unless this is set; the local compose demo sets it explicitly (residual RR-19: accepted for
-    /// <c>notification</c>, proposed for the F-53 <c>pricing</c> client).
+    /// refused at start-up unless this is set; the local compose demo sets it explicitly (accepted residual RR-19, both
+    /// the <c>notification</c> and the F-53 <c>pricing</c> client).
     /// </summary>
     public bool AllowDemoClientSecret { get; set; }
 
@@ -127,7 +127,7 @@ public static class ServiceAuthSetup
     /// <summary>SHA-256 of <c>dev-only-notification-client</c>, the published demo secret (compose default, .env.example).</summary>
     public const string DemoSecretSha256 = "b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629";
 
-    /// <summary>SHA-256 of <c>dev-only-pricing-client</c>, pricing-api's published demo secret (F-53; RR-19 extension proposed).</summary>
+    /// <summary>SHA-256 of <c>dev-only-pricing-client</c>, pricing-api's published demo secret (F-53; accepted residual RR-19).</summary>
     public const string PricingDemoSecretSha256 = "3a01c6c84f3d92a127baacd693168df063cb4174dc175486ceb13bbbc24f8586";
 
     /// <summary>Every published demo secret hash (RR-19).</summary>
