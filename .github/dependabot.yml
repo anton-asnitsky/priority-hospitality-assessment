@@ -36,7 +36,19 @@ updates:
       dotnet-tests:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet.*", "Shouldly", "NetArchTest.*", "Microsoft.AspNetCore.Mvc.Testing"]
       dotnet-runtime:
-        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
+        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*", "Microsoft.EntityFrameworkCore*", "Npgsql.*"]
+    # Runtime-aligned packages track the .NET 10 shared framework (global.json).
+    # Their next major (11.x) belongs to .NET 11 and is taken deliberately with
+    # an SDK/TFM upgrade, not as a Dependabot bump. Minor/patch still flow.
+    ignore:
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
@@ -50,3 +62,11 @@ updates:
         dependency-type: development
       frontend-runtime:
         dependency-type: production
+    ignore:
+      # TypeScript is pinned to 6.0: typescript-eslint 8.x peers on <6.1.0 and
+      # TS 7 (native Go compiler) needs a planned migration, not a bump.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # @types/node must match the Node major CI and runtime use (24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
