@@ -67,6 +67,7 @@ public class SearchAvailabilityTests
             .AddSingleton<IHotelClock>(new FixedHotelClock(Today))
             .AddSingleton(availability)
             .AddSingleton(pricing)
+            .AddSingleton<IAvailabilityCache, PassThroughCache>()
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 
     private sealed class FakeAvailability(params Room[] rooms) : IAvailabilityQuery
@@ -81,6 +82,15 @@ public class SearchAvailabilityTests
             LastStay = stay;
             return Task.FromResult<IReadOnlyList<Room>>(rooms);
         }
+    }
+
+    private sealed class PassThroughCache : IAvailabilityCache
+    {
+        public ValueTask<AvailabilityResult> GetOrCreateAsync(
+            int hotelId, StayPeriod stay, Func<CancellationToken, ValueTask<AvailabilityResult>> factory, CancellationToken cancellationToken) =>
+            factory(cancellationToken);
+
+        public Task InvalidateAsync(int hotelId, IReadOnlyCollection<StayPeriod> stays, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FlatPricing(decimal rate, string currency) : IPricingProvider

@@ -94,12 +94,16 @@ services:
       # Full mode (F-50): the gateway is the other trusted proxy; it overwrites X-Forwarded-For with the client
       # address it decided on.
       ForwardedHeaders__KnownProxies__1: ${GATEWAY_EDGE_IP:-172.28.250.20}
+      # Availability cache (F-51, ADR 0013): only when REDIS_HOST is set (profiles cache / full); empty = in-memory only.
+      ConnectionStrings__Redis: ${REDIS_HOST:+${REDIS_HOST}:6379,user=booking,password=${REDIS_PASSWORD:-dev-only-redis}}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
       - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
+      # Optional (P5): booking-api starts without it and reports Degraded readiness while it is down.
+      redis: { condition: service_healthy, required: false }
     healthcheck:
       # Ready = the migrated schema is readable as booking_app (F-34).
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
@@ -190,6 +194,57 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 256M }
+    restart: unless-stopped
+
+  redis:
+    # F-51 (ADR 0013): the availability cache. A cache only: no volume, no persistence, LRU eviction, so a
+    # cold start is a valid state. One ACL user limited to the cache keys and to data commands (T-36);
+    # the default user is off. Internal network only, never published.
+    profiles: [cache, full]
+    image: redis:8.12-alpine
+    user: "999:1000"  # the image's redis user, so the entrypoint needs no setuid
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --user
+      - default
+      - "off"
+      - --user
+      - booking
+      - "on"
+      - ">${REDIS_PASSWORD:-dev-only-redis}"
+      - "~avail:*"
+      - "%R~__MSFT_HCT__*"
+      - resetchannels
+      - -@all
+      - +@read
+      - +@write
+      - +@connection
+      - -@dangerous
+      - +info
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-dev-only-redis}
+    healthcheck:
+      test: ["CMD", "redis-cli", "--user", "booking", "--no-auth-warning", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks: [internal]
+    read_only: true
+    tmpfs: [/data]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
     restart: unless-stopped
 
 networks:

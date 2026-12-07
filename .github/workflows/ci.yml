@@ -302,12 +302,15 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - name: Full mode through the gateway (F-50)
-        # Same stack plus the gateway; the frontend's /api goes through it too. The whole smoke test runs through
+        # Same stack plus the gateway and Redis; the frontend's /api goes through it too. The whole smoke test runs through
         # port 8080, then the gateway's own checks (allow-list, token pre-check, headers, correlation id).
         run: |
           docker compose --env-file deploy/full.env up -d --wait --wait-timeout 180
           SMOKE_BASE_URL=http://localhost:8080 sh scripts/compose-smoke.sh
           sh scripts/gateway-smoke.sh
+      - name: Availability cache in full mode (F-51)
+        # Redis entry per search, invalidation on booking and cancel, and a Redis outage (search 200, ready Degraded).
+        run: sh scripts/cache-smoke.sh
       - name: Availability search rate limit through the frontend (F-46)
         # Last of the browser-path checks: it spends this runner's search budget for a minute.
         run: sh scripts/rate-limit-smoke.sh
@@ -324,7 +327,7 @@ jobs:
           echo "ready 503 while db was down, live stayed 200, ready recovered"
       - name: Containers run as non-root
         run: |
-          for service in booking-api frontend gateway; do
+          for service in booking-api frontend gateway redis; do
             uid=$(docker compose exec -T "$service" id -u)
             echo "$service runs as uid $uid"
             [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }

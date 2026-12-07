@@ -33,6 +33,7 @@ change or cancel the booking. `staff` / `staff-demo` and `admin` / `admin-demo` 
 | `booking-api` | The Booking API (.NET 10, non-root, read-only file system), as `booking_app` | <http://localhost:5080/health/ready> |
 | `frontend` | The React app on unprivileged nginx; proxies `/api` to `booking-api` (to `gateway` in full mode) | <http://localhost:3000> |
 | `gateway` | Full mode only (`--env-file deploy/full.env`): YARP edge gateway, the single entry point | <http://localhost:8080> |
+| `redis` | Full mode (or `--profile cache` with `REDIS_HOST=redis`): availability cache, internal only | - |
 
 Every port is bound to `127.0.0.1`, and every credential is a dev-only default from
 [`.env.example`](.env.example): copy it to `.env` to change them. `docker compose down -v` stops the stack and
@@ -53,6 +54,12 @@ headers where the upstream did not, and passes one `X-Correlation-ID` through to
 still works and sends its `/api` calls through the gateway too. `GATEWAY_CORS_ORIGIN` opens CORS for one
 development origin (e.g. Vite at `http://localhost:5173`); otherwise there is none. Stop it with
 `docker compose --profile full down -v`; `sh scripts/gateway-smoke.sh` checks it (CI runs both modes).
+
+**Availability cache (F-51, ADR 0013).** Full mode also starts `redis` and sets `REDIS_HOST=redis`: availability
+results are cached for 60 s in Redis (10 s in each booking-api's memory), and a booking, change or cancellation
+refreshes the months it touches at once on every instance. Only the anonymous search result is cached; bookings
+always check the database. Without Redis (core mode) the cache lives in booking-api's memory. If Redis goes down,
+searches read the database and `/health/ready` reports `Degraded`. `sh scripts/cache-smoke.sh` checks it.
 
 ### Development setup (API and frontend from source)
 
@@ -88,7 +95,7 @@ The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): *
 | What | Command | Needs |
 |------|---------|-------|
 | Backend unit tests | `dotnet test tests/Booking.UnitTests` | .NET SDK |
-| Backend integration tests | `dotnet test tests/Booking.IntegrationTests` | Docker (Testcontainers starts its own PostgreSQL 18) |
+| Backend integration tests | `dotnet test tests/Booking.IntegrationTests` | Docker (Testcontainers starts its own PostgreSQL 18 and Redis 8) |
 | Gateway tests | `dotnet test tests/Gateway.IntegrationTests` | .NET SDK (a fake booking-api and SPA on a loopback port) |
 | All backend tests | `dotnet test` | Docker |
 | Backend coverage report and gate | `dotnet tool restore && sh scripts/coverage.sh` (HTML in `coverage-report/index.html`) | Docker, `jq` |
@@ -174,7 +181,7 @@ Every pull request to `main`, every push to `main` and a weekly scheduled run (M
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
-| `compose-smoke` | Builds the images (booking-api, frontend, gateway), `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), full mode through the gateway (`compose-smoke.sh` on port 8080 and `scripts/gateway-smoke.sh`, F-50), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
+| `compose-smoke` | Builds the images (booking-api, frontend, gateway), `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), full mode through the gateway (`compose-smoke.sh` on port 8080 and `scripts/gateway-smoke.sh`, F-50), the availability cache (`scripts/cache-smoke.sh`, F-51), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `security-scan` | gitleaks over the full git history (`.gitleaks.toml`; reviewed findings in `.gitleaksignore`), Trivy misconfiguration scan of the Dockerfiles, Trivy vulnerability scan of the NuGet and npm lock files (HIGH/CRITICAL with a fix fails). Scanner binaries are pinned and checksum-verified in `scripts/ci/install-scanners.sh` |
 | `codeql (csharp, javascript-typescript, actions)` | CodeQL `security-extended`; results under the repository's Security tab |

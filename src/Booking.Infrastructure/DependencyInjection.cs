@@ -6,6 +6,7 @@ using Booking.Application.Rooms;
 using Booking.Application.Security;
 using Booking.Infrastructure.Auditing;
 using Booking.Infrastructure.Bookings;
+using Booking.Infrastructure.Caching;
 using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.Pricing;
 using Booking.Infrastructure.Rooms;
@@ -56,6 +57,7 @@ public static class DependencyInjection
         services.AddSingleton<IPersistenceErrorTranslator, PersistenceErrorTranslator>();
 
         services.AddScoped<IAvailabilityQuery, AvailabilityQuery>();
+        services.AddAvailabilityCache(configuration);
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
         services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();

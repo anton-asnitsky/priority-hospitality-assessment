@@ -1,4 +1,6 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Rooms;
+using Booking.Domain.Bookings;
 using Booking.Domain.Rooms;
 using Booking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +9,7 @@ using BookingEntity = Booking.Domain.Bookings.Booking;
 namespace Booking.Infrastructure.Bookings;
 
 /// <summary>EF Core adapters of the booking ports; one <see cref="BookingDbContext"/> per request is the unit of work.</summary>
-public sealed class BookingStore(BookingDbContext db) : IBookingRepository, IReferenceData, IUnitOfWork
+public sealed class BookingStore(BookingDbContext db, IAvailabilityCache availabilityCache) : IBookingRepository, IReferenceData, IUnitOfWork
 {
     public void Add(BookingEntity booking) => db.Bookings.Add(booking);
 
@@ -35,18 +37,49 @@ public sealed class BookingStore(BookingDbContext db) : IBookingRepository, IRef
     /// </summary>
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
+        var changedStays = ChangedStays();
         for (var attempt = 1; ; attempt++)
         {
             try
             {
                 await SaveOnceAsync(cancellationToken);
-                return;
+                break;
             }
             catch (Exception exception) when (attempt <= DeadlockRetries && PersistenceErrorTranslator.IsDeadlock(exception))
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(5, 25) * attempt), cancellationToken);
             }
         }
+
+        // F-51 (ADR 0013): after the commit, never before, so a search cannot re-cache the old state for long.
+        // Not cancellable: the change is committed even if the client has gone.
+        foreach (var hotel in changedStays.GroupBy(change => change.HotelId))
+        {
+            await availabilityCache.InvalidateAsync(hotel.Key, hotel.Select(change => change.Stay).ToList(), CancellationToken.None);
+        }
+    }
+
+    /// <summary>The stays a save changes: a new booking's, and both the old and the new stay of a changed one.</summary>
+    private List<(int HotelId, StayPeriod Stay)> ChangedStays()
+    {
+        var stays = new List<(int HotelId, StayPeriod Stay)>();
+        foreach (var entry in db.ChangeTracker.Entries<BookingEntity>())
+        {
+            if (entry.State is EntityState.Modified)
+            {
+                var original = entry.OriginalValues;
+                stays.Add((
+                    original.GetValue<int>(nameof(BookingEntity.HotelId)),
+                    StayPeriod.Create(original.GetValue<DateOnly>(nameof(BookingEntity.CheckIn)), original.GetValue<DateOnly>(nameof(BookingEntity.CheckOut))).Value));
+            }
+
+            if (entry.State is EntityState.Added or EntityState.Modified)
+            {
+                stays.Add((entry.Entity.HotelId, entry.Entity.Stay));
+            }
+        }
+
+        return stays;
     }
 
     private async Task SaveOnceAsync(CancellationToken cancellationToken)

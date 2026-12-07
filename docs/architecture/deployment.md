@@ -198,7 +198,7 @@ Budget: the **core** stack needs < 2 GiB RAM, and the **full** stack about 4 GiB
 | Single bonus | `docker compose --profile cache up` (+ set the matching env var) | core + that profile | Developing one bonus in isolation |
 | Load test | `docker compose --env-file deploy/full.env --profile loadtest run k6 run /scripts/search_load.js` | full + k6 | F-63 |
 
-`deploy/full.env` is committed and contains **no secrets**, only `COMPOSE_PROFILES=full` and the internal service URLs that switch on adapters (P3), e.g. `REDIS_CONNECTION=redis:6379,abortConnect=false`, `RABBITMQ_HOST=rabbitmq`, `PRICING_BASE_URL=http://pricing-api:8080`, `OTLP_ENDPOINT=http://otel-collector:4317`, `API_UPSTREAM=http://gateway:8080`. `deploy/observability.env` (also committed, no secrets) holds only `COMPOSE_PROFILES=observability` and `OTLP_ENDPOINT=http://otel-collector:4317`. Dev credentials keep their interpolation defaults from `compose.yaml`. The profile `full` is attached to every bonus service alongside its own profile. Datadog secrets are never in these files.
+`deploy/full.env` is committed and contains **no secrets**, only `COMPOSE_PROFILES=full` and the internal service URLs that switch on adapters (P3), e.g. `REDIS_HOST=redis` (F-51: compose builds the connection string with the ACL user and `REDIS_PASSWORD`), `RABBITMQ_HOST=rabbitmq`, `PRICING_BASE_URL=http://pricing-api:8080`, `OTLP_ENDPOINT=http://otel-collector:4317`, `API_UPSTREAM=http://gateway:8080`. `deploy/observability.env` (also committed, no secrets) holds only `COMPOSE_PROFILES=observability` and `OTLP_ENDPOINT=http://otel-collector:4317`. Dev credentials keep their interpolation defaults from `compose.yaml`. The profile `full` is attached to every bonus service alongside its own profile. Datadog secrets are never in these files.
 
 Minimal excerpt (illustrative, final file owned by DevOps):
 
@@ -209,7 +209,7 @@ services:
     image: ghcr.io/${GHCR_OWNER:-local}/booking-api:${TAG:-dev}
     environment:
       ConnectionStrings__BookingDb: Host=db;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking}
-      ConnectionStrings__Redis: ${REDIS_CONNECTION:-}          # empty = L1 in-memory only
+      ConnectionStrings__Redis: ${REDIS_HOST:+${REDIS_HOST}:6379,user=booking,password=${REDIS_PASSWORD:-dev-only-redis}}  # empty = in-memory only
       RabbitMq__Host: ${RABBITMQ_HOST:-}                       # empty = no broker, no outbox dispatch
       Pricing__BaseUrl: ${PRICING_BASE_URL:-}                  # empty = static $100/night (A-02)
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}          # empty = stdout JSON logs only, no OTLP export
@@ -375,7 +375,7 @@ Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npg
 | Client | Breaks when | Break duration | While open |
 |--------|-------------|----------------|------------|
 | Pricing HTTP client | failure ratio >= 50 % over 30 s, min 10 calls | 15 s | Immediate fallback, metric `pricing_fallback_total` |
-| Redis (via cache wrapper) | 5 consecutive failures | 30 s | Bypass L2, L1 + DB only |
+| Redis (via cache wrapper) | 5 consecutive failures | 30 s | Bypass the cache: search reads the database (F-51: without the current generation tokens no entry is trusted) |
 | YARP passive health | 5xx/connect failures on a destination | 30 s reactivation | Destination removed from the pool. With one replica, the client gets 503 + ProblemDetails. |
 
 ### 5.3 Graceful degradation per dependency
@@ -383,7 +383,7 @@ Implemented with `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP, Npg
 | Dependency down | Availability search | Create / update / cancel booking | Notifications | Health | Signal |
 |-----------------|--------------------|----------------------------------|---------------|--------|--------|
 | **PostgreSQL** | 503 ProblemDetails + `Retry-After` | 503, nothing written | Paused (no new events) | `ready` = Unhealthy -> removed from LB | Alert: critical |
-| **Redis** | Served from L1 + DB (slower, still correct) | Unaffected (cache not on write path) | Unaffected | Degraded | `cache_errors_total`, breaker state |
+| **Redis** | Served from the DB (slower, still correct; F-51) | Unaffected (cache not on write path) | Unaffected | Degraded | `cache_errors_total`, breaker state |
 | **RabbitMQ** | Unaffected | Unaffected; events persist in the **transactional outbox** (same DB transaction as the booking) and flush on recovery | Delayed, not lost | Degraded | `outbox_pending` gauge, outbox age |
 | **pricing-api** | Prices from static rate $100/night (A-02), result flagged `priceSource: "Fallback"` | Booking uses the static rate and records `PriceSource = Fallback`; no booking fails because of pricing | Unaffected | Degraded | `pricing_fallback_total` |
 | **analytics-api / loyalty-api** | Unaffected | Unaffected (events wait in their queues) | Unaffected | Their own readiness only | Queue depth |
@@ -402,14 +402,14 @@ Full rationale in [ADR-0013](adr/0013-availability-caching-redis.md). Summary:
 |--------|--------|
 | What | Only the **anonymous availability search result** (`GET /api/rooms/availability`), i.e. rooms + quoted prices for a date range and filters. No guest data, tokens or bookings are cached. |
 | Pattern | Cache-aside through **`HybridCache`**: L1 in-process memory + L2 Redis (`IDistributedCache`), with built-in per-key stampede protection |
-| Key | `avail:v1:h{hotelId}:{checkin:yyyyMMdd}:{checkout:yyyyMMdd}:{filterHash}`. `filterHash` = first 16 hex chars of SHA-256 over the normalised, sorted filter set (room type, price range, amenities, F-61). `v1` is bumped when the DTO shape changes. |
-| Tags | `avail:h{hotelId}` and one `avail:h{hotelId}:m{yyyy-MM}` per month the stay touches |
+| Key | `avail:v1:h{hotelId}:{checkin:yyyyMMdd}:{checkout:yyyyMMdd}:{filterHash}:g{generationHash}` (F-51). `filterHash` = first 16 hex chars of SHA-256 over the normalised, sorted filter set (room type, price range, amenities, F-61). `v1` is bumped when the DTO shape changes. |
+| Generations (F-51) | One random token per hotel-month in Redis (`avail:v1:h{hotelId}:gen:m{yyyy-MM}`); the entry key ends with `:g{hash of the tokens of every month the stay touches}`. Replaces the tags: a probe showed HybridCache tag invalidation is not seen by other instances (ADR 0013 fallback) |
 | TTL | L2 60 s, L1 10 s, +/- 10 % jitter. TTL is the safety net; invalidation is the primary mechanism. |
-| Invalidation | After a booking create/update/cancel **commits**, booking-api calls `RemoveByTagAsync` for every month tag the old **and** new date ranges touch. This is in-process and does not depend on the broker. Pricing rules are static configuration in scope, so a rule change is bounded by the 60 s TTL; a `PriceRulesChanged` event that invalidates `avail:h{hotelId}` is a documented later addition (not in the v1 event catalogue). |
-| Multi-instance | Tag invalidation is recorded in L2, so other instances honour it on the next L2 read. Their L1 can be stale for at most 10 s. |
+| Invalidation | After a booking create/update/cancel **commits**, booking-api renews the generation token of every month the old **and** new date ranges touch (F-51; was `RemoveByTagAsync` in the design). This is in-process and does not depend on the broker. Pricing rules are static configuration in scope, so a rule change is bounded by the 60 s TTL; a `PriceRulesChanged` event that invalidates `avail:h{hotelId}` is a documented later addition (not in the v1 event catalogue). |
+| Multi-instance | Every search reads the month tokens from Redis (one `MGET`), so a renewal is seen by every instance on its next search, L1 included. |
 | Correctness | The **write path never reads the cache**. Create/update check availability in the DB transaction, and the exclusion constraint is the final arbiter. A stale "available" result costs at most one 409 "room just taken", which the UI handles (F-21). |
-| Redis config | `maxmemory 96mb` (local) and `allkeys-lru`, no persistence, TLS + AUTH in cloud |
-| Metrics | `cache_requests_total{result=hit_l1|hit_l2|miss}`, `cache_errors_total`; hit ratio in the telemetry report (and the Datadog Dependencies dashboard when enabled); target >= 70 % hit ratio under the k6 search scenario |
+| Redis config | `maxmemory 96mb` (local) and `allkeys-lru`, no persistence; ACL user `booking` limited to `avail:*` keys and data commands, default user off (T-36); TLS + AUTH in cloud |
+| Metrics | `cache_requests_total{result=hit|miss|bypass}` (meter `Booking.Cache`), `cache_invalidations_total{outcome}`, `cache_errors_total`; hit ratio in the telemetry report (and the Datadog Dependencies dashboard when enabled); target >= 70 % hit ratio under the k6 search scenario |
 
 ## 7. Observability architecture (F-42, F-64, B-05, B-25)
 
