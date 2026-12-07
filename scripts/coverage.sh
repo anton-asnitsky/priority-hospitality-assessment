@@ -34,7 +34,7 @@ dotnet reportgenerator \
   "-reports:$results/**/coverage.cobertura.xml" \
   "-targetdir:$report" \
   "-reporttypes:Html;TextSummary;MarkdownSummaryGithub;JsonSummary" \
-  "-classfilters:-Booking.Infrastructure.Persistence.Migrations.*;-Booking.Infrastructure.Persistence.DesignTimeDbContextFactory;-Notification.Worker.Infrastructure.Persistence.Migrations.*;-Notification.Worker.Infrastructure.Persistence.DesignTimeDbContextFactory;-Notification.Worker.Infrastructure.Contacts.Generated.*" \
+  "-classfilters:-Booking.Infrastructure.Persistence.Migrations.*;-Booking.Infrastructure.Persistence.DesignTimeDbContextFactory;-Notification.Worker.Infrastructure.Persistence.Migrations.*;-Notification.Worker.Infrastructure.Persistence.DesignTimeDbContextFactory;-Notification.Worker.Infrastructure.Contacts.Generated.*;-Pricing.Api.Infrastructure.Persistence.Migrations.*;-Pricing.Api.Infrastructure.Persistence.DesignTimeDbContextFactory;-Pricing.Api.Infrastructure.Inventory.Generated.*" \
   "-filefilters:-*/obj/*" \
   "-title:Booking platform services" \
   "-verbosity:Warning"

@@ -382,6 +382,12 @@
           "RabbitMQ.Client": "[7.3.0, )"
         }
       },
+      "buildingblocks.serviceclients": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Kiota.Bundle": "[2.2.0, )"
+        }
+      },
       "Microsoft.EntityFrameworkCore": {
         "type": "CentralTransitive",
         "requested": "[10.0.15, )",

@@ -279,6 +279,48 @@ public sealed class GatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Price_quotes_are_anonymous_and_reach_pricing_api()
+    {
+        // F-53: GET /api/prices/quote only; any other method or /api/prices path falls to the token-protected api route.
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+
+        // pricing-api needs no user identity: a signed-in browser's token and cookies are not passed on.
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/api/prices/quote?roomType=Suite&checkin=2027-01-10&checkout=2027-01-12", UriKind.Relative));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _upstream.Token());
+        request.Headers.Add("Cookie", "session=abc");
+        using var quote = await client.SendAsync(request, Ct);
+        using var post = await client.PostAsync(new Uri("/api/prices/quote", UriKind.Relative), null, Ct);
+        using var other = await client.GetAsync(new Uri("/api/prices/rules", UriKind.Relative), Ct);
+
+        quote.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _upstream.Received.Single().PathAndQuery.ShouldBe("/api/prices/quote?roomType=Suite&checkin=2027-01-10&checkout=2027-01-12");
+        _upstream.Received.Single().Headers.ShouldNotContainKey("Authorization");
+        _upstream.Received.Single().Headers.ShouldNotContainKey("Cookie");
+        post.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        other.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Quotes_past_the_edge_limit_get_429()
+    {
+        using var factory = new GatewayFactory(_upstream, GatewayFactory.Settings(("RateLimiting:PricingQuote:AnonymousPermitLimit", 2)));
+        using var client = factory.CreateClient();
+        var uri = new Uri("/api/prices/quote", UriKind.Relative);
+        for (var i = 0; i < 2; i++)
+        {
+            using var allowed = await client.GetAsync(uri, Ct);
+            allowed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var rejected = await client.GetAsync(uri, Ct);
+
+        rejected.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await ProblemCodeAsync(rejected)).ShouldBe("rate_limited");
+        _upstream.Received.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Sign_in_past_the_edge_limit_gets_429()
     {
         using var factory = new GatewayFactory(_upstream, GatewayFactory.Settings(("RateLimiting:AuthToken:PermitLimit", 1)));

@@ -94,6 +94,10 @@ public sealed class RateLimitOptions
     [Required]
     public SearchLimit AvailabilitySearch { get; set; } = new();
 
+    /// <summary>ADR 0016 <c>pricing-quote</c> (F-53): 60 per minute per client, anonymous or signed in.</summary>
+    [Required]
+    public SearchLimit PricingQuote { get; set; } = new() { AnonymousPermitLimit = 60, UserPermitLimit = 60 };
+
     [Required]
     public GlobalLimit Global { get; set; } = new();
 }

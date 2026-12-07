@@ -3,6 +3,7 @@
 # writes (psql would fail on it):
 #   db/scripts/booking.sql        src/Booking.Infrastructure        (F-34)
 #   db/scripts/notification.sql   src/Notification.Worker           (F-52)
+#   db/scripts/pricing.sql        src/Pricing.Api                   (F-53)
 #   sh db/generate-script.sh           regenerate the committed files
 #   sh db/generate-script.sh --check   fail if a committed file is stale (CI)
 # Needs a built solution (Release) and `dotnet tool restore`. On Windows run it from Git Bash.
@@ -13,7 +14,7 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp" "$tmp.clean"' EXIT
 status=0
 
-for pair in booking:src/Booking.Infrastructure notification:src/Notification.Worker; do
+for pair in booking:src/Booking.Infrastructure notification:src/Notification.Worker pricing:src/Pricing.Api; do
   name=${pair%%:*}
   project=${pair#*:}
   target=db/scripts/$name.sql

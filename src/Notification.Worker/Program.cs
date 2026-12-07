@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.ServiceClients;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -58,7 +59,8 @@ builder.Services.AddHttpClient(nameof(ServiceTokenProvider), (services, http) =>
 // One provider per process: the cached token is shared by every message.
 builder.Services.AddSingleton(services => new ServiceTokenProvider(
     services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ServiceTokenProvider)),
-    services.GetRequiredService<IOptions<BookingApiOptions>>(),
+    services.GetRequiredService<IOptions<BookingApiOptions>>().Value,
+    BookingApiOptions.Scope,
     services.GetRequiredService<TimeProvider>()));
 builder.Services.AddHttpClient<IGuestContactClient, BookingContactClient>((services, http) =>
         http.Timeout = services.GetRequiredService<IOptions<BookingApiOptions>>().Value.Timeout)

@@ -25,6 +25,7 @@ mgmt_host=$(echo "$mgmt" | sed -e 's|^[a-z]*://||' -e 's|[:/].*||')
 printf 'machine %s login admin password %s\n' "$mgmt_host" "${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}" > "$tmp/admin.netrc"
 printf 'machine %s login booking password %s\n' "$mgmt_host" "${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}" > "$tmp/booking.netrc"
 printf 'machine %s login notification password %s\n' "$mgmt_host" "${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}" > "$tmp/notification.netrc"
+printf 'machine %s login pricing password %s\n' "$mgmt_host" "${RABBITMQ_PRICING_PASSWORD:-dev-only-rabbitmq-pricing}" > "$tmp/pricing.netrc"
 admin="--netrc-file $tmp/admin.netrc"
 trap 'curl -sS -o /dev/null $admin -X DELETE "$mgmt/queues/$vhost/$queue" || true; rm -rf "$tmp"' EXIT
 
@@ -37,15 +38,18 @@ put() {
   curl -sS -o /dev/null -w '%{http_code}' $admin -X PUT -H 'Content-Type: application/json' --data "$2" "$mgmt/$1"
 }
 
-curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking","notification"]' > /dev/null || fail "unexpected broker users"
-for user in booking notification; do
+curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking","notification","pricing"]' > /dev/null || fail "unexpected broker users"
+for user in booking notification pricing; do
   [ "$(curl -sS -o /dev/null -w '%{http_code}' --netrc-file "$tmp/$user.netrc" "$mgmt/whoami")" = 401 ] \
     || fail "the $user user can use the management API"
 done
 curl -sS $admin "$mgmt/permissions/$vhost/notification" \
   | jq -e '.configure == "^notification\\." and .write == "^notification\\." and .read == "^(booking\\.events$|notification\\.)"' > /dev/null \
   || fail "notification's broker permissions are not limited to notification.* (+ read booking.events)"
-echo "ok  vhost /hotel with users admin, booking and notification; least privilege, no management access"
+curl -sS $admin "$mgmt/permissions/$vhost/pricing" \
+  | jq -e '.configure == "^pricing\\." and .write == "^pricing\\." and .read == "^(booking\\.events$|pricing\\.)"' > /dev/null \
+  || fail "pricing's broker permissions are not limited to pricing.* (+ read booking.events)"
+echo "ok  vhost /hotel with users admin, booking, notification and pricing; least privilege, no management access"
 
 case "$(put "exchanges/$vhost/booking.events" '{"type":"topic","durable":true}')" in 201 | 204) ;; *) fail "cannot declare booking.events" ;; esac
 case "$(put "queues/$vhost/$queue" '{"durable":true,"auto_delete":false}')" in 201 | 204) ;; *) fail "cannot declare the smoke queue" ;; esac

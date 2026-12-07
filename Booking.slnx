@@ -6,8 +6,10 @@
     <Project Path="src/Booking.Domain/Booking.Domain.csproj" />
     <Project Path="src/Booking.Infrastructure/Booking.Infrastructure.csproj" />
     <Project Path="src/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj" />
+    <Project Path="src/BuildingBlocks.ServiceClients/BuildingBlocks.ServiceClients.csproj" />
     <Project Path="src/Gateway/Gateway.csproj" />
     <Project Path="src/Notification.Worker/Notification.Worker.csproj" />
+    <Project Path="src/Pricing.Api/Pricing.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Booking.IntegrationTests/Booking.IntegrationTests.csproj" />
@@ -15,5 +17,7 @@
     <Project Path="tests/Gateway.IntegrationTests/Gateway.IntegrationTests.csproj" />
     <Project Path="tests/Notification.IntegrationTests/Notification.IntegrationTests.csproj" />
     <Project Path="tests/Notification.UnitTests/Notification.UnitTests.csproj" />
+    <Project Path="tests/Pricing.IntegrationTests/Pricing.IntegrationTests.csproj" />
+    <Project Path="tests/Pricing.UnitTests/Pricing.UnitTests.csproj" />
   </Folder>
 </Solution>

@@ -70,4 +70,25 @@ for pair in "notification_app:$NOTIFICATION_APP_PASSWORD:booking" "notification_
   echo "ok   - $role cannot connect to database $other_db"
 done
 
+# F-53: database `pricing` (db/init/03-create-pricing-database.sh), isolated from the others both ways.
+PRICING_MIGRATOR_PASSWORD="${PRICING_MIGRATOR_PASSWORD:-dev-only-pricing-migrator}"
+PRICING_APP_PASSWORD="${PRICING_DB_PASSWORD:-dev-only-pricing}"
+expect "pricing_migrator owns database pricing and schema public" "pricing_migrator|pricing_migrator" \
+  "$(as_role pricing_migrator "$PRICING_MIGRATOR_PASSWORD" pricing "select pg_get_userbyid(d.datdba), pg_get_userbyid(n.nspowner) from pg_database d, pg_namespace n where d.datname = 'pricing' and n.nspname = 'public'")"
+expect "pricing_app is not privileged and cannot create objects" "f|f|f|f" \
+  "$(as_role pricing_app "$PRICING_APP_PASSWORD" pricing "select rolsuper, rolcreatedb, rolcreaterole, has_schema_privilege('public', 'CREATE') from pg_roles where rolname = current_user")"
+expect "database pricing is UTC (D-09)" "UTC" \
+  "$(as_role pricing_app "$PRICING_APP_PASSWORD" pricing "select current_setting('TimeZone')")"
+for pair in "pricing_app:$PRICING_APP_PASSWORD:booking" "pricing_app:$PRICING_APP_PASSWORD:notification" \
+  "pricing_app:$PRICING_APP_PASSWORD:postgres" "pricing_migrator:$PRICING_MIGRATOR_PASSWORD:booking" \
+  "pricing_migrator:$PRICING_MIGRATOR_PASSWORD:postgres" "booking_app:$APP_PASSWORD:pricing" \
+  "notification_app:$NOTIFICATION_APP_PASSWORD:pricing"; do
+  role=${pair%%:*}; rest=${pair#*:}; password=${rest%%:*}; other_db=${rest#*:}
+  if as_role "$role" "$password" "$other_db" "select 1" > /dev/null 2>&1; then
+    echo "FAIL - $role must not connect to database $other_db" >&2
+    exit 1
+  fi
+  echo "ok   - $role cannot connect to database $other_db"
+done
+
 echo "db smoke test passed"

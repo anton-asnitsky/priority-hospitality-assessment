@@ -289,6 +289,18 @@ flowchart TB
 | Store | PostgreSQL `pricing` |
 | Failure mode | If Pricing is down, slow or its circuit is open, Booking prices at $100/night and records `PriceSource = Fallback` |
 
+Implementation (F-53 part 2): `src/Pricing.Api`, one project with Domain / Application / Infrastructure / Endpoints
+folders and an architecture test (ADR 0003). Rules are configuration (`Pricing:*`; events README: static until an admin
+UI exists), all off by default; enabled percentages are summed per night, never compounded, with a floor of 10 % of the
+base rate. Occupancy is computed per request from two projections instead of an `OccupancyByNight` table:
+`BookedStays` (one row per booking: hotel, room type, dates, cancelled flag, stream version; no guest id or amount),
+updated from the three booking events only when the event's stream version is newer, so no inbox table is needed and
+reordered queues are harmless; and `RoomInventory`, loaded from booking-api `GET /internal/rooms` at start and every
+10 minutes (scope `rooms.read`, Kiota client; booking does not publish `RoomInventoryChanged` yet, rooms are seed data).
+Stays are purged a week after check-out (`StayCleanup`, hourly; retention 7 days, no personal data). The broker consumer and the inventory load are on only when configured (P3);
+the occupancy rule refuses to start without both. `guestId` and the tier discount come with F-71. pricing-api joins the
+`edge` network as the gateway's upstream and `internal` for booking-api, the database and the broker.
+
 ### 6.3 Notification (B-07, M5)
 
 | Aspect | Detail |

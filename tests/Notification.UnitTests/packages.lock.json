@@ -489,11 +489,18 @@
           "RabbitMQ.Client": "[7.3.0, )"
         }
       },
+      "buildingblocks.serviceclients": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Kiota.Bundle": "[2.2.0, )"
+        }
+      },
       "notification.worker": {
         "type": "Project",
         "dependencies": {
           "Booking.Contracts": "[1.0.0, )",
           "BuildingBlocks.Messaging": "[1.0.0, )",
+          "BuildingBlocks.ServiceClients": "[1.0.0, )",
           "MailKit": "[4.18.2, )",
           "Microsoft.Kiota.Bundle": "[2.2.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",

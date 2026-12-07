@@ -18,6 +18,7 @@ public static partial class EdgeSetup
 {
     public const string AuthTokenPolicy = "auth-token";
     public const string AvailabilitySearchPolicy = "availability-search";
+    public const string PricingQuotePolicy = "pricing-quote";
     public const string CorsPolicy = "edge-cors";
 
     private const string PartitionItem = "rate-limit-partition";
@@ -38,8 +39,8 @@ public static partial class EdgeSetup
             .Validate(o => o.Origins.All(IsOrigin), "Cors:AllowedOrigins must be http(s) origins without a path; '*' is not allowed.")
             .ValidateOnStart();
         services.AddOptions<RateLimitOptions>().Bind(configuration.GetSection(RateLimitOptions.SectionName))
-            .Validate(o => IsValid(o.AuthToken) && IsValid(o.AvailabilitySearch) && IsValid(o.Global),
-                "RateLimiting values must be positive and within their ranges (AuthToken, AvailabilitySearch, Global).")
+            .Validate(o => IsValid(o.AuthToken) && IsValid(o.AvailabilitySearch) && IsValid(o.PricingQuote) && IsValid(o.Global),
+                "RateLimiting values must be positive and within their ranges (AuthToken, AvailabilitySearch, PricingQuote, Global).")
             .ValidateOnStart();
 
         AddTrustedProxies(services);
@@ -151,18 +152,9 @@ public static partial class EdgeSetup
                     QueueLimit = 0,
                 });
             });
-            limiter.AddPolicy(AvailabilitySearchPolicy, context =>
-            {
-                var limit = Limits(context).AvailabilitySearch;
-                var key = Partition(context, byUser: true);
-                return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
-                {
-                    PermitLimit = key.StartsWith("user:", StringComparison.Ordinal) ? limit.UserPermitLimit : limit.AnonymousPermitLimit,
-                    Window = TimeSpan.FromSeconds(limit.WindowSeconds),
-                    SegmentsPerWindow = limit.SegmentsPerWindow,
-                    QueueLimit = 0,
-                });
-            });
+            limiter.AddPolicy(AvailabilitySearchPolicy, context => PerClient(context, Limits(context).AvailabilitySearch));
+            // F-53: quotes are anonymous public data, limited like search (ADR 0016 `pricing-quote`).
+            limiter.AddPolicy(PricingQuotePolicy, context => PerClient(context, Limits(context).PricingQuote));
             // Backstop for every route (ADR 0016 `global`): requests per client IP, and concurrent requests overall.
             limiter.GlobalLimiter = PartitionedRateLimiter.CreateChained(
                 PartitionedRateLimiter.Create<HttpContext, string>(context =>
@@ -198,6 +190,19 @@ public static partial class EdgeSetup
                 await Problems.WriteAsync(httpContext, StatusCodes.Status429TooManyRequests, "rate_limited", "Too many requests", retryAfter);
             };
         });
+
+    /// <summary>Sliding window per signed-in user, else per client address.</summary>
+    private static RateLimitPartition<string> PerClient(HttpContext context, SearchLimit limit)
+    {
+        var key = Partition(context, byUser: true);
+        return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = key.StartsWith("user:", StringComparison.Ordinal) ? limit.UserPermitLimit : limit.AnonymousPermitLimit,
+            Window = TimeSpan.FromSeconds(limit.WindowSeconds),
+            SegmentsPerWindow = limit.SegmentsPerWindow,
+            QueueLimit = 0,
+        });
+    }
 
     private static RateLimitOptions Limits(HttpContext context) =>
         context.RequestServices.GetRequiredService<IOptions<RateLimitOptions>>().Value;

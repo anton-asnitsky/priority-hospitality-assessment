@@ -80,6 +80,15 @@ retried in-process, then after 10 s, 1 min and 5 min, then parked in the `notifi
 at http://localhost:15672, user `admin`). Duplicates are ignored (inbox by event id). `sh scripts/messaging-smoke.sh`
 checks the whole path, including a broker outage.
 
+**Dynamic pricing (F-53, B-06).** Full mode also starts `pricing-api` with its own database (`pricing`, created and
+migrated by `pricing-db-init` and `pricing-migrate`). `GET http://localhost:8080/api/prices/quote?roomType=Suite&checkin=2027-07-01&checkout=2027-07-03`
+(through the gateway, anonymous, 60/min) returns a per-night breakdown. Every night is $100 until you switch a rule on in
+`.env`: `PRICING_SUMMER_SEASON=true` (+25 % in July and August), `PRICING_HOLIDAY_SEASON=true` (+30 % from 20 December to
+5 January) or `PRICING_OCCUPANCY_RULE=true` (+20 % on nights when more than 80 % of that room type is booked; pricing-api
+follows bookings from the broker and loads the room inventory from booking-api). Rules add up, never compound.
+`sh scripts/pricing-smoke.sh` books all Suites for a night and checks the surcharge. booking-api's own prices use the
+service from F-53 part 3; until then bookings stay at $100.
+
 ### Development setup (API and frontend from source)
 
 **Prerequisites:** [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`),
