@@ -31,7 +31,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-10 | Data model, EF Core configuration, initial migration, seed | Must | 0.5 | 2026-12-07 | 2026-12-07 | 0.25 | DBA | [#4](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/4) | ✅ |
-| F-11 | Mock JWT auth: token endpoint, demo users, auth middleware | Must | 0.25 | 2026-12-07 | | | Security | [#5](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/5) | 🟨 |
+| F-11 | Mock JWT auth: token endpoint, demo users, auth middleware | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Security | [#5](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/5) | ✅ |
 | F-12 | Room availability search | Must | 0.25 | | | | Dev | [#6](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/6) | ⬜ |
 | F-13 | Create booking | Must | 0.5 | | | | Dev | [#7](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/7) | ⬜ |
 | F-14 | Get and update booking | Must | 0.25 | | | | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | ⬜ |
@@ -119,3 +119,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-06 | F-01 solution scaffold merged (PR #55); first real `backend` / `frontend` CI runs. Actual 3 h vs 0.5 h estimate is wall-clock start-to-merge (includes review wait and the SHA-256/SourceLink CI fix). Decisions: Shouldly, xUnit v3 on VSTest, TypeScript 6.0 |
 | 2026-12-07 | F-03 local PostgreSQL merged (PR #58); **M0 Foundation complete**. Actual 0.25 h active work (8.75 h wall clock incl. the overnight wait for merge) |
 | 2026-12-07 | F-10 data model merged (PR #59): exclusion constraint, ADR 0018 grant matrix, append-only audit log, seed; 40 Testcontainers tests; CI checks migrations vs model and `db/scripts/booking.sql` |
+| 2026-12-07 | F-11 mock JWT auth merged (PR #61): HS256 token endpoint, demo users, deny-by-default policies, per-IP and per-username rate limiting. `scripts/task.ps1 end` now fills Started At / Ended At / Actual from the recorded issue comments, so the board can be backfilled for tasks started by an agent |
