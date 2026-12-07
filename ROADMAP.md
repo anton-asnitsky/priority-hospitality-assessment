@@ -34,8 +34,8 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-11 | Mock JWT auth: token endpoint, demo users, auth middleware | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Security | [#5](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/5) | ✅ |
 | F-12 | Room availability search | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#6](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/6) | ✅ |
 | F-13 | Create booking | Must | 0.5 | 2026-12-07 | 2026-12-07 | 0.4 | Dev | [#7](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/7) | ✅ |
-| F-14 | Get and update booking | Must | 0.25 | 2026-12-07 | | | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | 🟨 |
-| F-15 | Cancel booking (soft delete) | Must | 0.1 | | | | Dev | [#9](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/9) | ⬜ |
+| F-14 | Get and update booking | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.3 | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | ✅ |
+| F-15 | Cancel booking (soft delete) | Must | 0.1 | 2026-12-07 | | | Dev | [#9](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/9) | 🟨 |
 | F-16 | Guest booking history | Must | 0.15 | | | | Dev | [#10](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/10) | ⬜ |
 | F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | ✅ |
 | F-18 | Audit logging (SaveChanges interceptor) | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.2 | DBA | [#12](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/12) | ✅ |
@@ -125,3 +125,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-12 availability search merged (PR #65): `available_rooms` SQL function (inlined, served by the exclusion constraint's GiST index), anonymous `GET /api/rooms/availability`, $100/night; booking horizon 18 months (`checkin_too_far`, Anton's decision) |
 | 2026-12-07 | F-13 create booking merged (PR #66): `POST /api/bookings` (guests book for themselves, staff for a named guest), per-room advisory lock + deadlock retry so concurrent requests give one 201 and 409 `room_unavailable` for the rest |
 | 2026-12-07 | F-18 audit logging merged (PR #68): `Booking` raises domain events; a SaveChanges interceptor writes AuditLog rows in the same transaction (actor `sub`, trace id, ids/dates/amount only) |
+| 2026-12-07 | F-14 get and update booking merged (PR #70): owner/staff `GET`, `PUT` re-checks availability excluding itself and recalculates the total, audit `Updated` with from/to; changes close the day before check-in (Anton's decision) |

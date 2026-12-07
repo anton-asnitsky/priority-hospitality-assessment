@@ -55,6 +55,20 @@ public class AuditProjectionTests
     }
 
     [Fact]
+    public void Booking_cancelled_records_the_status_change()
+    {
+        var bookingId = Guid.CreateVersion7();
+        var cancelled = new BookingCancelled(bookingId, Guid.CreateVersion7(), 6, new DateOnly(2027, 1, 10), new DateOnly(2027, 1, 13), Now);
+
+        var entry = AuditProjection.ToEntry(cancelled, "user-1", null);
+
+        entry.Action.ShouldBe("Cancelled");
+        entry.EntityId.ShouldBe(bookingId.ToString());
+        entry.Timestamp.ShouldBe(Now);
+        entry.Changes.ShouldBe("""{"status":{"from":"Confirmed","to":"Cancelled"}}""");
+    }
+
+    [Fact]
     public void Unknown_events_are_not_silently_dropped()
     {
         Should.Throw<NotSupportedException>(() => AuditProjection.ToEntry(new UnknownEvent(Now), null, null));

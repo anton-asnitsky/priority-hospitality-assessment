@@ -14,7 +14,11 @@ namespace Booking.UnitTests.Application;
 /// <summary>Runs a booking use case through the real DI wiring (validation decorator included) with fakes behind the ports.</summary>
 internal static class BookingHarness
 {
-    public static async Task<Result<BookingDto>> HandleAsync<TCommand>(FakeBookingStore store, ICurrentUser user, DateOnly today, TCommand request)
+    public static Task<Result<BookingDto>> HandleAsync<TCommand>(FakeBookingStore store, ICurrentUser user, DateOnly today, TCommand request)
+        where TCommand : notnull =>
+        HandleAsync<TCommand, BookingDto>(store, user, today, request);
+
+    public static async Task<Result<TResult>> HandleAsync<TCommand, TResult>(FakeBookingStore store, ICurrentUser user, DateOnly today, TCommand request)
         where TCommand : notnull
     {
         await using var provider = new ServiceCollection()
@@ -28,9 +32,9 @@ internal static class BookingHarness
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        return services.GetService<ICommandHandler<TCommand, BookingDto>>() is { } command
+        return services.GetService<ICommandHandler<TCommand, TResult>>() is { } command
             ? await command.HandleAsync(request, TestContext.Current.CancellationToken)
-            : await services.GetRequiredService<IQueryHandler<TCommand, BookingDto>>().HandleAsync(request, TestContext.Current.CancellationToken);
+            : await services.GetRequiredService<IQueryHandler<TCommand, TResult>>().HandleAsync(request, TestContext.Current.CancellationToken);
     }
 }
 

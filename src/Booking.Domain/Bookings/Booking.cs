@@ -127,6 +127,35 @@ public sealed class Booking : IHasDomainEvents
         _domainEvents.Add(updated);
         return Result.Success();
     }
+
+    /// <summary>
+    /// Cancels the booking (F-15, R-09: soft delete). Cancelling a cancelled booking changes nothing and succeeds
+    /// (idempotent DELETE). A stay that has started cannot be cancelled: checked in or out, or its check-in date has
+    /// passed in the hotel's time zone (D-09). On the check-in day a guest who has not arrived may still cancel.
+    /// </summary>
+    /// <returns>True when the booking was cancelled now, false when it already was.</returns>
+    public Result<bool> Cancel(DateOnly hotelToday, DateTimeOffset nowUtc)
+    {
+        if (nowUtc.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("Timestamps are UTC (D-09).", nameof(nowUtc));
+        }
+
+        if (Status == BookingStatus.Cancelled)
+        {
+            return Result.Success(false);
+        }
+
+        if (Status != BookingStatus.Confirmed || CheckIn < hotelToday)
+        {
+            return Result.Failure<bool>(BookingDomainErrors.NotCancellable);
+        }
+
+        Status = BookingStatus.Cancelled;
+        UpdatedAt = nowUtc;
+        _domainEvents.Add(new BookingCancelled(Id, GuestId, RoomId, CheckIn, CheckOut, nowUtc));
+        return Result.Success(true);
+    }
 }
 
 /// <summary>Errors of the booking aggregate; codes as in the OpenAPI contract.</summary>
@@ -134,4 +163,8 @@ public static class BookingDomainErrors
 {
     public static readonly DomainError NotModifiable =
         DomainError.Conflict("booking_not_modifiable", "Booking can no longer be changed");
+
+    /// <summary>Same code as <see cref="NotModifiable"/> (OpenAPI <c>BookingConflict</c>): the stay has started.</summary>
+    public static readonly DomainError NotCancellable =
+        DomainError.Conflict("booking_not_modifiable", "Booking can no longer be cancelled");
 }

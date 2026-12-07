@@ -364,7 +364,9 @@ paths:
       description: |
         Sets status `Cancelled`, frees the room for those nights and writes an AuditLog `Cancelled`
         entry. Idempotent: cancelling an already cancelled booking returns 204.
-        A booking whose stay has already started cannot be cancelled (409).
+        A booking whose stay has already started cannot be cancelled (409 `booking_not_modifiable`): it is
+        checked in or out, or its check-in date is before the hotel's today (D-09). On the check-in day a guest
+        who has not arrived may still cancel.
       responses:
         '204':
           description: Cancelled (or already cancelled)

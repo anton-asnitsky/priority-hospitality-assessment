@@ -111,4 +111,48 @@ public class BookingTests
             booking.TotalAmount.ShouldBe(300m);
         }
     }
+
+    [Fact]
+    public void Cancel_sets_cancelled_and_raises_booking_cancelled_once()
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+        booking.ClearDomainEvents();
+        var later = Now.AddDays(1);
+
+        var first = booking.Cancel(new DateOnly(2026, 12, 8), later);
+        var again = booking.Cancel(new DateOnly(2026, 12, 9), later.AddDays(1));
+
+        first.Value.ShouldBeTrue();
+        again.Value.ShouldBeFalse();
+        booking.Status.ShouldBe(BookingStatus.Cancelled);
+        booking.UpdatedAt.ShouldBe(later);
+        booking.DomainEvents.ShouldHaveSingleItem().ShouldBe(new BookingCancelled(booking.Id, GuestId, 6, Stay.CheckIn, Stay.CheckOut, later));
+    }
+
+    [Theory]
+    [InlineData(2027, 1, 9, true)]
+    [InlineData(2027, 1, 10, true)]
+    [InlineData(2027, 1, 11, false)]
+    public void Cancel_is_allowed_until_the_stay_has_started(int year, int month, int day, bool allowed)
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+
+        var result = booking.Cancel(new DateOnly(year, month, day), Now);
+
+        result.IsSuccess.ShouldBe(allowed);
+        booking.Status.ShouldBe(allowed ? BookingStatus.Cancelled : BookingStatus.Confirmed);
+        if (!allowed)
+        {
+            result.Error.ShouldBe(BookingDomainErrors.NotCancellable);
+        }
+    }
+
+    [Fact]
+    public void Cancelled_booking_cannot_be_changed()
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+        booking.Cancel(new DateOnly(2026, 12, 8), Now);
+
+        booking.Change(6, Stay, 300m, new DateOnly(2026, 12, 8), Now).Error.ShouldBe(BookingDomainErrors.NotModifiable);
+    }
 }

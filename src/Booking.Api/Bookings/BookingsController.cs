@@ -96,6 +96,25 @@ public sealed class BookingsController : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
     }
 
+    /// <summary>
+    /// <c>DELETE /api/bookings/{id}</c> (F-15): soft delete, 204 also when already cancelled; 409
+    /// <c>booking_not_modifiable</c> once the stay has started.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Cancel(
+        Guid id,
+        [FromServices] ICommandHandler<CancelBooking, bool> cancelBooking,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelBooking);
+        var result = await cancelBooking.HandleAsync(new CancelBooking(id), cancellationToken);
+        return result.IsSuccess ? NoContent() : this.Problem(result.Error);
+    }
+
     private static void Require<T>(T? value, string field, List<FieldError> errors)
         where T : struct
     {
