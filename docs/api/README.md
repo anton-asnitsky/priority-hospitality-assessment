@@ -39,7 +39,6 @@ The rules below are for HTTP.
 | Milestone | Feature | Endpoint | Service | Notes |
 |-----------|---------|----------|---------|-------|
 | M4 | F-41 | `GET /health/live`, `GET /health/ready` | every service | Not under `/api`; not routed publicly by the gateway except for probes |
-| M4 | F-45 | `GET /api/audit-log?entityType&entityId&from&to&page` | Booking | Admin only |
 | M5 | F-53 | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` | Pricing | Called by Booking **directly** (internal network) and by the SPA via the gateway (anonymous, rate limited); `guestId` honoured only for the guest themself or a service token; per-night breakdown, `source`; default $100/night |
 | M5 | F-54 | `GET /api/bookings/{id}/history` | Booking | Replayed event stream of one booking (owner/staff) |
 | M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params |

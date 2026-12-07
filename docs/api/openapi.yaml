@@ -52,6 +52,8 @@ tags:
     description: Booking lifecycle (R-06..R-09, F-13..F-15)
   - name: Guests
     description: Guest booking history (R-10, F-16)
+  - name: Audit
+    description: Audit log, Admin only (B-16, F-45)
 security:
   - bearerAuth: []
 
@@ -471,6 +473,99 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/audit-log:
+    get:
+      tags: [Audit]
+      operationId: getAuditLog
+      summary: Read the audit log (Admin only)
+      description: |
+        Newest first (timestamp descending, then id descending, stable paging). Admin only: Staff and Guests get
+        403. Optional filters: one entity (`entityType` with `entityId`) and a time window (`from` inclusive,
+        `to` exclusive, RFC 3339 instants with an offset). `changes` holds ids, dates and amounts only, never
+        personal data (ADR 0015). A page past the end is an empty `items` list with the real `totalCount`.
+      parameters:
+        - name: entityType
+          in: query
+          required: false
+          description: Entity type, e.g. `Booking`. Required when `entityId` is given.
+          schema: { type: string, pattern: '^[A-Za-z]{1,64}$' }
+          example: Booking
+        - name: entityId
+          in: query
+          required: false
+          description: Entity id (for bookings, the booking UUID)
+          schema: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$' }
+          example: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound (RFC 3339 with offset)
+          schema: { type: string, format: date-time }
+          example: '2027-01-01T00:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: Exclusive upper bound (RFC 3339 with offset); must be after `from`
+          schema: { type: string, format: date-time }
+          example: '2027-02-01T00:00:00Z'
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, format: int32, minimum: 1, maximum: 10000, default: 1 }
+        - name: pageSize
+          in: query
+          required: false
+          schema: { type: integer, format: int32, minimum: 1, maximum: 100, default: 50 }
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Page of audit entries (possibly empty)
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+              examples:
+                bookingTrail:
+                  value:
+                    items:
+                      - id: 42
+                        action: Updated
+                        entityType: Booking
+                        entityId: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+                        userId: 01a24f44-7e0b-79ed-8169-8671286522da
+                        timestamp: '2027-01-03T10:00:00Z'
+                        changes:
+                          checkOut: { from: '2027-01-13', to: '2027-01-14' }
+                          totalAmount: { from: 300.00, to: 400.00 }
+                        correlationId: 0194a2d8-0000-7000-8000-000000000001
+                      - id: 41
+                        action: Created
+                        entityType: Booking
+                        entityId: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
+                        userId: 01a24f44-7d89-72b1-a435-16fd6a1413db
+                        timestamp: '2027-01-02T09:15:22Z'
+                        changes:
+                          guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+                          roomId: 6
+                          checkIn: '2027-01-10'
+                          checkOut: '2027-01-13'
+                          totalAmount: 300.00
+                        correlationId: 0194a2d7-0000-7000-8000-000000000001
+                    page: 1
+                    pageSize: 50
+                    totalCount: 2
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -604,6 +699,33 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/Booking' }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        totalCount: { type: integer, minimum: 0 }
+
+    AuditLogEntry:
+      type: object
+      description: One audit row (R-14). `changes` holds ids, dates and amounts only (ADR 0015).
+      required: [id, action, entityType, entityId, timestamp]
+      properties:
+        id: { type: integer, format: int64 }
+        action: { type: string, enum: [Created, Updated, Cancelled] }
+        entityType: { type: string }
+        entityId: { type: string }
+        userId: { type: [string, 'null'], description: 'Subject (`sub`) of the caller who made the change' }
+        timestamp: { type: string, format: date-time, description: 'UTC instant' }
+        changes:
+          type: [object, 'null']
+          additionalProperties: true
+          description: 'Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change'
+        correlationId: { type: [string, 'null'] }
+    AuditLogPage:
+      type: object
+      required: [items, page, pageSize, totalCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AuditLogEntry' }
         page: { type: integer, minimum: 1 }
         pageSize: { type: integer, minimum: 1, maximum: 100 }
         totalCount: { type: integer, minimum: 0 }

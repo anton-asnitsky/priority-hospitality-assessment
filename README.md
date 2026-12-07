@@ -102,6 +102,7 @@ RFC 9457 Problem Details with a stable `code` and a `traceId`.
 | `PUT /api/bookings/{id}` | owner, Staff, Admin | Change room and dates; closes the day before check-in |
 | `DELETE /api/bookings/{id}` | owner, Staff, Admin | Cancel (soft delete, idempotent 204); closes the day before check-in |
 | `GET /api/guests/{id}/bookings?status=&page=&pageSize=` | owner, Staff, Admin | Booking history, newest check-in first |
+| `GET /api/audit-log?entityType=&entityId=&from=&to=&page=&pageSize=` | Admin | Audit trail, newest first (ids, dates and amounts only) |
 | `GET /health/live`, `GET /health/ready` | anyone | Liveness (process up) and readiness (the migrated database is readable; 503 otherwise) |
 
 Every create, change and cancel writes an audit row in the same transaction (F-18).

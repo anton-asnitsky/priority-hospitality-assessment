@@ -17,6 +17,7 @@ role. No in-memory provider is used anywhere.
 | `PUT /api/bookings/{id}` | Owner moves a booking, total and audit follow; staff change a guest's booking | Availability re-checked excluding itself, cancelled / checked-in / due bookings not modifiable, other guest 403, invalid bodies, server-owned fields ignored | `Bookings/BookingDetailsEndpointTests` |
 | `DELETE /api/bookings/{id}` | Soft delete frees the room, audited once, idempotent 204; staff cancel | Other guest 403, unknown 404, anonymous 401, cancelled booking cannot change, closes the day before check-in | `Bookings/CancelBookingEndpointTests` |
 | `GET /api/guests/{id}/bookings` | Newest check-in first, status filter, paging; guest reads own history | Other guest 403, unknown guest 404 for staff, anonymous 401, invalid query values | `Guests/GuestBookingsEndpointTests` |
+| `GET /api/audit-log` | Admin reads one booking's trail newest first (create, staff change, cancel) with actors and changes; paging and time window; no personal data in the log | Staff and guests 403, anonymous 401, invalid filters as field errors | `Audit/AuditLogEndpointTests` |
 | `POST /api/auth/token` (mock auth) | Short-lived token per demo user, no personal data | One generic 401, missing fields, sixth attempt per window 429 + `Retry-After` | `Auth/TokenEndpointTests` |
 
 **Concurrency** (R-12, the double-booking rule):
@@ -27,6 +28,11 @@ role. No in-memory provider is used anywhere.
 - `Concurrent_changes_that_read_a_stale_row_fail_with_concurrency_conflict`: parallel updates of one
   booking; each either succeeds or gets 409 `concurrency_conflict`, and the row changed exactly as often
   as requests succeeded (optimistic concurrency on `xmin`).
+
+**Role matrix** (F-45, ADR 0014): `Auth/RoleMatrixTests` walks Guest / Staff / Admin through every
+protected operation. Staff and Admin view, edit and cancel any guest's booking, book on a guest's behalf
+and read any history; a guest gets 403 `forbidden` on another guest's booking, history or `guestId`, and
+the booking is left unchanged; only Admin reads the audit log.
 
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.

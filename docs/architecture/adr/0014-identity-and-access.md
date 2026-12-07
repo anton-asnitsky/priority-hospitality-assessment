@@ -128,7 +128,8 @@ internal JWKS URL and hold no secret ([`../deployment.md`](../deployment.md) sec
 - Good: business code depends on `ICurrentUser` claims only; swapping to Keycloak / Entra ID changes configuration, not use cases.
 - Good: ownership rules live in tested application handlers; a route x role matrix test fails on any new un-policied endpoint.
 - Bad: demo passwords are public and an Admin demo account exists (RR-01); stateless tokens cannot be revoked inside 30 min without the optional deny-list (RR-05); HS256 key is shared until M5 (RR-02).
-- Follow-ups: F-11 (issuer, validation), F-45 (policies, matrix test), F-50 (gateway pre-check, header stripping), F-52 (service token for the contact lookup), F-53 (service token option), F-66 (hub auth), F-72 (`hotel_ids`). UUIDv7 public ids for bookings and guests: adopted in [ADR 0017](0017-public-identifiers-uuidv7.md).
+- Implemented in F-45: `GET /api/audit-log` (`AdminOnly`, filters by entity and time window, newest first) and `RoleMatrixTests`, which compares every mapped route with this matrix and walks each role through the booking endpoints.
+- Follow-ups: F-11 (issuer, validation), F-50 (gateway pre-check, header stripping), F-52 (service token for the contact lookup), F-53 (service token option), F-66 (hub auth), F-72 (`hotel_ids`). UUIDv7 public ids for bookings and guests: adopted in [ADR 0017](0017-public-identifiers-uuidv7.md).
 
 ## Links
 - Requirements: A-05, R-04, R-07..R-10, R-22; B-02, B-06, B-10, B-13, B-14, B-16

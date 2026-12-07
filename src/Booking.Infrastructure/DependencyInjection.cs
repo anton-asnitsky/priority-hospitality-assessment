@@ -1,4 +1,5 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Audit;
 using Booking.Application.Bookings;
 using Booking.Application.Pricing;
 using Booking.Application.Rooms;
@@ -56,6 +57,7 @@ public static class DependencyInjection
 
         services.AddScoped<IAvailabilityQuery, AvailabilityQuery>();
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
+        services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();
 
         services.AddScoped<BookingStore>();
