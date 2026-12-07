@@ -317,10 +317,7 @@ BEGIN
     VOLATILE
     SECURITY INVOKER
     AS $fn$
-        UPDATE public."OutboxMessages" AS o
-        SET "NextAttemptAt" = now() + make_interval(secs => LEAST(GREATEST(p_lease_seconds, 1), 3600)),
-            "AttemptCount" = o."AttemptCount" + 1
-        WHERE o."Id" IN (
+        WITH claimed AS MATERIALIZED (
             SELECT c."Id"
             FROM public."OutboxMessages" AS c
             WHERE c."PublishedAt" IS NULL
@@ -329,6 +326,11 @@ BEGIN
             LIMIT LEAST(GREATEST(p_batch, 1), 500)
             FOR UPDATE SKIP LOCKED
         )
+        UPDATE public."OutboxMessages" AS o
+        SET "NextAttemptAt" = now() + make_interval(secs => LEAST(GREATEST(p_lease_seconds, 1), 3600)),
+            "AttemptCount" = o."AttemptCount" + 1
+        FROM claimed
+        WHERE o."Id" = claimed."Id"
         RETURNING o.*
     $fn$;
     END IF;
@@ -353,6 +355,16 @@ BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON "OutboxMessages" TO booking_app;
     GRANT USAGE ON SEQUENCE "OutboxMessages_Id_seq" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    ALTER TABLE "OutboxMessages" SET (
+        autovacuum_vacuum_scale_factor = 0.01,
+        autovacuum_vacuum_threshold = 1000,
+        autovacuum_analyze_scale_factor = 0.02);
     END IF;
 END $EF$;
 

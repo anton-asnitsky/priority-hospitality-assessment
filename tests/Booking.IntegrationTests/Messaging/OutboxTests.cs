@@ -192,9 +192,10 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
     }
 
     [Theory]
+    [InlineData("booking.events")]
     [InlineData("notification.dlx")]
     [InlineData("amq.topic")]
-    public async Task The_booking_user_may_configure_and_write_only_its_own_exchange(string exchange)
+    public async Task The_booking_user_cannot_declare_or_redeclare_any_exchange(string exchange)
     {
         await using var connection = await broker.ConnectAsync(RabbitMqFixture.BookingUser, RabbitMqFixture.BookingPassword, Ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
@@ -203,6 +204,18 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
             channel.ExchangeDeclareAsync(exchange, ExchangeType.Topic, durable: true, cancellationToken: Ct));
 
         error.ShutdownReason!.ReplyCode.ShouldBe((ushort)403, "ACCESS_REFUSED (T-38)");
+    }
+
+    [Fact]
+    public async Task The_booking_user_cannot_delete_its_exchange()
+    {
+        await using var connection = await broker.ConnectAsync(RabbitMqFixture.BookingUser, RabbitMqFixture.BookingPassword, Ct);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
+
+        var error = await Should.ThrowAsync<RabbitMQ.Client.Exceptions.OperationInterruptedException>(() =>
+            channel.ExchangeDeleteAsync(BookingEvents.Exchange, cancellationToken: Ct));
+
+        error.ShutdownReason!.ReplyCode.ShouldBe((ushort)403, "consumers' bindings must survive a compromised producer (T-38)");
     }
 
     [Fact]

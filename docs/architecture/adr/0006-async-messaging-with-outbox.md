@@ -243,18 +243,24 @@ Built in the first F-52 pull request; the notification worker (inbox, retry tier
 - **`streamVersion`** is the booking's event count: committed AuditLog rows of the booking plus the event's position in
   the save (every domain event has exactly one AuditLog row). Create = 1.
 - **`outbox_claim(p_batch, p_lease_seconds)`** leases rows instead of holding `FOR UPDATE` locks while publishing:
-  one `UPDATE ... WHERE "Id" IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING` moves `NextAttemptAt` forward by the
-  lease (60 s) and increments `AttemptCount` ([data-model.md](../data-model.md)). Order is `NextAttemptAt, Id`.
+  one statement (a `MATERIALIZED` CTE with `FOR UPDATE SKIP LOCKED`, then `UPDATE ... RETURNING`) moves `NextAttemptAt`
+  forward by the lease (60 s) and increments `AttemptCount` ([data-model.md](../data-model.md)). Order is
+  `NextAttemptAt, Id`. `AttemptCount` is the lease token: every later update of the relay matches it, so a relay whose
+  lease ran out cannot overwrite a row another relay re-claimed; the relay also stops a batch before its lease ends.
 - **`OutboxRelay`** runs in booking-api, polls every 1 s (no in-process signal yet: the 1 s poll is within the
   notification latency target), batch 50, 10 s confirm timeout. Backoff 1 s doubling to 30 s with up to 20 % jitter
   (not full jitter, so a retry is never sooner than the base). A returned or nacked message affects only itself; a
-  connection failure gives the rest of the batch the same backoff. Published rows are deleted after 7 days.
+  connection failure gives the rest of the batch the same backoff. Published rows are deleted after 7 days, 5,000 per
+  statement. `NextAttemptAt` is written from the API clock and compared with the database `now()`: the two are assumed
+  in sync (NTP); skew only shifts a retry.
 - **On only when `RabbitMq:Host` is set** (P3): otherwise no outbox rows are written, so nothing accumulates without a
   relay. `deploy/full.env` sets `RABBITMQ_HOST` together with the notification worker, because with `mandatory` an
   event no queue takes stays pending and is retried every 30 s.
 - **Readiness** reports `Degraded` while the last publish failed (`OutboxRelayHealthCheck`).
-- **Broker topology** in compose: `deploy/rabbitmq/start.sh` renders the definitions (vhost `/hotel`, users `admin`
-  and `booking`) from the environment on every start; `booking` may configure and write `booking.events` only (T-38).
+- **Broker topology** in compose: `deploy/rabbitmq/start.sh` renders the definitions (vhost `/hotel`, exchange
+  `booking.events`, users `admin` and `booking`) from the environment on every start. The exchange is part of the
+  definitions, so `booking` has **write only** (no configure, no read) and checks the exchange passively; it cannot
+  delete it and drop consumers' bindings (T-38, security review).
 - **Deferred to F-64 (observability):** the `outbox_pending` / `outbox_oldest_age_seconds` metrics and the
   `outbox.publish` span.
 

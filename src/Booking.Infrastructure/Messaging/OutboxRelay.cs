@@ -64,6 +64,8 @@ public sealed partial class OutboxRelay(
     TimeProvider time,
     ILogger<OutboxRelay> logger) : BackgroundService
 {
+    private const int CleanupChunk = 5000;
+
     private DateTimeOffset _nextCleanup = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -114,9 +116,17 @@ public sealed partial class OutboxRelay(
             .ToListAsync(cancellationToken);
 
         var ordered = batch.OrderBy(message => message.Id).ToList();
+        // Stop well before the lease ends: after it another relay may own the rest of the batch.
+        var leaseEnds = time.GetUtcNow() + settings.Lease - settings.PublishTimeout;
         for (var i = 0; i < ordered.Count; i++)
         {
             var message = ordered[i];
+            if (time.GetUtcNow() >= leaseEnds)
+            {
+                // The unsent rows keep their lease and are claimed again when it ends.
+                break;
+            }
+
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -127,8 +137,7 @@ public sealed partial class OutboxRelay(
             {
                 var retryAt = time.GetUtcNow() + Backoff(message.AttemptCount, settings);
                 var error = Describe(exception);
-                await db.OutboxMessages
-                    .Where(row => row.Id == message.Id)
+                await Owned(db, message)
                     .ExecuteUpdateAsync(set => set.SetProperty(row => row.NextAttemptAt, retryAt).SetProperty(row => row.LastError, error), CancellationToken.None);
                 status.Failed(error);
                 LogPublishFailed(logger, message.EventId, message.EventType, message.AttemptCount, retryAt, exception);
@@ -139,11 +148,9 @@ public sealed partial class OutboxRelay(
                 }
 
                 // The broker is unreachable: give the rest of the batch the same backoff instead of the full lease.
-                var rest = ordered.Skip(i + 1).Select(row => row.Id).ToList();
-                if (rest.Count > 0)
+                foreach (var unsent in ordered.Skip(i + 1))
                 {
-                    await db.OutboxMessages
-                        .Where(row => rest.Contains(row.Id))
+                    await Owned(db, unsent)
                         .ExecuteUpdateAsync(set => set.SetProperty(row => row.NextAttemptAt, retryAt), CancellationToken.None);
                 }
 
@@ -152,14 +159,20 @@ public sealed partial class OutboxRelay(
 
             // Confirmed by the broker. Not cancellable: a second publish would only be de-duplicated, but avoid it.
             var publishedAt = time.GetUtcNow();
-            await db.OutboxMessages
-                .Where(row => row.Id == message.Id)
+            await Owned(db, message)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.PublishedAt, publishedAt).SetProperty(row => row.LastError, (string?)null), CancellationToken.None);
             status.Succeeded();
         }
 
         return ordered.Count;
     }
+
+    /// <summary>
+    /// The row as this relay claimed it. <see cref="OutboxMessage.AttemptCount"/> is the lease token: a row another relay
+    /// re-claimed after our lease ended has a higher count, so our late update changes nothing (DBA review F-52).
+    /// </summary>
+    private static IQueryable<OutboxMessage> Owned(BookingDbContext db, OutboxMessage message) =>
+        db.OutboxMessages.Where(row => row.Id == message.Id && row.AttemptCount == message.AttemptCount && row.PublishedAt == null);
 
     /// <summary>1 s, 2 s, 4 s, ... capped (ADR 0006), with up to 20 % jitter so replicas do not retry in step.</summary>
     public static TimeSpan Backoff(int attempt, OutboxOptions settings)
@@ -204,9 +217,20 @@ public sealed partial class OutboxRelay(
         var cutoff = now - settings.Retention;
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
-        var deleted = await db.OutboxMessages
-            .Where(row => row.PublishedAt != null && row.PublishedAt < cutoff)
-            .ExecuteDeleteAsync(cancellationToken);
+        // In chunks: after a long pause a week of rows must not go in one transaction.
+        var deleted = 0;
+        int chunk;
+        do
+        {
+            var ids = db.OutboxMessages
+                .Where(row => row.PublishedAt != null && row.PublishedAt < cutoff)
+                .OrderBy(row => row.Id)
+                .Select(row => row.Id)
+                .Take(CleanupChunk);
+            chunk = await db.OutboxMessages.Where(row => ids.Contains(row.Id)).ExecuteDeleteAsync(cancellationToken);
+            deleted += chunk;
+        }
+        while (chunk == CleanupChunk);
         if (deleted > 0)
         {
             LogCleanedUp(logger, deleted);

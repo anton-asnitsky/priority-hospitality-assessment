@@ -45,7 +45,8 @@ this size. Re-check the plan when M7 adds hotels or rooms reach the thousands.
 ## `public.outbox_claim(p_batch integer, p_lease_seconds integer)` (F-52)
 
 Leases up to `p_batch` pending `OutboxMessages` rows (`PublishedAt IS NULL AND NextAttemptAt <= now()`), oldest
-`NextAttemptAt` first, and returns them. One `UPDATE ... WHERE "Id" IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING`:
+`NextAttemptAt` first, and returns them. One statement, a `MATERIALIZED` CTE (`SELECT ... FOR UPDATE SKIP LOCKED`, evaluated exactly once) joined by
+`UPDATE ... RETURNING`:
 the claim moves `NextAttemptAt` forward by the lease and increments `AttemptCount`, so the relay publishes **without
 holding a transaction open**, several booking-api replicas claim disjoint rows, and the rows of a relay that crashed
 come back when the lease ends ([ADR 0006](adr/0006-async-messaging-with-outbox.md)).
@@ -56,6 +57,8 @@ come back when the lease ends ([ADR 0006](adr/0006-async-messaging-with-outbox.m
 - Served by the partial index `IX_OutboxMessages_Pending ("NextAttemptAt", "Id") WHERE "PublishedAt" IS NULL`,
   which holds only pending rows; published rows are deleted after 7 days through `IX_OutboxMessages_PublishedAt`.
 - `booking_app` has `SELECT, INSERT, UPDATE, DELETE` on `OutboxMessages` (DELETE for the retention clean-up only).
+- Every row is updated twice on indexed columns (claim, published), so no update is HOT: the table has
+  `autovacuum_vacuum_scale_factor = 0.01`, `autovacuum_vacuum_threshold = 1000`, `autovacuum_analyze_scale_factor = 0.02`.
 - Tests: `Messaging/OutboxTests` (oldest first, lease hides claimed rows, a locked row is skipped).
 
 ## Idempotent SQL script `db/scripts/booking.sql` (F-34)

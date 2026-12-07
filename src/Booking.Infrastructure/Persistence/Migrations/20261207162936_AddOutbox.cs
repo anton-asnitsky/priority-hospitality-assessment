@@ -8,10 +8,11 @@ namespace Booking.Infrastructure.Persistence.Migrations
 {
     /// <summary>
     /// F-52 (ADR 0006): the transactional outbox and <c>public.outbox_claim</c> (ADR 0018 rules 2, 6, 7). The relay
-    /// leases a batch in one statement: <c>FOR UPDATE SKIP LOCKED</c> lets API replicas claim disjoint rows, and moving
+    /// leases a batch in one statement: a MATERIALIZED CTE with <c>FOR UPDATE SKIP LOCKED</c> (evaluated once) lets API replicas claim disjoint rows, and moving
     /// <c>NextAttemptAt</c> forward by the lease hides the rows without holding a transaction open while publishing; a
     /// crashed relay's rows come back when the lease ends. Batch and lease are clamped, so a bad argument cannot scan
     /// or hide the whole table. <c>VOLATILE SECURITY INVOKER</c>, no SET clause: it runs with booking_app's own grants.
+    /// The relay fences its later updates on <c>AttemptCount</c>, the lease token. Aggressive autovacuum: no update is HOT.
     /// The body is a constant (rule 7): a later change is a new migration with CREATE OR REPLACE.
     /// booking_app gets SELECT, INSERT, UPDATE (claim, mark published) and DELETE (retention clean-up of published rows).
     /// </summary>
@@ -69,10 +70,7 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 VOLATILE
                 SECURITY INVOKER
                 AS $fn$
-                    UPDATE public."OutboxMessages" AS o
-                    SET "NextAttemptAt" = now() + make_interval(secs => LEAST(GREATEST(p_lease_seconds, 1), 3600)),
-                        "AttemptCount" = o."AttemptCount" + 1
-                    WHERE o."Id" IN (
+                    WITH claimed AS MATERIALIZED (
                         SELECT c."Id"
                         FROM public."OutboxMessages" AS c
                         WHERE c."PublishedAt" IS NULL
@@ -81,6 +79,11 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         LIMIT LEAST(GREATEST(p_batch, 1), 500)
                         FOR UPDATE SKIP LOCKED
                     )
+                    UPDATE public."OutboxMessages" AS o
+                    SET "NextAttemptAt" = now() + make_interval(secs => LEAST(GREATEST(p_lease_seconds, 1), 3600)),
+                        "AttemptCount" = o."AttemptCount" + 1
+                    FROM claimed
+                    WHERE o."Id" = claimed."Id"
                     RETURNING o.*
                 $fn$;
                 """);
@@ -89,6 +92,14 @@ namespace Booking.Infrastructure.Persistence.Migrations
             migrationBuilder.Sql("""
                 GRANT SELECT, INSERT, UPDATE, DELETE ON "OutboxMessages" TO booking_app;
                 GRANT USAGE ON SEQUENCE "OutboxMessages_Id_seq" TO booking_app;
+                """);
+            // Every row is updated twice (claim, published) on indexed columns, so no update is HOT:
+            // vacuum this small, hot table far earlier than the 20 % default.
+            migrationBuilder.Sql("""
+                ALTER TABLE "OutboxMessages" SET (
+                    autovacuum_vacuum_scale_factor = 0.01,
+                    autovacuum_vacuum_threshold = 1000,
+                    autovacuum_analyze_scale_factor = 0.02);
                 """);
         }
 

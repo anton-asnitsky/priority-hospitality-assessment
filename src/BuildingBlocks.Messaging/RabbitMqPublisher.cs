@@ -16,7 +16,7 @@ public sealed record OutgoingMessage(
 /// <summary>
 /// Publishes with publisher confirms and the <c>mandatory</c> flag (ADR 0006): the call returns only after the broker
 /// acked the message, and throws when it nacked, returned it as unroutable, or the connection failed.
-/// One channel per publisher; callers publish one message at a time.
+/// One channel per publisher; callers publish one message at a time. The exchange must exist (broker definitions).
 /// </summary>
 public sealed class RabbitMqPublisher(RabbitMqConnection connection) : IAsyncDisposable
 {
@@ -24,8 +24,8 @@ public sealed class RabbitMqPublisher(RabbitMqConnection connection) : IAsyncDis
     private readonly HashSet<string> _declared = new(StringComparer.Ordinal);
     private IChannel? _channel;
 
-    /// <summary>Declares the producer's durable topic exchange (idempotent; the broker user may configure only its own).</summary>
-    public async Task DeclareExchangeAsync(string exchange, CancellationToken cancellationToken)
+    /// <summary>Checks that the exchange exists; it is part of the broker's definitions, not created by the producer.</summary>
+    public async Task EnsureExchangeAsync(string exchange, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -111,7 +111,9 @@ public sealed class RabbitMqPublisher(RabbitMqConnection connection) : IAsyncDis
             return;
         }
 
-        await channel.ExchangeDeclareAsync(exchange, ExchangeType.Topic, durable: true, autoDelete: false, cancellationToken: cancellationToken);
+        // Passive: the producer's broker user has no configure right, so it can neither create nor delete the
+        // exchange and its consumers' bindings (T-38). A missing exchange fails the publish; the row stays pending.
+        await channel.ExchangeDeclarePassiveAsync(exchange, cancellationToken);
         _declared.Add(exchange);
     }
 
