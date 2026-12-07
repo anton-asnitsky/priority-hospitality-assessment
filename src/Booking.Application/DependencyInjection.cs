@@ -10,6 +10,8 @@ namespace Booking.Application;
 /// <summary>Registers application-layer services: command/query handlers and validators (ADR 0003).</summary>
 public static class DependencyInjection
 {
+    private const string UndecoratedKey = "undecorated-handler";
+
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -43,10 +45,11 @@ public static class DependencyInjection
                     continue;
                 }
 
-                services.TryAddScoped(handler);
+                // The concrete handler is only a keyed service, so nothing can resolve it around the decorator.
+                services.TryAddKeyedScoped(handler, UndecoratedKey);
                 var decoratorType = decorator.MakeGenericType(contract.GetGenericArguments());
                 services.AddScoped(contract, provider =>
-                    ActivatorUtilities.CreateInstance(provider, decoratorType, provider.GetRequiredService(handler)));
+                    ActivatorUtilities.CreateInstance(provider, decoratorType, provider.GetRequiredKeyedService(handler, UndecoratedKey)));
             }
         }
 

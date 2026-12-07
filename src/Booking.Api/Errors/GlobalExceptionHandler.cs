@@ -29,11 +29,13 @@ internal sealed partial class GlobalExceptionHandler(
 
         if (translator.Translate(exception) is { } error)
         {
-            LogTranslated(logger, error.Code, exception);
+            // Code and exception type only: driver messages can carry row values (PII).
+            LogTranslated(logger, error.Code, exception.GetType().Name);
             problem = ApiProblems.From(error, httpContext);
         }
         else if (exception is BadHttpRequestException badRequest)
         {
+            LogBadRequest(logger, badRequest.StatusCode, httpContext.Request.Method, httpContext.Request.Path);
             problem = new ProblemDetails { Status = badRequest.StatusCode };
         }
         else
@@ -49,14 +51,24 @@ internal sealed partial class GlobalExceptionHandler(
 
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
         // No Exception on the context: the response must not depend on (or leak) exception details.
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problem });
+        if (!await problemDetails.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problem }))
+        {
+            // No writer accepts the request's Accept header (e.g. text/html): still answer with the contract's problem+json.
+            ApiProblems.AddStandardExtensions(problem, httpContext);
+            await httpContext.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json", cancellationToken);
+        }
+
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception for {Method} {Path}")]
     private static partial void LogUnhandled(ILogger logger, string method, PathString path, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Database outcome mapped to {Code}")]
-    private static partial void LogTranslated(ILogger logger, string code, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Database outcome {ExceptionType} mapped to {Code}")]
+    private static partial void LogTranslated(ILogger logger, string code, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Bad request {Status} for {Method} {Path}")]
+    private static partial void LogBadRequest(ILogger logger, int status, string method, PathString path);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Client closed the request {Method} {Path}")]
     private static partial void LogClientAborted(ILogger logger, string method, PathString path);

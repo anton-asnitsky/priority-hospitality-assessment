@@ -69,6 +69,24 @@ public class ValidationPipelineTests
         RequestValidation.ToCamelCase(propertyPath).ShouldBe(expected);
 
     [Fact]
+    public async Task Handlers_resolve_only_through_the_validation_decorator()
+    {
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+
+        scope.ServiceProvider.GetRequiredService<ICommandHandler<RenameGuest, string>>().GetType().Name.ShouldStartWith("ValidatingCommandHandler");
+        scope.ServiceProvider.GetRequiredService<IQueryHandler<FindGuest, int>>().GetType().Name.ShouldStartWith("ValidatingQueryHandler");
+        scope.ServiceProvider.GetService<RenameGuestHandler>().ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("NotEmptyValidator", "not_empty")]
+    [InlineData("GreaterThanValidator", "greater_than")]
+    [InlineData("checkin_in_past", "checkin_in_past")]
+    public void Default_error_codes_never_expose_type_names(string errorCode, string expected) =>
+        RequestValidation.ToErrorCode(errorCode).ShouldBe(expected);
+
+    [Fact]
     public void A_validation_error_needs_a_field_error() =>
         Should.Throw<ArgumentException>(() => new ValidationError([]));
 

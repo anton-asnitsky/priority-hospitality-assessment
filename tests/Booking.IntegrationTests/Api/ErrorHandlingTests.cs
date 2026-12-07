@@ -59,6 +59,18 @@ public class ErrorHandlingTests(AuthApiFactory factory) : IClassFixture<AuthApiF
     }
 
     [Fact]
+    public async Task Problems_are_json_even_when_the_client_asks_for_html()
+    {
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/test/errors/concurrency");
+        request.Headers.Accept.ParseAdd("text/html");
+
+        using var response = await client.SendAsync(request, Ct);
+
+        await ProblemAsync(response, HttpStatusCode.Conflict, "concurrency_conflict");
+    }
+
+    [Fact]
     public async Task Failed_rules_are_validation_problem_details_keyed_by_field()
     {
         using var client = factory.CreateClient();

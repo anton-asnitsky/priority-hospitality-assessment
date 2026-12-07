@@ -54,7 +54,34 @@ public static class RequestValidation
 
         return failures.Count == 0
             ? null
-            : new ValidationError([.. failures.Select(f => new FieldError(ToCamelCase(f.PropertyName), f.ErrorCode, f.ErrorMessage))]);
+            : new ValidationError([.. failures.Select(f => new FieldError(ToCamelCase(f.PropertyName), ToErrorCode(f.ErrorCode), f.ErrorMessage))]);
+    }
+
+    /// <summary>
+    /// A rule without <c>WithErrorCode</c> gets FluentValidation's default, a class name such as
+    /// <c>NotEmptyValidator</c>; it becomes <c>not_empty</c> so no .NET type name reaches a client.
+    /// </summary>
+    public static string ToErrorCode(string errorCode)
+    {
+        ArgumentNullException.ThrowIfNull(errorCode);
+        if (!errorCode.EndsWith("Validator", StringComparison.Ordinal))
+        {
+            return errorCode;
+        }
+
+        var name = errorCode[..^"Validator".Length];
+        var builder = new System.Text.StringBuilder(name.Length + 4);
+        foreach (var c in name)
+        {
+            if (char.IsUpper(c) && builder.Length > 0)
+            {
+                builder.Append('_');
+            }
+
+            builder.Append(char.ToLowerInvariant(c));
+        }
+
+        return builder.Length == 0 ? "invalid_value" : builder.ToString();
     }
 
     /// <summary><c>CheckIn</c> -> <c>checkIn</c>, <c>Guest.Email</c> -> <c>guest.email</c>: field names as on the wire.</summary>
