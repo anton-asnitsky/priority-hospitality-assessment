@@ -11,3 +11,9 @@ public sealed record BookingCreated(
     DateOnly CheckOut,
     decimal TotalAmount,
     DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>Room, dates and total of a booking at one point in time.</summary>
+public sealed record BookingStay(int RoomId, DateOnly CheckIn, DateOnly CheckOut, decimal TotalAmount);
+
+/// <summary>F-14: room and/or dates changed; the total was recalculated.</summary>
+public sealed record BookingUpdated(Guid BookingId, Guid GuestId, BookingStay Previous, BookingStay Current, DateTimeOffset OccurredAt) : IDomainEvent;

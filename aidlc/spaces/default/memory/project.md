@@ -87,6 +87,8 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: Frontend pins **TypeScript 6.0.x** until typescript-eslint supports TypeScript 7 (F-01, PR #55) (Human decision, 2026-12-06)
 - DECIDED: Booking horizon: check-in at most **18 months** after the hotel's today, enforced by the API (`checkin_too_far`) as the SPA date picker already does (F-12, PR #65) (Human decision, 2026-12-07)
 
+- DECIDED: The last day to change a booking (F-14 `PUT`) is the **day before check-in** in the hotel's time zone (D-09). From the check-in day, or once the booking is not `Confirmed`, the API returns 409 `booking_not_modifiable`. Cancellation (F-15) keeps its own rule ("stay already started") (Human decision, 2026-12-07)
+
 ## Proposed (not decided)
 
 None open after G2 (2026-12-06); D-17..D-19 and D-21..D-24 moved to Decided.

@@ -56,6 +56,13 @@ public static class BookingErrors
     public static readonly Domain.Common.DomainError RoomNotBookable =
         Domain.Common.DomainError.Conflict("room_unavailable", "Room is not available for the requested dates");
 
+    public static readonly Domain.Common.DomainError BookingNotFound =
+        Domain.Common.DomainError.NotFound("booking_not_found", "Booking not found");
+
+    /// <summary>Another guest's booking (ADR 0014, D-04: 403, not 404).</summary>
+    public static readonly Domain.Common.DomainError NotYourBooking =
+        Domain.Common.DomainError.Forbidden("forbidden", "Forbidden");
+
     public static readonly Domain.Common.DomainError NotYourGuestId =
         Domain.Common.DomainError.Forbidden("forbidden", "Forbidden");
 }

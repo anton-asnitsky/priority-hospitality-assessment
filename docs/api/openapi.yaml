@@ -296,8 +296,9 @@ paths:
       summary: Change room and/or dates of a booking
       description: |
         Full replacement of the stay (`roomId`, `checkIn`, `checkOut`). Availability is re-checked
-        excluding this booking; the total is recalculated. Only `Confirmed` bookings whose stay has
-        not started can be changed. Writes an AuditLog `Updated` entry.
+        excluding this booking; the total is recalculated. Only `Confirmed` bookings can be changed,
+        up to the day before check-in in the hotel's time zone (D-09).
+        The guest cannot be changed. Writes an AuditLog `Updated` entry with the changed fields.
       requestBody:
         required: true
         content:
@@ -726,7 +727,7 @@ components:
     BookingConflict:
       description: |
         Conflict with the current state. Distinguish by `code`:
-        `room_unavailable` (overlap), `booking_not_modifiable` (cancelled, or stay already started),
+        `room_unavailable` (overlap), `booking_not_modifiable` (cancelled; for changes from the check-in day, for cancellation once the stay started),
         `concurrency_conflict` (modified concurrently - reload and retry).
       content:
         application/problem+json:

@@ -7,6 +7,9 @@ namespace Booking.Application.Abstractions;
 public interface IBookingRepository
 {
     void Add(BookingEntity booking);
+
+    /// <summary>The booking, tracked for changes; null when the id is unknown.</summary>
+    Task<BookingEntity?> FindAsync(Guid bookingId, CancellationToken cancellationToken);
 }
 
 /// <summary>Reference data the booking use cases need: rooms and the existence of guests.</summary>

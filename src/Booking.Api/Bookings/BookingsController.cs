@@ -47,6 +47,55 @@ public sealed class BookingsController : ControllerBase
             : this.Problem(result.Error);
     }
 
+    /// <summary><c>GET /api/bookings/{id}</c> (F-14): the owner guest, Staff or Admin; 403 for another guest's booking.</summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Get(
+        Guid id,
+        [FromServices] IQueryHandler<GetBooking, BookingDto> getBooking,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(getBooking);
+        var result = await getBooking.HandleAsync(new GetBooking(id), cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
+    }
+
+    /// <summary>
+    /// <c>PUT /api/bookings/{id}</c> (F-14): full replacement of room and dates; 409 <c>room_unavailable</c>,
+    /// <c>booking_not_modifiable</c> (cancelled or started) or <c>concurrency_conflict</c>.
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    [Consumes("application/json")]
+    [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Update(
+        Guid id,
+        UpdateBookingRequest request,
+        [FromServices] ICommandHandler<UpdateBooking, BookingDto> updateBooking,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(updateBooking);
+
+        var missing = new List<FieldError>();
+        Require(request.RoomId, "roomId", missing);
+        Require(request.CheckIn, "checkIn", missing);
+        Require(request.CheckOut, "checkOut", missing);
+        if (missing.Count > 0)
+        {
+            return this.Problem(new ValidationError(missing));
+        }
+
+        var command = new UpdateBooking(id, request.RoomId!.Value, request.CheckIn!.Value, request.CheckOut!.Value);
+        var result = await updateBooking.HandleAsync(command, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
+    }
+
     private static void Require<T>(T? value, string field, List<FieldError> errors)
         where T : struct
     {
@@ -59,3 +108,6 @@ public sealed class BookingsController : ControllerBase
 
 /// <summary>OpenAPI <c>CreateBookingRequest</c>; nullable so a missing field is a 400, not a default value.</summary>
 public sealed record CreateBookingRequest(int? RoomId, DateOnly? CheckIn, DateOnly? CheckOut, Guid? GuestId);
+
+/// <summary>OpenAPI <c>UpdateBookingRequest</c>: the whole stay; the guest cannot be changed.</summary>
+public sealed record UpdateBookingRequest(int? RoomId, DateOnly? CheckIn, DateOnly? CheckOut);

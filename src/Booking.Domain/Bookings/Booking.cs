@@ -80,4 +80,58 @@ public sealed class Booking : IHasDomainEvents
         booking._domainEvents.Add(new BookingCreated(booking.Id, guestId, roomId, stay.CheckIn, stay.CheckOut, booking.TotalAmount, nowUtc));
         return booking;
     }
+
+    /// <summary>
+    /// A booking can be changed (F-14) while it is <see cref="BookingStatus.Confirmed"/> and its check-in is after the
+    /// hotel's today (D-09): the last day for changes is the day before check-in (Anton, 2026-12-07).
+    /// </summary>
+    public bool IsModifiable(DateOnly hotelToday) => Status == BookingStatus.Confirmed && CheckIn > hotelToday;
+
+    /// <summary>
+    /// Replaces room, dates and total (OpenAPI <c>updateBooking</c>). Availability is checked by the caller and
+    /// guaranteed by the database (ADR 0005). Records <see cref="BookingUpdated"/> when something changed.
+    /// </summary>
+    public Result Change(int roomId, StayPeriod stay, decimal totalAmount, DateOnly hotelToday, DateTimeOffset nowUtc, int hotelId = Rooms.Room.DefaultHotelId)
+    {
+        ArgumentNullException.ThrowIfNull(stay);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(roomId);
+        ArgumentOutOfRangeException.ThrowIfNegative(totalAmount);
+        if (nowUtc.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("Timestamps are UTC (D-09).", nameof(nowUtc));
+        }
+
+        if (!IsModifiable(hotelToday))
+        {
+            return Result.Failure(BookingDomainErrors.NotModifiable);
+        }
+
+        var total = decimal.Round(totalAmount, 2);
+        if (roomId == RoomId && stay.CheckIn == CheckIn && stay.CheckOut == CheckOut && total == TotalAmount && hotelId == HotelId)
+        {
+            return Result.Success();
+        }
+
+        var updated = new BookingUpdated(
+            Id,
+            GuestId,
+            new BookingStay(RoomId, CheckIn, CheckOut, TotalAmount),
+            new BookingStay(roomId, stay.CheckIn, stay.CheckOut, total),
+            nowUtc);
+        RoomId = roomId;
+        CheckIn = stay.CheckIn;
+        CheckOut = stay.CheckOut;
+        TotalAmount = total;
+        HotelId = hotelId;
+        UpdatedAt = nowUtc;
+        _domainEvents.Add(updated);
+        return Result.Success();
+    }
+}
+
+/// <summary>Errors of the booking aggregate; codes as in the OpenAPI contract.</summary>
+public static class BookingDomainErrors
+{
+    public static readonly DomainError NotModifiable =
+        DomainError.Conflict("booking_not_modifiable", "Booking can no longer be changed");
 }

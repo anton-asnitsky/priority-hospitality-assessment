@@ -33,6 +33,28 @@ public class AuditProjectionTests
     }
 
     [Fact]
+    public void Booking_updated_records_only_the_changed_fields_as_from_and_to()
+    {
+        var bookingId = Guid.CreateVersion7();
+        var updated = new BookingUpdated(
+            bookingId,
+            Guid.CreateVersion7(),
+            new BookingStay(6, new DateOnly(2027, 1, 10), new DateOnly(2027, 1, 13), 300m),
+            new BookingStay(6, new DateOnly(2027, 1, 10), new DateOnly(2027, 1, 14), 400m),
+            Now);
+
+        var entry = AuditProjection.ToEntry(updated, "user-1", null);
+
+        entry.Action.ShouldBe("Updated");
+        entry.EntityId.ShouldBe(bookingId.ToString());
+        using var changes = JsonDocument.Parse(entry.Changes!);
+        changes.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["checkOut", "totalAmount"]);
+        changes.RootElement.GetProperty("checkOut").GetProperty("from").GetString().ShouldBe("2027-01-13");
+        changes.RootElement.GetProperty("checkOut").GetProperty("to").GetString().ShouldBe("2027-01-14");
+        changes.RootElement.GetProperty("totalAmount").GetProperty("to").GetDecimal().ShouldBe(400m);
+    }
+
+    [Fact]
     public void Unknown_events_are_not_silently_dropped()
     {
         Should.Throw<NotSupportedException>(() => AuditProjection.ToEntry(new UnknownEvent(Now), null, null));
