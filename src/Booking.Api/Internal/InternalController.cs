@@ -2,6 +2,7 @@ using Booking.Api.Auth;
 using Booking.Api.Errors;
 using Booking.Application.Abstractions;
 using Booking.Application.Guests;
+using Booking.Application.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -84,8 +85,31 @@ public sealed partial class InternalController(ILogger<InternalController> logge
         return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
     }
 
+    /// <summary>
+    /// <c>GET /internal/rooms</c>: every room with hotel, number, type and status (scope <c>rooms.read</c>), so Pricing can
+    /// bootstrap its inventory before following <c>RoomInventoryChanged</c>. Analytics gets <c>rooms.read</c> only with F-68.
+    /// No paging: one hotel has a few dozen rooms; add paging when multi-property inventory (M7) grows past that.
+    /// </summary>
+    [HttpGet("rooms")]
+    [Authorize(Policy = ServiceAuthSetup.RoomsReadPolicy)]
+    [EnableRateLimiting(ServiceAuthSetup.ClientRateLimitPolicy)]
+    [ProducesResponseType<RoomInventoryDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Rooms(
+        [FromServices] IQueryHandler<ListRoomInventory, RoomInventoryDto> listRooms,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(listRooms);
+        Response.Headers.CacheControl = "no-store";
+        var result = await listRooms.HandleAsync(new ListRoomInventory(), cancellationToken);
+        LogRoomsRead(logger, User.FindFirst(ServiceClaims.ClientId)?.Value ?? "?", result.IsSuccess ? result.Value.Rooms.Count : 0);
+        return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
+    }
+
     [LoggerMessage(EventId = 5221, Level = LogLevel.Warning, Message = "Service token refused: {Error} for client {ClientId} from {Partition}")]
     private static partial void LogTokenRefused(ILogger logger, string error, string clientId, string partition);
+
+    [LoggerMessage(EventId = 5223, Level = LogLevel.Information, Message = "Room inventory ({Count} rooms) read by service client {ClientId}")]
+    private static partial void LogRoomsRead(ILogger logger, string clientId, int count);
 
     [LoggerMessage(EventId = 5222, Level = LogLevel.Information, Message = "Contact of guest {GuestId} read by service client {ClientId} (found: {Found})")]
     private static partial void LogContactRead(ILogger logger, string clientId, Guid guestId, bool found);

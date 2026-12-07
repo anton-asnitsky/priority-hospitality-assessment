@@ -68,15 +68,17 @@ public class StartupGuardTests
     }
 
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void Published_demo_client_secret_needs_an_explicit_opt_in_outside_development(bool allow, bool refused)
+    [InlineData("notification", Booking.Api.Internal.ServiceAuthSetup.DemoSecretSha256, false, true)]
+    [InlineData("notification", Booking.Api.Internal.ServiceAuthSetup.DemoSecretSha256, true, false)]
+    [InlineData("pricing", Booking.Api.Internal.ServiceAuthSetup.PricingDemoSecretSha256, false, true)]
+    [InlineData("pricing", Booking.Api.Internal.ServiceAuthSetup.PricingDemoSecretSha256, true, false)]
+    public void Published_demo_client_secret_needs_an_explicit_opt_in_outside_development(string clientId, string hash, bool allow, bool refused)
     {
-        // RR-19 (proposed): the hash of dev-only-notification-client is in the repo.
+        // RR-19 (accepted for notification, proposed for pricing): both published demo hashes are in the repo.
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
             .UseSetting("Jwt:SigningKey", TestKeys.NewPem(ECCurve.NamedCurves.nistP256))
-            .UseSetting("ServiceAuth:Clients:notification:SecretSha256", Booking.Api.Internal.ServiceAuthSetup.DemoSecretSha256)
+            .UseSetting($"ServiceAuth:Clients:{clientId}:SecretSha256", hash)
             .UseSetting("ServiceAuth:AllowDemoClientSecret", allow ? "true" : "false"));
 
         if (refused)

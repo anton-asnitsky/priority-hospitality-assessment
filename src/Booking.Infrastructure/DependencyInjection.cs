@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddOutboxMessaging(configuration);
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
         services.AddScoped<IGuestContactQuery, GuestContactQuery>();
+        services.AddScoped<IRoomInventoryQuery, RoomInventoryQuery>();
         services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();
 

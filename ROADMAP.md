@@ -78,7 +78,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-50 | API Gateway (YARP) | Could | 1 | 2026-12-07 | 2026-12-07 | 0.67 | DevOps | [#29](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/29) | ✅ |
 | F-51 | Redis caching for availability | Could | 1 | 2026-12-07 | 2026-12-07 | 0.57 | Dev | [#30](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/30) | ✅ |
 | F-52 | Notification service via RabbitMQ + mock SMTP | Could | 2 | 2026-12-07 | 2026-12-07 | 2.16 | Dev | [#31](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/31) | ✅ |
-| F-53 | Pricing microservice (dynamic: occupancy / season) | Could | 2 | | | | Dev | [#39](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/39) | ⬜ |
+| F-53 | Pricing microservice (dynamic: occupancy / season) | Could | 2 | 2026-12-07 | | | Dev | [#39](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/39) | 🟦 |
 | F-54 | Event-sourced audit trail (event store) | Could | 2 | | | | DBA | [#40](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/40) | ⬜ |
 | F-55 | CQRS: separate read / write models | Could | 2 | | | | Dev | [#41](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/41) | ⬜ |
 

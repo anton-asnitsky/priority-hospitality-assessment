@@ -2,10 +2,10 @@ openapi: 3.1.0
 info:
   title: Grand Hotel - Booking Service internal API
   version: 1.0.0
-  summary: Service-to-service endpoints of booking-api (`/internal/*`, F-52).
+  summary: Service-to-service endpoints of booking-api (`/internal/*`, F-52, F-53).
   description: |
     Provider-owned contract of booking-api's **internal** endpoints (ADR 0014 section 6, D-15). Consumers generate
-    their clients from this file (notification-worker: Kiota C#). An integration test fails when a mapped
+    their clients from this file (notification-worker and pricing-api: Kiota C#). An integration test fails when a mapped
     `/internal/*` route and this file disagree; the public `openapi.yaml` never lists these routes.
 
     - Reachable only on the internal Docker network (and booking-api's loopback port 5080 for local checks). The
@@ -31,6 +31,8 @@ tags:
     description: Client-credentials tokens for internal callers
   - name: Guests
     description: Guest data for internal consumers (data minimised)
+  - name: Rooms
+    description: Room inventory (reference data) for internal consumers
 security:
   - serviceToken: []
 
@@ -116,6 +118,36 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /internal/rooms:
+    get:
+      tags: [Rooms]
+      operationId: listRoomInventory
+      summary: Room inventory of every hotel
+      description: |
+        Scope `rooms.read`. Every room with its hotel, number, type and status, ordered by hotel and room id; only
+        `Active` rooms are sellable. Pricing (occupancy rules, F-53) loads this at start-up and then follows
+        `RoomInventoryChanged` (event-carried state transfer); Analytics (F-68) gets `rooms.read` when it lands. Each
+        read is logged with the client id and row count. No paging (one hotel); revisit with multi-property inventory
+        (M7). Rate limited per client (600 per minute by default).
+      security:
+        - serviceToken: [rooms.read]
+      responses:
+        '200':
+          description: 'The room inventory (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomInventory'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
 components:
   securitySchemes:
     serviceToken:
@@ -126,10 +158,11 @@ components:
           tokenUrl: /internal/auth/token
           scopes:
             guests.contact: Read a guest's e-mail and first name (notification-worker)
+            rooms.read: Read the room inventory (pricing-api)
 
   headers:
     NoStore:
-      description: Responses carry credentials or personal data and are never cached.
+      description: Responses carry credentials, personal data or live inventory and are never cached.
       schema: { type: string, const: no-store }
     RetryAfter:
       description: Seconds until a new request may succeed.
@@ -170,6 +203,26 @@ components:
         guestId: { type: string, format: uuid }
         email: { type: string, format: email }
         firstName: { type: string }
+    RoomInventory:
+      type: object
+      required: [rooms]
+      additionalProperties: false
+      properties:
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomInventoryItem'
+    RoomInventoryItem:
+      type: object
+      description: Same fields as the `room-inventory-changed.v1` event data, without `changeType`.
+      required: [hotelId, roomId, roomNumber, roomType, status]
+      additionalProperties: false
+      properties:
+        hotelId: { type: integer, format: int32, minimum: 1 }
+        roomId: { type: integer, format: int32, minimum: 1 }
+        roomNumber: { type: string, maxLength: 16 }
+        roomType: { type: string, enum: [Standard, Deluxe, Suite] }
+        status: { type: string, enum: [Active, Maintenance, OutOfService] }
     ProblemDetails:
       type: object
       description: RFC 9457 problem details, as in the public API.
