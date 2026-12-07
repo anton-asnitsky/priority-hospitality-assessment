@@ -10,13 +10,17 @@ set -eu
 base=${SMOKE_BASE_URL:-http://localhost:8080}
 api=${API_BASE_URL:-http://localhost:5080}
 mgmt=${RABBITMQ_MANAGEMENT_URL:-http://localhost:15672}/api
-admin="admin:${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}"
 vhost=%2Fhotel
 queue=smoke.booking-events
 checkin=$(date -u -d '+47 days' +%F 2>/dev/null || date -u -v+47d +%F)
 checkout=$(date -u -d '+48 days' +%F 2>/dev/null || date -u -v+48d +%F)
 tmp=$(mktemp -d)
-trap 'curl -sS -o /dev/null -u "$admin" -X DELETE "$mgmt/queues/$vhost/$queue" || true; rm -rf "$tmp"' EXIT
+# Credentials go to curl in netrc files, never on the command line (process list, gitleaks).
+mgmt_host=$(echo "$mgmt" | sed -e 's|^[a-z]*://||' -e 's|[:/].*||')
+printf 'machine %s login admin password %s\n' "$mgmt_host" "${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}" > "$tmp/admin.netrc"
+printf 'machine %s login booking password %s\n' "$mgmt_host" "${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}" > "$tmp/booking.netrc"
+admin="--netrc-file $tmp/admin.netrc"
+trap 'curl -sS -o /dev/null $admin -X DELETE "$mgmt/queues/$vhost/$queue" || true; rm -rf "$tmp"' EXIT
 
 fail() {
   echo "::error::messaging smoke: $*" >&2
@@ -24,17 +28,17 @@ fail() {
 }
 
 put() {
-  curl -sS -o /dev/null -w '%{http_code}' -u "$admin" -X PUT -H 'Content-Type: application/json' --data "$2" "$mgmt/$1"
+  curl -sS -o /dev/null -w '%{http_code}' $admin -X PUT -H 'Content-Type: application/json' --data "$2" "$mgmt/$1"
 }
 
-curl -sS -u "$admin" "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking"]' > /dev/null || fail "unexpected broker users"
-[ "$(curl -sS -o /dev/null -w '%{http_code}' -u "booking:${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}" "$mgmt/whoami")" = 401 ] \
+curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking"]' > /dev/null || fail "unexpected broker users"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' --netrc-file "$tmp/booking.netrc" "$mgmt/whoami")" = 401 ] \
   || fail "the booking user can use the management API"
 echo "ok  vhost /hotel with users admin and booking; booking has no management access"
 
 case "$(put "exchanges/$vhost/booking.events" '{"type":"topic","durable":true}')" in 201 | 204) ;; *) fail "cannot declare booking.events" ;; esac
 case "$(put "queues/$vhost/$queue" '{"durable":true,"auto_delete":false}')" in 201 | 204) ;; *) fail "cannot declare the smoke queue" ;; esac
-curl -sS -o /dev/null -u "$admin" -X POST -H 'Content-Type: application/json' --data '{"routing_key":"*.v1"}' \
+curl -sS -o /dev/null $admin -X POST -H 'Content-Type: application/json' --data '{"routing_key":"*.v1"}' \
   "$mgmt/bindings/$vhost/e/booking.events/q/$queue"
 
 token=$(curl -sS -H 'Content-Type: application/json' --data '{"username":"guest1","password":"guest1-demo"}' "$base/api/auth/token" | jq -r '.accessToken')
@@ -52,7 +56,7 @@ book() {
 receive() {
   : > "$tmp/messages"
   for i in $(seq 1 60); do
-    curl -sS -u "$admin" -X POST -H 'Content-Type: application/json' \
+    curl -sS $admin -X POST -H 'Content-Type: application/json' \
       --data '{"count":50,"ackmode":"ack_requeue_false","encoding":"auto"}' "$mgmt/queues/$vhost/$queue/get" \
       | jq -c --arg stream "booking-$1" '.[] | select(.payload | fromjson | .streamId == $stream)' >> "$tmp/messages"
     [ "$(wc -l < "$tmp/messages")" -ge "$2" ] && break

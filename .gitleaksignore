@@ -3,3 +3,6 @@
 # docs/api/openapi.yaml TokenResponse example: an unsigned placeholder JWT ({"sub":"1","role":"Guest"},
 # literal ".signature" as the third part). It is documentation, not a credential.
 062a23fc8db71061916db79fa7a3e21c71dcc3376ce86b01314dc9c33ecd6bb2:docs/api/openapi.yaml:generic-api-key:88
+# F-52: scripts/messaging-smoke.sh passed the dev-only RabbitMQ admin password to curl as `-u "$admin"` (a shell
+# variable holding the documented default, not a secret) in commit 36931d9. Later commits use netrc files.
+36931d99b987b6147b78ce11bd3cf16396ac8adeea4e78efadf3878d50897138:scripts/messaging-smoke.sh:curl-auth-user:27
