@@ -111,7 +111,7 @@ public sealed partial class AvailabilityCache(
 
     private async Task<string[]?> TryGetTokensAsync(int hotelId, StayPeriod stay, CancellationToken cancellationToken)
     {
-        if (circuit.IsOpen)
+        if (!circuit.TryEnter())
         {
             return null;
         }
@@ -121,6 +121,11 @@ public sealed partial class AvailabilityCache(
             var tokens = await generations.GetAsync(Months(stay).Select(month => GenerationKey(hotelId, month)).ToList(), cancellationToken);
             circuit.Success();
             return tokens;
+        }
+        catch (OperationCanceledException)
+        {
+            circuit.Abandon();
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

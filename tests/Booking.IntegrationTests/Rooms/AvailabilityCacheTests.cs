@@ -2,10 +2,15 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Booking.Application.Rooms;
 using Booking.Domain.Bookings;
+using Booking.Domain.Rooms;
 using Booking.Infrastructure.Persistence;
+using Booking.Infrastructure.Rooms;
 using Booking.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using BookingEntity = Booking.Domain.Bookings.Booking;
 
 namespace Booking.IntegrationTests.Rooms;
@@ -110,6 +115,25 @@ public sealed class AvailabilityCacheTests(PostgresFixture database, RedisFixtur
     }
 
     [Fact]
+    public async Task A_search_that_read_the_old_state_cannot_cache_it_past_a_booking()
+    {
+        var gate = new SearchGate();
+        using var gated = new CachedApiFactory(database, redis, gate);
+        using var a = gated.CreateClient();
+        using var b = await _b.CreateClientAsAsync("guest1");
+        gate.Arm();
+
+        // The search reads the database (room 4 free), then waits while the booking commits and renews the month.
+        var inFlight = RoomIdsAsync(a, D(288), D(289));
+        await gate.Reached.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await BookAsync(b, 4, D(288), D(289));
+        gate.Release();
+        (await inFlight).ShouldContain(4, "it answered from the state it read");
+
+        (await RoomIdsAsync(a, D(288), D(289))).ShouldNotContain(4, "its late write went under the old token, which no search uses any more");
+    }
+
+    [Fact]
     public async Task Search_and_booking_keep_working_while_redis_is_down()
     {
         using var a = await _a.CreateClientAsAsync("guest1");
@@ -172,12 +196,51 @@ public sealed class AvailabilityCacheTests(PostgresFixture database, RedisFixtur
         await context.SaveChangesAsync(Ct);
     }
 
-    private sealed class CachedApiFactory(PostgresFixture database, RedisFixture redis) : BookingApiFactory(database)
+    private sealed class CachedApiFactory(PostgresFixture database, RedisFixture redis, SearchGate? gate = null) : BookingApiFactory(database)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.UseSetting("ConnectionStrings:Redis", redis.ConnectionString);
+            if (gate is not null)
+            {
+                builder.ConfigureTestServices(services => services.AddScoped<IAvailabilityQuery>(
+                    provider => new GatedAvailabilityQuery(ActivatorUtilities.CreateInstance<AvailabilityQuery>(provider), gate)));
+            }
+        }
+    }
+
+    /// <summary>Holds one search between its database read and its cache write.</summary>
+    private sealed class SearchGate
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _armed;
+
+        public TaskCompletionSource ReachedSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reached => ReachedSource.Task;
+
+        public void Arm() => Interlocked.Exchange(ref _armed, 1);
+
+        public void Release() => _release.TrySetResult();
+
+        public async Task PassAsync()
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                ReachedSource.TrySetResult();
+                await _release.Task;
+            }
+        }
+    }
+
+    private sealed class GatedAvailabilityQuery(IAvailabilityQuery inner, SearchGate gate) : IAvailabilityQuery
+    {
+        public async Task<IReadOnlyList<Room>> FindAvailableRoomsAsync(int hotelId, StayPeriod stay, CancellationToken cancellationToken)
+        {
+            var rooms = await inner.FindAvailableRoomsAsync(hotelId, stay, cancellationToken);
+            await gate.PassAsync();
+            return rooms;
         }
     }
 }

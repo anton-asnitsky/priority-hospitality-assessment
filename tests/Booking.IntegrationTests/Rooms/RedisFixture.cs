@@ -17,7 +17,7 @@ public sealed class RedisFixture : IAsyncLifetime
     private const int Port = 6379;
 
     // Generic container: the module's readiness probe pings as the default user, which is off here.
-    private readonly IContainer _container = new ContainerBuilder("redis:8-alpine")
+    private readonly IContainer _container = new ContainerBuilder(Image)
         .WithPortBinding(Port, assignRandomHostPort: true)
         // Plus a test-only admin to read the ACL log; compose has no such user.
         .WithCommand(["redis-server", .. Arguments, "--user", "inspector", "on", ">test-only-inspector", "~*", "&*", "+@all"])

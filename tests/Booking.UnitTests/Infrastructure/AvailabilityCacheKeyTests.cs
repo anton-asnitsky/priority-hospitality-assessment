@@ -30,26 +30,37 @@ public class AvailabilityCacheKeyTests
     }
 
     [Fact]
-    public void The_circuit_opens_after_five_failures_and_retries_after_thirty_seconds()
+    public void The_circuit_opens_after_five_failures_and_then_lets_one_probe_through()
     {
         var time = new ManualTime();
         var circuit = new RedisCircuit(time);
 
         for (var i = 1; i < RedisCircuit.FailureThreshold; i++)
         {
+            circuit.TryEnter().ShouldBeTrue();
             circuit.Failure().ShouldBeFalse();
         }
 
-        circuit.IsOpen.ShouldBeFalse();
         circuit.Failure().ShouldBeTrue();
         circuit.IsOpen.ShouldBeTrue();
+        circuit.TryEnter().ShouldBeFalse();
 
         time.Advance(RedisCircuit.OpenFor);
-        circuit.IsOpen.ShouldBeFalse("half-open: one attempt");
-        circuit.Failure().ShouldBeTrue("one more failure opens it again");
+        circuit.TryEnter().ShouldBeTrue("the probe");
+        circuit.TryEnter().ShouldBeFalse("only one probe at a time");
+        circuit.IsOpen.ShouldBeTrue();
+        circuit.Failure().ShouldBeTrue("a failed probe opens it again");
+        circuit.TryEnter().ShouldBeFalse();
+
         time.Advance(RedisCircuit.OpenFor);
+        circuit.TryEnter().ShouldBeTrue();
+        circuit.Abandon();
+        circuit.TryEnter().ShouldBeTrue("a cancelled probe hands over to the next caller");
         circuit.Success();
-        circuit.Failure().ShouldBeFalse("a success resets the count");
+        circuit.IsOpen.ShouldBeFalse();
+        circuit.TryEnter().ShouldBeTrue();
+        circuit.TryEnter().ShouldBeTrue("closed: everyone uses Redis");
+        circuit.Failure().ShouldBeFalse("a success reset the count");
     }
 
     private static StayPeriod Stay(string checkIn, string checkOut) =>

@@ -54,7 +54,9 @@
 - **Redis down:** without current tokens no entry can be trusted, so the search bypasses the cache and reads the database (instead of L1 + DB); `cache_requests_total{result=bypass}`. The circuit breaker (5 failures, 30 s) avoids paying the timeout on every search. Readiness reports Degraded.
 - **Core mode** (no `ConnectionStrings__Redis`): the same code with in-process tokens and HybridCache L1 only, exact for one instance.
 - **Least privilege (T-36):** compose runs Redis with the default user off and one ACL user `booking` limited to `~avail:*` (plus read on HybridCache's `__MSFT_HCT__*` global tag key) and to read/write/connection commands, `-@dangerous` except `INFO`. The client is configured not to need more (no tie-breaker key, no configuration channel, no `CONFIG` / `CLUSTER`); an integration test asserts an empty `ACL LOG`.
-- Room status changes (maintenance) are made outside the API today and are bounded by the 60 s TTL.
+- **Staleness bound** when an invalidation fails (Redis error during the renewal): the L2 TTL with jitter is up to 66 s, and an L1 copy filled from Redis lives up to 11 s more, so about 80 s at most; a successful renewal leaves no stale window. The race "search reads tokens, booking commits and renews, search writes" is safe (the late write lands under the old tokens) and is covered by an integration test.
+- **Half-open circuit:** after the 30 s pause one search probes Redis while the others keep reading the database.
+- Room status changes (maintenance) are made outside the API today and are bounded by the same TTL.
 
 ## Links
 - [Deployment view](../deployment.md) sections 5, 6, 8
