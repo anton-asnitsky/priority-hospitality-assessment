@@ -89,9 +89,40 @@ public static class AuditProjection
                     Json),
                 CorrelationId = correlationId,
             },
+            BookingUpdated updated => new AuditLogEntry
+            {
+                Action = AuditActions.Updated,
+                EntityType = AuditEntityTypes.Booking,
+                EntityId = updated.BookingId.ToString(),
+                UserId = userId,
+                Timestamp = updated.OccurredAt,
+                Changes = JsonSerializer.Serialize(ChangedFields(updated.Previous, updated.Current), Json),
+                CorrelationId = correlationId,
+            },
             _ => throw new NotSupportedException($"No audit projection for {domainEvent.GetType().Name}."),
         };
     }
+
+    /// <summary>Only the fields that changed, each as <c>{ "from": ..., "to": ... }</c> (R-14 "changes").</summary>
+    private static Dictionary<string, object> ChangedFields(BookingStay previous, BookingStay current)
+    {
+        var changes = new Dictionary<string, object>(StringComparer.Ordinal);
+        Add(changes, "roomId", previous.RoomId, current.RoomId);
+        Add(changes, "checkIn", Date(previous.CheckIn), Date(current.CheckIn));
+        Add(changes, "checkOut", Date(previous.CheckOut), Date(current.CheckOut));
+        Add(changes, "totalAmount", previous.TotalAmount, current.TotalAmount);
+        return changes;
+
+        static void Add<T>(Dictionary<string, object> changes, string field, T from, T to)
+        {
+            if (!EqualityComparer<T>.Default.Equals(from, to))
+            {
+                changes[field] = new { from, to };
+            }
+        }
+    }
+
+    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
 
 /// <summary>Values of <c>AuditLog.Action</c> (R-14).</summary>

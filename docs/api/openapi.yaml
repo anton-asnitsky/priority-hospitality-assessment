@@ -297,7 +297,8 @@ paths:
       description: |
         Full replacement of the stay (`roomId`, `checkIn`, `checkOut`). Availability is re-checked
         excluding this booking; the total is recalculated. Only `Confirmed` bookings whose stay has
-        not started can be changed. Writes an AuditLog `Updated` entry.
+        not started can be changed: check-in is today or later in the hotel's time zone (D-09).
+        The guest cannot be changed. Writes an AuditLog `Updated` entry with the changed fields.
       requestBody:
         required: true
         content:

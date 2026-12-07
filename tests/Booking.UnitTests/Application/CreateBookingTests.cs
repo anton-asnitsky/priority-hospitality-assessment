@@ -1,14 +1,9 @@
-using Booking.Application;
-using Booking.Application.Abstractions;
 using Booking.Application.Bookings;
-using Booking.Application.Pricing;
 using Booking.Application.Security;
 using Booking.Application.Validation;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
 using Booking.Domain.Rooms;
-using Microsoft.Extensions.DependencyInjection;
-using BookingEntity = Booking.Domain.Bookings.Booking;
 
 namespace Booking.UnitTests.Application;
 
@@ -22,7 +17,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Guest_books_for_themself_at_the_quoted_price()
     {
-        var store = new FakeStore();
+        var store = new FakeBookingStore(Guest1, Guest2);
 
         var result = await HandleAsync(store, User(UserRole.Guest, Guest1), Valid);
 
@@ -42,7 +37,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Guest_naming_another_guest_is_forbidden()
     {
-        var store = new FakeStore();
+        var store = new FakeBookingStore(Guest1, Guest2);
 
         var result = await HandleAsync(store, User(UserRole.Guest, Guest1), Valid with { GuestId = Guest2 });
 
@@ -53,7 +48,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Guest_may_repeat_their_own_id()
     {
-        var result = await HandleAsync(new FakeStore(), User(UserRole.Guest, Guest1), Valid with { GuestId = Guest1 });
+        var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(UserRole.Guest, Guest1), Valid with { GuestId = Guest1 });
 
         result.IsSuccess.ShouldBeTrue();
     }
@@ -63,7 +58,7 @@ public class CreateBookingTests
     [InlineData(UserRole.Admin)]
     public async Task Staff_book_for_an_existing_guest(UserRole role)
     {
-        var result = await HandleAsync(new FakeStore(), User(role, null), Valid with { GuestId = Guest2 });
+        var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(role, null), Valid with { GuestId = Guest2 });
 
         result.Value.GuestId.ShouldBe(Guest2);
     }
@@ -71,7 +66,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Staff_must_name_a_guest()
     {
-        var result = await HandleAsync(new FakeStore(), User(UserRole.Staff, null), Valid);
+        var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(UserRole.Staff, null), Valid);
 
         result.Error.ShouldBeOfType<ValidationError>().Errors.ShouldHaveSingleItem().Field.ShouldBe("guestId");
     }
@@ -79,7 +74,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Staff_naming_an_unknown_guest_get_404()
     {
-        var result = await HandleAsync(new FakeStore(), User(UserRole.Staff, null), Valid with { GuestId = Guid.CreateVersion7() });
+        var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(UserRole.Staff, null), Valid with { GuestId = Guid.CreateVersion7() });
 
         result.Error.ShouldBe(BookingErrors.GuestNotFound);
     }
@@ -87,7 +82,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Unknown_room_is_not_found()
     {
-        var result = await HandleAsync(new FakeStore(), User(UserRole.Guest, Guest1), Valid with { RoomId = 99 });
+        var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(UserRole.Guest, Guest1), Valid with { RoomId = 99 });
 
         result.Error.ShouldBe(BookingErrors.RoomNotFound);
     }
@@ -95,7 +90,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Room_in_maintenance_is_unavailable()
     {
-        var result = await HandleAsync(new FakeStore(), User(UserRole.Guest, Guest1), Valid with { RoomId = 12 });
+        var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(UserRole.Guest, Guest1), Valid with { RoomId = 12 });
 
         result.Error.Code.ShouldBe("room_unavailable");
     }
@@ -103,7 +98,7 @@ public class CreateBookingTests
     [Fact]
     public async Task Invalid_dates_never_reach_the_store()
     {
-        var store = new FakeStore();
+        var store = new FakeBookingStore(Guest1, Guest2);
 
         var result = await HandleAsync(store, User(UserRole.Guest, Guest1), Valid with { CheckOut = Valid.CheckIn });
 
@@ -111,61 +106,8 @@ public class CreateBookingTests
         store.Saves.ShouldBe(0);
     }
 
-    private static async Task<Result<BookingDto>> HandleAsync(FakeStore store, ICurrentUser user, CreateBooking command)
-    {
-        await using var provider = new ServiceCollection()
-            .AddApplication()
-            .AddSingleton<IHotelClock>(new FixedHotelClock(Today))
-            .AddSingleton(user)
-            .AddSingleton<IPricingProvider>(new FlatPricing())
-            .AddSingleton<IBookingRepository>(store)
-            .AddSingleton<IReferenceData>(store)
-            .AddSingleton<IUnitOfWork>(store)
-            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        await using var scope = provider.CreateAsyncScope();
-        var handler = scope.ServiceProvider.GetRequiredService<ICommandHandler<CreateBooking, BookingDto>>();
-        return await handler.HandleAsync(command, TestContext.Current.CancellationToken);
-    }
+    private static Task<Result<BookingDto>> HandleAsync(FakeBookingStore store, ICurrentUser user, CreateBooking command) =>
+        BookingHarness.HandleAsync<CreateBooking>(store, user, Today, command);
 
     private static FakeUser User(UserRole role, Guid? guestId) => new(role, guestId);
-
-    private sealed record FakeUser(UserRole? Role, Guid? GuestId) : ICurrentUser
-    {
-        public bool IsAuthenticated => true;
-
-        public Guid? UserId { get; } = Guid.CreateVersion7();
-    }
-
-    private sealed class FlatPricing : IPricingProvider
-    {
-        public Task<PriceQuote> QuoteAsync(RoomType roomType, StayPeriod stay, CancellationToken cancellationToken) =>
-            Task.FromResult(new PriceQuote(100m, 100m * stay.Nights, "USD"));
-    }
-
-    private sealed class FakeStore : IBookingRepository, IReferenceData, IUnitOfWork
-    {
-        private readonly Dictionary<int, Room> _rooms = new()
-        {
-            [6] = new Room(6, "202", RoomType.Deluxe),
-            [12] = new Room(12, "304", RoomType.Suite, RoomStatus.Maintenance),
-        };
-
-        public List<BookingEntity> Added { get; } = [];
-
-        public int Saves { get; private set; }
-
-        public void Add(BookingEntity booking) => Added.Add(booking);
-
-        public Task<Room?> FindRoomAsync(int roomId, CancellationToken cancellationToken) =>
-            Task.FromResult(_rooms.GetValueOrDefault(roomId));
-
-        public Task<bool> GuestExistsAsync(Guid guestId, CancellationToken cancellationToken) =>
-            Task.FromResult(guestId == Guest1 || guestId == Guest2);
-
-        public Task SaveChangesAsync(CancellationToken cancellationToken)
-        {
-            Saves++;
-            return Task.CompletedTask;
-        }
-    }
 }

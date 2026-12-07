@@ -1,0 +1,81 @@
+using Booking.Application;
+using Booking.Application.Abstractions;
+using Booking.Application.Bookings;
+using Booking.Application.Pricing;
+using Booking.Application.Security;
+using Booking.Domain.Bookings;
+using Booking.Domain.Common;
+using Booking.Domain.Rooms;
+using Microsoft.Extensions.DependencyInjection;
+using BookingEntity = Booking.Domain.Bookings.Booking;
+
+namespace Booking.UnitTests.Application;
+
+/// <summary>Runs a booking use case through the real DI wiring (validation decorator included) with fakes behind the ports.</summary>
+internal static class BookingHarness
+{
+    public static async Task<Result<BookingDto>> HandleAsync<TCommand>(FakeBookingStore store, ICurrentUser user, DateOnly today, TCommand request)
+        where TCommand : notnull
+    {
+        await using var provider = new ServiceCollection()
+            .AddApplication()
+            .AddSingleton<IHotelClock>(new FixedHotelClock(today))
+            .AddSingleton(user)
+            .AddSingleton<IPricingProvider>(new FlatPricing())
+            .AddSingleton<IBookingRepository>(store)
+            .AddSingleton<IReferenceData>(store)
+            .AddSingleton<IUnitOfWork>(store)
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        return services.GetService<ICommandHandler<TCommand, BookingDto>>() is { } command
+            ? await command.HandleAsync(request, TestContext.Current.CancellationToken)
+            : await services.GetRequiredService<IQueryHandler<TCommand, BookingDto>>().HandleAsync(request, TestContext.Current.CancellationToken);
+    }
+}
+
+internal sealed record FakeUser(UserRole? Role, Guid? GuestId) : ICurrentUser
+{
+    public bool IsAuthenticated => true;
+
+    public Guid? UserId { get; } = Guid.CreateVersion7();
+}
+
+/// <summary>$100 per night in every room type.</summary>
+internal sealed class FlatPricing : IPricingProvider
+{
+    public Task<PriceQuote> QuoteAsync(RoomType roomType, StayPeriod stay, CancellationToken cancellationToken) =>
+        Task.FromResult(new PriceQuote(100m, 100m * stay.Nights, "USD"));
+}
+
+/// <summary>Rooms 6 (Deluxe, "202"), 7 (Deluxe, "203") and 12 (Suite, in maintenance); the given guests exist.</summary>
+internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepository, IReferenceData, IUnitOfWork
+{
+    private readonly Dictionary<int, Room> _rooms = new()
+    {
+        [6] = new Room(6, "202", RoomType.Deluxe),
+        [7] = new Room(7, "203", RoomType.Deluxe),
+        [12] = new Room(12, "304", RoomType.Suite, RoomStatus.Maintenance),
+    };
+
+    public List<BookingEntity> Added { get; } = [];
+
+    public int Saves { get; private set; }
+
+    public void Add(BookingEntity booking) => Added.Add(booking);
+
+    public Task<BookingEntity?> FindAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        Task.FromResult(Added.SingleOrDefault(b => b.Id == bookingId));
+
+    public Task<Room?> FindRoomAsync(int roomId, CancellationToken cancellationToken) =>
+        Task.FromResult(_rooms.GetValueOrDefault(roomId));
+
+    public Task<bool> GuestExistsAsync(Guid guestId, CancellationToken cancellationToken) =>
+        Task.FromResult(guests.Contains(guestId));
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        Saves++;
+        return Task.CompletedTask;
+    }
+}

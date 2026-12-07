@@ -60,4 +60,54 @@ public class BookingTests
         booking.ClearDomainEvents();
         booking.DomainEvents.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Change_updates_the_stay_and_raises_booking_updated()
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+        booking.ClearDomainEvents();
+        var later = Now.AddDays(1);
+        var newStay = StayPeriod.Create(new DateOnly(2027, 1, 11), new DateOnly(2027, 1, 15)).Value;
+
+        booking.Change(7, newStay, 400.004m, new DateOnly(2026, 12, 8), later).IsSuccess.ShouldBeTrue();
+
+        booking.RoomId.ShouldBe(7);
+        booking.Stay.ShouldBe(newStay);
+        booking.TotalAmount.ShouldBe(400m);
+        booking.UpdatedAt.ShouldBe(later);
+        booking.CreatedAt.ShouldBe(Now);
+        booking.DomainEvents.ShouldHaveSingleItem().ShouldBe(new BookingUpdated(
+            booking.Id, GuestId, new BookingStay(6, Stay.CheckIn, Stay.CheckOut, 300m), new BookingStay(7, newStay.CheckIn, newStay.CheckOut, 400m), later));
+    }
+
+    [Fact]
+    public void Unchanged_stay_records_nothing()
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+        booking.ClearDomainEvents();
+
+        booking.Change(6, Stay, 300m, new DateOnly(2026, 12, 8), Now.AddDays(1)).IsSuccess.ShouldBeTrue();
+
+        booking.DomainEvents.ShouldBeEmpty();
+        booking.UpdatedAt.ShouldBe(Now);
+    }
+
+    [Theory]
+    [InlineData(2027, 1, 9, true)]
+    [InlineData(2027, 1, 10, true)]
+    [InlineData(2027, 1, 11, false)]
+    public void Stay_can_be_changed_until_its_first_night_has_passed(int year, int month, int day, bool modifiable)
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+        var today = new DateOnly(year, month, day);
+
+        booking.IsModifiable(today).ShouldBe(modifiable);
+        var result = booking.Change(6, StayPeriod.Create(Stay.CheckIn, Stay.CheckOut.AddDays(1)).Value, 400m, today, Now);
+        result.IsSuccess.ShouldBe(modifiable);
+        if (!modifiable)
+        {
+            result.Error.ShouldBe(BookingDomainErrors.NotModifiable);
+            booking.TotalAmount.ShouldBe(300m);
+        }
+    }
 }

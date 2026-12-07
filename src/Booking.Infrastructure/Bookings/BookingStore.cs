@@ -11,6 +11,9 @@ public sealed class BookingStore(BookingDbContext db) : IBookingRepository, IRef
 {
     public void Add(BookingEntity booking) => db.Bookings.Add(booking);
 
+    public Task<BookingEntity?> FindAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        db.Bookings.SingleOrDefaultAsync(b => b.Id == bookingId, cancellationToken);
+
     public Task<Room?> FindRoomAsync(int roomId, CancellationToken cancellationToken) =>
         db.Rooms.AsNoTracking().SingleOrDefaultAsync(r => r.Id == roomId, cancellationToken);
 
