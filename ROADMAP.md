@@ -77,7 +77,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-50 | API Gateway (YARP) | Could | 1 | 2026-12-07 | 2026-12-07 | 0.67 | DevOps | [#29](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/29) | ✅ |
 | F-51 | Redis caching for availability | Could | 1 | 2026-12-07 | 2026-12-07 | 0.57 | Dev | [#30](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/30) | ✅ |
-| F-52 | Notification service via RabbitMQ + mock SMTP | Could | 2 | 2026-12-07 | | | Dev | [#31](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/31) | 🟨 |
+| F-52 | Notification service via RabbitMQ + mock SMTP | Could | 2 | 2026-12-07 | 2026-12-07 | 2.16 | Dev | [#31](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/31) | ✅ |
 | F-53 | Pricing microservice (dynamic: occupancy / season) | Could | 2 | | | | Dev | [#39](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/39) | ⬜ |
 | F-54 | Event-sourced audit trail (event store) | Could | 2 | | | | DBA | [#40](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/40) | ⬜ |
 | F-55 | CQRS: separate read / write models | Could | 2 | | | | Dev | [#41](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/41) | ⬜ |
@@ -147,3 +147,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-46 search rate limit merged (PR #88): 30 searches/min per IP or 60 per user, 429 + `Retry-After`; booking-api trusts `X-Forwarded-For` only from the frontend's fixed address, so per-IP limits (search and sign-in) count browsers; Retry countdown in the SPA. **M4 complete** |
 | 2026-12-07 | F-50 API gateway merged (PR #89): YARP as the single entry point in full mode (`deploy/full.env`), ES256 tokens with an internal JWKS, edge CORS, rate limits and token pre-check; security review findings fixed, RR-18 accepted by Anton |
 | 2026-12-07 | F-51 availability cache merged (PR #90): HybridCache + Redis with per-month generation tokens (tag invalidation is not cross-instance, ADR 0013 fallback), invalidated after each booking commit; Redis outage = search from the database, readiness Degraded |
+| 2026-12-07 | F-52 notifications merged in four parts (PRs #91-#94): transactional outbox to RabbitMQ, `Idempotency-Key` on booking creation, internal guest-contact API with client-credentials service tokens, and the notification-worker (quorum queues, 10s/1m/5m retry tiers, dead-letter queue, inbox idempotency) sending EN+HE e-mails to Mailpit; RR-19 accepted by Anton, T-42 Mailpit residual proposed |
