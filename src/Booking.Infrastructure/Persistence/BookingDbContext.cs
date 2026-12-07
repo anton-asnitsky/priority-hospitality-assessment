@@ -1,5 +1,6 @@
 using Booking.Domain.Guests;
 using Booking.Domain.Rooms;
+using Booking.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using BookingEntity = Booking.Domain.Bookings.Booking;
 
@@ -18,6 +19,9 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
     public DbSet<BookingEntity> Bookings => Set<BookingEntity>();
 
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+
+    /// <summary>F-52: integration events waiting for the relay (ADR 0006).</summary>
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

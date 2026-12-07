@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F-52 (ADR 0019): the booking integration events as hand-written records, shared with consumers.
+       Plain records only, no dependencies: the JSON Schemas in docs/architecture/events are the source of truth
+       and a contract test checks these records against them. -->
+</Project>

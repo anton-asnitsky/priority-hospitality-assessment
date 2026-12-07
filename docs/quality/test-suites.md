@@ -6,7 +6,7 @@ says how to run each suite. Coverage numbers live in [coverage.md](coverage.md).
 ## API integration tests
 
 `tests/Booking.IntegrationTests` drives the real API with `WebApplicationFactory` against a real
-PostgreSQL 18 (Testcontainers; Redis 8 for the cache tests), migrated by EF Core, connecting as the least-privilege `booking_app`
+PostgreSQL 18 (Testcontainers; Redis 8 for the cache tests, RabbitMQ 4.4 for the outbox tests), migrated by EF Core, connecting as the least-privilege `booking_app`
 role. No in-memory provider is used anywhere.
 
 | Endpoint | Happy path | Negative cases | Test class |
@@ -19,6 +19,7 @@ role. No in-memory provider is used anywhere.
 | `GET /api/guests/{id}/bookings` | Newest check-in first, status filter, paging; guest reads own history | Other guest 403, unknown guest 404 for staff, anonymous 401, invalid query values | `Guests/GuestBookingsEndpointTests` |
 | `GET /api/audit-log` | Admin reads one booking's trail newest first (create, staff change, cancel) with actors and changes; paging and time window; no personal data in the log | Staff and guests 403, anonymous 401, invalid filters as field errors | `Audit/AuditLogEndpointTests` |
 | Availability cache (F-51) | A result cached by one instance is served by another from Redis; a booking or cancellation on one instance shows on the other at once; moving a booking refreshes its old and new months only; a search that read the old state while a booking committed cannot cache it; core mode caches in memory | Redis paused: search and booking still work, readiness `Degraded`; Redis holds only `avail:v1` keys; the ACL user is never denied a command; compose runs the tested Redis arguments | `Rooms/AvailabilityCacheTests`, `Rooms/RedisComposeTests` (+ `scripts/cache-smoke.sh` on the compose stack) |
+| Integration events (F-52) | Create, change and cancel publish `booking-created.v1`, `booking-dates-changed.v1`, `booking-cancelled.v1` to `booking.events` through the outbox with `streamVersion` 1-2-3, `message-id` = `eventId`, persistent delivery, correlation id and `traceparent`, each valid against its JSON Schema in `docs/architecture/events` (ADR 0019); `outbox_claim` leases disjoint batches oldest first and skips rows another relay has locked | No personal data on the wire; an unroutable message stays in the outbox with a backoff and readiness `Degraded`; the `booking` broker user cannot declare other exchanges or any queue; without `RabbitMq:Host` nothing is enqueued; RabbitMQ runs from the committed `deploy/rabbitmq` files | `Messaging/OutboxTests` on Testcontainers RabbitMQ 4.4 (+ `scripts/messaging-smoke.sh` on the compose stack, broker outage included) |
 | Search rate limit (F-46) | 30 anonymous searches pass, signed-in users get their own bucket of 60, other endpoints unaffected | 429 `rate_limited` + `Retry-After` + problem+json; behind the trusted proxy each browser has its own bucket; a forwarded address from an untrusted peer or a client-added hop is ignored; rejection logged with a hashed client | `Rooms/AvailabilityRateLimitTests` (+ `scripts/rate-limit-smoke.sh` on the compose stack) |
 | `POST /api/auth/token` (mock auth) | Short-lived token per demo user, no personal data | One generic 401, missing fields, sixth attempt per window 429 + `Retry-After` | `Auth/TokenEndpointTests` |
 

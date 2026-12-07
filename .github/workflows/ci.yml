@@ -311,6 +311,11 @@ jobs:
       - name: Availability cache in full mode (F-51)
         # Redis entry per search, invalidation on booking and cancel, and a Redis outage (search 200, ready Degraded).
         run: sh scripts/cache-smoke.sh
+      - name: Integration events in full mode (F-52)
+        # Messaging stays off in deploy/full.env until the notification worker owns the queues; switch it on here.
+        run: |
+          RABBITMQ_HOST=rabbitmq docker compose --env-file deploy/full.env up -d --wait --wait-timeout 120 booking-api
+          sh scripts/messaging-smoke.sh
       - name: Availability search rate limit through the frontend (F-46)
         # Last of the browser-path checks: it spends this runner's search budget for a minute.
         run: sh scripts/rate-limit-smoke.sh
@@ -327,7 +332,7 @@ jobs:
           echo "ready 503 while db was down, live stayed 200, ready recovered"
       - name: Containers run as non-root
         run: |
-          for service in booking-api frontend gateway redis; do
+          for service in booking-api frontend gateway redis rabbitmq; do
             uid=$(docker compose exec -T "$service" id -u)
             echo "$service runs as uid $uid"
             [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }
@@ -337,7 +342,8 @@ jobs:
         run: docker compose --profile full logs --no-color
       - name: Stop the stack
         if: ${{ always() }}
-        run: docker compose --profile full down -v
+        # Every profile: a plain `down` leaves profiled services and their networks behind.
+        run: docker compose --profile "*" down -v
 
   security-scan:
     name: security-scan

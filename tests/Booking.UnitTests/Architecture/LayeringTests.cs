@@ -19,9 +19,12 @@ public class LayeringTests
                 "Booking.Application",
                 "Booking.Infrastructure",
                 "Booking.Api",
+                "Booking.Contracts",
+                "BuildingBlocks",
                 "Microsoft.EntityFrameworkCore",
                 "Microsoft.AspNetCore",
-                "Microsoft.Extensions")
+                "Microsoft.Extensions",
+                "RabbitMQ.Client")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));
@@ -38,7 +41,10 @@ public class LayeringTests
                 "Microsoft.EntityFrameworkCore",
                 "Npgsql",
                 "Microsoft.AspNetCore",
-                "RabbitMQ.Client")
+                "RabbitMQ.Client",
+                // F-52: wire contracts and the messaging layer are adapters' business (ADR 0006).
+                "Booking.Contracts",
+                "BuildingBlocks")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));
@@ -58,7 +64,8 @@ public class LayeringTests
     [Theory]
     [InlineData("Booking.Domain", new string[0])]
     [InlineData("Booking.Application", new[] { "Booking.Domain" })]
-    [InlineData("Booking.Infrastructure", new[] { "Booking.Application", "Booking.Domain" })]
+    [InlineData("Booking.Infrastructure", new[] { "Booking.Application", "Booking.Domain", "Booking.Contracts" })]
+    [InlineData("Booking.Contracts", new string[0])]
     public void Project_references_follow_the_dependency_rule(string assemblyName, string[] allowed)
     {
         var assembly = Assembly.Load(assemblyName);

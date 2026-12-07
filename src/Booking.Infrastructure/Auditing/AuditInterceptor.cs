@@ -5,6 +5,7 @@ using Booking.Application.Abstractions;
 using Booking.Application.Security;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
+using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -15,33 +16,46 @@ namespace Booking.Infrastructure.Auditing;
 /// F-18 (R-14, ADR 0007): turns the domain events of tracked aggregates into <see cref="AuditLogEntry"/> rows
 /// inside the same <c>SaveChanges</c>, so the change and its audit row commit or roll back together.
 /// Events are cleared once projected: the rows stay Added, so a retried save (deadlock retry) writes them once.
+/// F-52: with messaging on, the same events become outbox rows in the same save (<see cref="OutboxWriter"/>).
 /// </summary>
-public sealed class AuditInterceptor(ICurrentUser? currentUser, ICorrelationContext? correlation = null) : SaveChangesInterceptor
+public sealed class AuditInterceptor(
+    ICurrentUser? currentUser,
+    ICorrelationContext? correlation = null,
+    OutboxWriter? outbox = null) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         ArgumentNullException.ThrowIfNull(eventData);
-        AddAuditRows(eventData.Context);
+        if (eventData.Context is { } context)
+        {
+            var pending = AddAuditRows(context);
+            outbox?.Enqueue(context, pending);
+        }
+
         return base.SavingChanges(eventData, result);
     }
 
-    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(eventData);
-        AddAuditRows(eventData.Context);
-        return base.SavingChangesAsync(eventData, result, cancellationToken);
-    }
-
-    private void AddAuditRows(DbContext? context)
-    {
-        if (context is null)
+        if (eventData.Context is { } context)
         {
-            return;
+            var pending = AddAuditRows(context);
+            if (outbox is not null)
+            {
+                // F-52: the integration events join the same transaction as the change and its audit rows (ADR 0006).
+                await outbox.EnqueueAsync(context, pending, cancellationToken);
+            }
         }
 
+        return await base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    private List<PendingEvents> AddAuditRows(DbContext context)
+    {
         var aggregates = context.ChangeTracker.Entries<IHasDomainEvents>()
             .Select(entry => entry.Entity)
             .Where(aggregate => aggregate.DomainEvents.Count > 0)
@@ -49,15 +63,20 @@ public sealed class AuditInterceptor(ICurrentUser? currentUser, ICorrelationCont
         var userId = currentUser?.UserId?.ToString();
         // The request's X-Correlation-ID (F-42); the trace id outside a request (tools, tests).
         var correlationId = correlation?.CorrelationId ?? Activity.Current?.TraceId.ToString();
+        var pending = new List<PendingEvents>(aggregates.Count);
         foreach (var aggregate in aggregates)
         {
-            foreach (var domainEvent in aggregate.DomainEvents)
+            var events = aggregate.DomainEvents.ToList();
+            foreach (var domainEvent in events)
             {
                 context.Add(AuditProjection.ToEntry(domainEvent, userId, correlationId));
             }
 
+            pending.Add(new PendingEvents(aggregate, events));
             aggregate.ClearDomainEvents();
         }
+
+        return pending;
     }
 }
 

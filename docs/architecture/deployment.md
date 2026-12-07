@@ -97,7 +97,7 @@ All .NET services listen on container port **8080** as a non-root user (the .NET
 | `frontend` | `frontend` (`nginxinc/nginx-unprivileged:1.31-alpine`) | 8080 | `127.0.0.1:3000` (F-40: loopback, because the demo signing key and credentials are public defaults) | edge | *(core)* | M2, F-40 |
 | `gateway` | `gateway` (YARP, `aspnet:10.0-alpine-extra`, the booking-api base) | 8080 | `127.0.0.1:8080` | edge (fixed address `GATEWAY_EDGE_IP`; observability joins with F-64) | `gateway`, `full` | M5 F-50 |
 | `redis` | `redis:8-alpine` (`maxmemory 96mb`, `allkeys-lru`) | 6379 | - | internal | `cache`, `full` | M5 F-51 |
-| `rabbitmq` | `rabbitmq:4-management-alpine` | 5672, 15672, 15692 | `127.0.0.1:15672` | internal, observability | `messaging`, `full` | M5 F-52 |
+| `rabbitmq` | `rabbitmq:4.4.1-management-alpine` (F-52) | 5672, 15672, 15692 | `127.0.0.1:15672` | internal, observability | `messaging`, `full` | M5 F-52 |
 | `notification-worker` | `notification-worker` (`aspnet:10.0-alpine`) | 8080 (health only) | - | internal, observability | `messaging`, `full` | M5 F-52 |
 | `mailpit` | `axllent/mailpit` | 1025, 8025 | `127.0.0.1:8025` | internal | `messaging`, `full` | M5 F-52 |
 | `pricing-api` | `pricing-api` (`aspnet:10.0-alpine`) | 8080 | - | internal, observability | `pricing`, `full` | M5 F-53 |
@@ -129,7 +129,7 @@ In the cloud the same split is enforced by subnets and security groups (section 
 
 | Volume | Service | Content | Lifecycle |
 |--------|---------|---------|-----------|
-| `pgdata` | db | PostgreSQL data | Persistent; `docker compose down -v` resets the demo |
+| `pgdata` | db | PostgreSQL data | Persistent; `docker compose --profile "*" down -v` resets the demo |
 | `rabbitmq-data` | rabbitmq | Durable queues | Persistent |
 | bind `./observability/data` (rw) | otel-collector | `traces.jsonl`, `metrics.jsonl`, `logs.jsonl` (OTLP JSON lines) and their rotated backups | Git-ignored; rotated by the file exporter (20 MB, 14 files, **14 days** per signal); deleted with `rm -rf observability/data/*`. Directory mode 0700; on Linux the collector runs as the host user (`OTELCOL_USER=$(id -u):$(id -g)` in `.env`) so the bind mount is writable |
 | bind `./db/init` (ro) | db | `01-create-databases.sh`: per-service databases + least-privilege users from env | Read-only |
@@ -149,7 +149,7 @@ Redis has no volume on purpose. It is a cache, and starting cold is a valid stat
 | gateway | `wget -qO- http://localhost:8080/health/live` | Gateway health does not include downstreams, to avoid cascading restarts. YARP active health checks probe each upstream's `/health/ready` instead. |
 | frontend | `wget -qO- http://localhost:8080/healthz` | Static 200 from nginx |
 | redis | `redis-cli ping` | - |
-| rabbitmq | `rabbitmq-diagnostics -q ping` | - |
+| rabbitmq | `rabbitmq-diagnostics -q check_port_connectivity` (F-52: AMQP and management listeners accept connections) | - |
 | mailpit | image built-in `HEALTHCHECK` | - |
 | otel-collector | none (distroless); `health_check` extension on :13133 for cloud | - |
 

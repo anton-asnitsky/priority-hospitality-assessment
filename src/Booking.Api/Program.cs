@@ -9,6 +9,7 @@ using Booking.Application.Abstractions;
 using Booking.Infrastructure;
 using Booking.Infrastructure.Caching;
 using Booking.Infrastructure.Health;
+using Booking.Infrastructure.Messaging;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -46,6 +47,12 @@ if (CachingSetup.UsesRedis(builder.Configuration))
     // Degraded, never Unhealthy: without Redis the search is slower but correct (ADR 0013, P5).
     builder.Services.AddHealthChecks().AddCheck<RedisCacheHealthCheck>(
         RedisCacheHealthCheck.Name, failureStatus: HealthStatus.Degraded, tags: ["ready"], timeout: TimeSpan.FromSeconds(1));
+}
+if (MessagingSetup.UsesMessaging(builder.Configuration))
+{
+    // Degraded, never Unhealthy: events wait in the outbox while RabbitMQ is down (ADR 0006, P5).
+    builder.Services.AddHealthChecks().AddCheck<OutboxRelayHealthCheck>(
+        OutboxRelayHealthCheck.Name, failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 }
 
 var app = builder.Build();

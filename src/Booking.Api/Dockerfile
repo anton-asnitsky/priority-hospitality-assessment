@@ -11,6 +11,8 @@ WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY src/Booking.Domain/Booking.Domain.csproj src/Booking.Domain/packages.lock.json src/Booking.Domain/
 COPY src/Booking.Application/Booking.Application.csproj src/Booking.Application/packages.lock.json src/Booking.Application/
+COPY src/Booking.Contracts/Booking.Contracts.csproj src/Booking.Contracts/packages.lock.json src/Booking.Contracts/
+COPY src/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj src/BuildingBlocks.Messaging/packages.lock.json src/BuildingBlocks.Messaging/
 COPY src/Booking.Infrastructure/Booking.Infrastructure.csproj src/Booking.Infrastructure/packages.lock.json src/Booking.Infrastructure/
 COPY src/Booking.Api/Booking.Api.csproj src/Booking.Api/packages.lock.json src/Booking.Api/
 RUN dotnet restore src/Booking.Api/Booking.Api.csproj --locked-mode
