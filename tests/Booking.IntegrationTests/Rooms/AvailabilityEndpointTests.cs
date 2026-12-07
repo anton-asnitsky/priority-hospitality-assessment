@@ -1,0 +1,190 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Booking.Domain.Bookings;
+using Booking.Domain.Rooms;
+using Booking.Infrastructure.Persistence;
+using Booking.IntegrationTests.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using BookingEntity = Booking.Domain.Bookings.Booking;
+
+namespace Booking.IntegrationTests.Rooms;
+
+/// <summary>F-12 against PostgreSQL through the API, connected as <c>booking_app</c> (ADR 0018 rule 8).</summary>
+[Collection(PostgresTestGroup.Name)]
+public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+    private readonly BookingApiFactory _factory = new(database);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _factory.Dispose();
+
+    [Fact]
+    public async Task Free_rooms_are_listed_with_their_price()
+    {
+        using var client = _factory.CreateClient();
+
+        var result = await SearchAsync(client, D(50), D(53));
+
+        result.GetProperty("checkIn").GetString().ShouldBe(D(50));
+        result.GetProperty("checkOut").GetString().ShouldBe(D(53));
+        result.GetProperty("nights").GetInt32().ShouldBe(3);
+        result.GetProperty("currency").GetString().ShouldBe("USD");
+        var rooms = result.GetProperty("rooms").EnumerateArray().ToList();
+        rooms.Count.ShouldBe(12);
+        var first = rooms[0];
+        first.GetProperty("roomId").GetInt32().ShouldBe(1);
+        first.GetProperty("roomNumber").GetString().ShouldBe("101");
+        first.GetProperty("roomType").GetString().ShouldBe("Standard");
+        first.GetProperty("nightlyRate").GetRawText().ShouldBe("100.00");
+        first.GetProperty("totalPrice").GetRawText().ShouldBe("300.00");
+    }
+
+    [Fact]
+    public async Task Overlapping_bookings_block_and_touching_ones_do_not()
+    {
+        await AddBookingAsync(roomId: 1, D(90), D(93));   // overlaps the search
+        await AddBookingAsync(roomId: 2, D(88), D(90));   // ends on check-in: free
+        await AddBookingAsync(roomId: 3, D(93), D(95));   // starts on check-out: free
+        await AddBookingAsync(roomId: 4, D(81), D(108));   // covers the search
+        var cancelled = await AddBookingAsync(roomId: 5, D(91), D(92));
+        await CancelAsync(cancelled);
+        using var client = _factory.CreateClient();
+
+        var result = await SearchAsync(client, D(90), D(93));
+
+        RoomIds(result).ShouldBe([2, 3, 5, 6, 7, 8, 9, 10, 11, 12]);
+    }
+
+    [Fact]
+    public async Task Rooms_out_of_service_are_not_offered()
+    {
+        await SetRoomStatusAsync(12, RoomStatus.Maintenance);
+        try
+        {
+            using var client = _factory.CreateClient();
+
+            var result = await SearchAsync(client, D(130), D(131));
+
+            RoomIds(result).ShouldNotContain(12);
+            RoomIds(result).Count.ShouldBe(11);
+        }
+        finally
+        {
+            await SetRoomStatusAsync(12, RoomStatus.Active);
+        }
+    }
+
+    [Fact]
+    public async Task No_free_room_is_an_empty_list()
+    {
+        for (var roomId = 1; roomId <= 12; roomId++)
+        {
+            await AddBookingAsync(roomId, D(170), D(172));
+        }
+
+        using var client = _factory.CreateClient();
+
+        var result = await SearchAsync(client, D(171), D(172));
+
+        result.GetProperty("rooms").GetArrayLength().ShouldBe(0);
+        result.GetProperty("currency").GetString().ShouldBe("USD");
+    }
+
+    [Theory]
+    [InlineData("checkout=2032-01-13", "checkIn", "required")]
+    [InlineData("checkin=2032-01-10", "checkOut", "required")]
+    [InlineData("checkin=10/01/2032&checkout=2032-01-13", "checkIn", "invalid_format")]
+    [InlineData("checkin=2032-01-10&checkout=2032-01-10", "checkOut", "checkout_after_checkin")]
+    [InlineData("checkin=2032-01-10&checkout=2032-02-10", "checkOut", "max_stay_exceeded")]
+    [InlineData("checkin=2020-01-10&checkout=2020-01-12", "checkIn", "checkin_in_past")]
+    [InlineData("checkin=2032-01-10&checkin=2032-01-11&checkout=2032-01-13", "checkIn", "invalid_format")]
+    [InlineData("checkin=2032-01-10&checkout=2032-01-12", "checkIn", "checkin_too_far")]
+    public async Task Invalid_dates_are_field_errors(string query, string field, string code)
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?{query}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe("validation_failed");
+        problem.GetProperty("errorCodes").GetProperty(field).EnumerateArray().Select(c => c.GetString()).ShouldContain(code);
+    }
+
+    [Fact]
+    public async Task Search_is_anonymous()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?checkin={D(210)}&checkout={D(211)}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData("/api/rooms")]
+    [InlineData("/api/rooms/availability/x")]
+    [InlineData("/api/bookings")]
+    public async Task Only_the_search_itself_is_anonymous(string path)
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>A date <paramref name="days"/> after today, inside the 18-month booking horizon.</summary>
+    private static string D(int days) =>
+        DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static async Task<JsonElement> SearchAsync(HttpClient client, string checkIn, string checkOut)
+    {
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?checkin={checkIn}&checkout={checkOut}", UriKind.Relative), Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    private static List<int> RoomIds(JsonElement result) =>
+        [.. result.GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("roomId").GetInt32())];
+
+    private async Task<BookingEntity> AddBookingAsync(int roomId, string checkIn, string checkOut)
+    {
+        var stay = StayPeriod.Create(DateOnly.Parse(checkIn, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(checkOut, System.Globalization.CultureInfo.InvariantCulture)).Value;
+        var booking = BookingEntity.Create(SeedData.DemoGuest1Id, roomId, stay, 100m * stay.Nights, Now);
+        await using var context = database.CreateAppContext();
+        context.Add(booking);
+        await context.SaveChangesAsync(Ct);
+        return booking;
+    }
+
+    private async Task CancelAsync(BookingEntity booking)
+    {
+        // Cancel (F-15) is not in the domain yet; the status is what the availability predicate reads.
+        await using var context = database.CreateAppContext();
+        await context.Database.ExecuteSqlAsync($"""UPDATE "Bookings" SET "Status" = 'Cancelled' WHERE "Id" = {booking.Id}""", Ct);
+    }
+
+    private async Task SetRoomStatusAsync(int roomId, RoomStatus status)
+    {
+        // booking_app may only read Rooms (ADR 0018), so room maintenance runs as the owner.
+        await using var context = database.CreateMigratorContext();
+        var value = status.ToString();
+        await context.Database.ExecuteSqlAsync($"""UPDATE "Rooms" SET "Status" = {value} WHERE "Id" = {roomId}""", Ct);
+    }
+}
+
+/// <summary>The API on the test container's database, as <c>booking_app</c>.</summary>
+public sealed class BookingApiFactory(PostgresFixture database) : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseSetting("ConnectionStrings:BookingDb", database.AppConnectionString);
+    }
+}

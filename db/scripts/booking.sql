@@ -215,3 +215,53 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207073559_AddAvailableRoomsFunction') THEN
+    CREATE FUNCTION public.available_rooms(p_hotel_id integer, p_check_in date, p_check_out date)
+    RETURNS SETOF public."Rooms"
+    LANGUAGE sql
+    STABLE
+    SECURITY INVOKER
+    AS $fn$
+        SELECT r.*
+        FROM public."Rooms" AS r
+        WHERE p_check_in < p_check_out
+          AND r."HotelId" = p_hotel_id
+          AND r."Status" = 'Active'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM public."Bookings" AS b
+              WHERE b."RoomId" = r."Id"
+                AND b."Status" <> 'Cancelled'
+                AND daterange(b."CheckIn", b."CheckOut", '[)') && daterange(p_check_in, p_check_out, '[)')
+          )
+    $fn$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207073559_AddAvailableRoomsFunction') THEN
+    REVOKE ALL ON FUNCTION public.available_rooms(integer, date, date) FROM PUBLIC;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207073559_AddAvailableRoomsFunction') THEN
+    GRANT EXECUTE ON FUNCTION public.available_rooms(integer, date, date) TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207073559_AddAvailableRoomsFunction') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261207073559_AddAvailableRoomsFunction', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

@@ -32,12 +32,12 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-10 | Data model, EF Core configuration, initial migration, seed | Must | 0.5 | 2026-12-07 | 2026-12-07 | 0.25 | DBA | [#4](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/4) | ✅ |
 | F-11 | Mock JWT auth: token endpoint, demo users, auth middleware | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Security | [#5](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/5) | ✅ |
-| F-12 | Room availability search | Must | 0.25 | | | | Dev | [#6](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/6) | ⬜ |
+| F-12 | Room availability search | Must | 0.25 | 2026-12-07 | | | Dev | [#6](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/6) | 🟨 |
 | F-13 | Create booking | Must | 0.5 | | | | Dev | [#7](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/7) | ⬜ |
 | F-14 | Get and update booking | Must | 0.25 | | | | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | ⬜ |
 | F-15 | Cancel booking (soft delete) | Must | 0.1 | | | | Dev | [#9](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/9) | ⬜ |
 | F-16 | Guest booking history | Must | 0.15 | | | | Dev | [#10](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/10) | ⬜ |
-| F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | 2026-12-07 | | | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | 🟨 |
+| F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | ✅ |
 | F-18 | Audit logging (SaveChanges interceptor) | Must | 0.25 | | | | DBA | [#12](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/12) | ⬜ |
 
 ## M2 Frontend core
@@ -120,3 +120,5 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-03 local PostgreSQL merged (PR #58); **M0 Foundation complete**. Actual 0.25 h active work (8.75 h wall clock incl. the overnight wait for merge) |
 | 2026-12-07 | F-10 data model merged (PR #59): exclusion constraint, ADR 0018 grant matrix, append-only audit log, seed; 40 Testcontainers tests; CI checks migrations vs model and `db/scripts/booking.sql` |
 | 2026-12-07 | F-11 mock JWT auth merged (PR #61): HS256 token endpoint, demo users, deny-by-default policies, per-IP and per-username rate limiting. `scripts/task.ps1 end` now fills Started At / Ended At / Actual from the recorded issue comments, so the board can be backfilled for tasks started by an agent |
+| 2026-12-07 | Board automation: `task.ps1 end` fills dates from the issue comments (PR #62); board workflows pinned to SHAs, waiting on `PROJECT_URL` + `ADD_TO_PROJECT_PAT` settings (PR #63) |
+| 2026-12-07 | F-17 validation & error handling merged (PR #64): ProblemDetails with `code` + `traceId` everywhere, FluentValidation decorators, stay-date rules in the hotel time zone (`Hotel:TimeZone`, D-09), database errors translated (overlap -> 409) |

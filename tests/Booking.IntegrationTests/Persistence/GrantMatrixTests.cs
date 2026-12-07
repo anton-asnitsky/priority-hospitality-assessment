@@ -58,6 +58,35 @@ public class GrantMatrixTests(PostgresFixture database)
     }
 
     [Fact]
+    public async Task Only_the_owner_and_booking_app_may_execute_available_rooms()
+    {
+        await using var context = database.CreateMigratorContext();
+
+        // PUBLIC (grantee 0) lost its default EXECUTE (ADR 0018 rule 6); any extra grantee fails here.
+        var grantees = await context.Database
+            .SqlQuery<string>($"""
+                SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS "Value"
+                FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                WHERE p.oid = 'public.available_rooms(integer, date, date)'::regprocedure AND a.privilege_type = 'EXECUTE'
+                """)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        grantees.ShouldBe(["booking_app", "booking_migrator"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Available_rooms_runs_with_the_callers_rights()
+    {
+        await using var context = database.CreateMigratorContext();
+
+        var definer = await context.Database
+            .SqlQuery<bool>($"""SELECT prosecdef AS "Value" FROM pg_proc WHERE oid = 'public.available_rooms(integer, date, date)'::regprocedure""")
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        definer.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Booking_app_cannot_change_the_schema()
     {
         await using var context = database.CreateAppContext();

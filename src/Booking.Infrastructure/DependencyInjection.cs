@@ -1,5 +1,9 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Pricing;
+using Booking.Application.Rooms;
 using Booking.Infrastructure.Persistence;
+using Booking.Infrastructure.Pricing;
+using Booking.Infrastructure.Rooms;
 using Booking.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -44,7 +48,10 @@ public static class DependencyInjection
         });
         services.AddSingleton<IPersistenceErrorTranslator, PersistenceErrorTranslator>();
 
-        // Repositories and the pricing provider land here with F-12 / F-13.
+        services.AddScoped<IAvailabilityQuery, AvailabilityQuery>();
+        services.AddSingleton<IPricingProvider, StaticPricingProvider>();
+
+        // Repositories land here with F-13.
         return services;
     }
 }

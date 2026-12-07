@@ -13,13 +13,17 @@ public interface IStayDates
 
 /// <summary>
 /// The stay-date rules of the contract (OpenAPI <c>ValidationError</c> examples, features plan F-12/F-13):
-/// check-in not before the hotel's today (D-09), check-out after check-in, at most 30 nights.
+/// check-in not before the hotel's today (D-09) and at most 18 months ahead, check-out after check-in,
+/// at most 30 nights.
 /// Include it from a request's validator: <c>Include(new StayDatesValidator&lt;T&gt;(clock))</c>.
 /// </summary>
 public sealed class StayDatesValidator<TRequest> : AbstractValidator<TRequest>
     where TRequest : IStayDates
 {
     public const int MaxNights = 30;
+
+    /// <summary>Booking horizon: check-in at most this many months after the hotel's today (decided 2026-12-07, same as the SPA).</summary>
+    public const int MaxMonthsAhead = 18;
 
     public StayDatesValidator(IHotelClock clock)
     {
@@ -28,7 +32,10 @@ public sealed class StayDatesValidator<TRequest> : AbstractValidator<TRequest>
         RuleFor(r => r.CheckIn)
             .Must(checkIn => checkIn >= clock.Today)
             .WithErrorCode(StayDateCodes.CheckInInPast)
-            .WithMessage("Choose a check-in date from today onwards (hotel time).");
+            .WithMessage("Choose a check-in date from today onwards (hotel time).")
+            .Must(checkIn => checkIn <= clock.Today.AddMonths(MaxMonthsAhead))
+            .WithErrorCode(StayDateCodes.CheckInTooFar)
+            .WithMessage($"Bookings open {MaxMonthsAhead} months ahead.");
 
         RuleFor(r => r.CheckOut)
             .Must((request, checkOut) => checkOut > request.CheckIn)
@@ -45,6 +52,7 @@ public sealed class StayDatesValidator<TRequest> : AbstractValidator<TRequest>
 public static class StayDateCodes
 {
     public const string CheckInInPast = "checkin_in_past";
+    public const string CheckInTooFar = "checkin_too_far";
     public const string CheckOutAfterCheckIn = "checkout_after_checkin";
     public const string MaxStayExceeded = "max_stay_exceeded";
 }

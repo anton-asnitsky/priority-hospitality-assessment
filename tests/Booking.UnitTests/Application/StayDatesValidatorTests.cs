@@ -30,6 +30,17 @@ public class StayDatesValidatorTests
             e => e.ErrorCode.ShouldBe(StayDateCodes.CheckInInPast));
     }
 
+    [Fact]
+    public void Checkin_up_to_18_months_ahead_is_allowed_and_later_is_rejected()
+    {
+        var limit = Today.AddMonths(StayDatesValidator<Stay>.MaxMonthsAhead);
+
+        _validator.Validate(new Stay(limit, limit.AddDays(1))).IsValid.ShouldBeTrue();
+        _validator.Validate(new Stay(limit.AddDays(1), limit.AddDays(2))).Errors.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.PropertyName.ShouldBe(nameof(Stay.CheckIn)),
+            e => e.ErrorCode.ShouldBe(StayDateCodes.CheckInTooFar));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-2)]

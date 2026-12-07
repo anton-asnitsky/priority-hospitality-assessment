@@ -131,7 +131,7 @@ paths:
         - name: checkin
           in: query
           required: true
-          description: First night (hotel-local calendar date). Must be today or later, where "today" is the current date in the hotel's time zone (D-09).
+          description: First night (hotel-local calendar date). Must be today or later, where "today" is the current date in the hotel's time zone (D-09), and at most 18 months ahead (`checkin_too_far`).
           schema: { type: string, format: date }
           example: '2027-01-10'
         - name: checkout
@@ -618,8 +618,8 @@ components:
             Stable machine-readable code used by clients for i18n and branching (e.g. room_unavailable,
             booking_not_modifiable, concurrency_conflict). Generic codes: validation_failed, bad_request,
             unauthorized, invalid_credentials, forbidden, not_found, method_not_allowed, unsupported_media_type,
-            conflict, rate_limited, internal_error. In `errorCodes`, malformed JSON is `invalid_format` and a
-            failed declarative check is `invalid_value`.
+            conflict, rate_limited, internal_error. In `errorCodes`, a missing parameter is `required`, a malformed
+            value (JSON or date) is `invalid_format` and a failed declarative check is `invalid_value`.
         traceId: { type: string, description: W3C trace id for support and log correlation }
       additionalProperties: true
     ValidationProblemDetails:
