@@ -1,14 +1,16 @@
-import styles from './App.module.css';
+import { useState } from 'react';
+import { RouterProvider } from 'react-router';
+import { AppProviders } from './providers/AppProviders.tsx';
+import { createQueryClient } from './queryClient.ts';
+import { createRouter } from './router.tsx';
 
-/**
- * F-01 placeholder shell. F-20 replaces it with the router, providers (AntD, TanStack Query, auth)
- * and layout described in docs/architecture/frontend.md.
- */
+/** F-20 shell: providers (i18n, AntD, TanStack Query, auth) around the data router. */
 export function App() {
+  const [client] = useState(createQueryClient);
+  const [router] = useState(createRouter);
   return (
-    <main className={styles.shell}>
-      <h1>Grand Hotel</h1>
-      <p>Booking platform - coming soon.</p>
-    </main>
+    <AppProviders client={client}>
+      <RouterProvider router={router} />
+    </AppProviders>
   );
 }

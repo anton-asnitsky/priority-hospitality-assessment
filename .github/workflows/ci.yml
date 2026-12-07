@@ -134,6 +134,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # Script names are a contract with F-01: lint, typecheck, test:coverage, build.
       - run: npm ci
+      # F-20 (D-15): the typed client is generated from docs/api/openapi.yaml and committed; it must not drift.
+      - name: Generated API client matches the contract
+        run: |
+          npm run api:generate
+          if [ -n "$(git status --porcelain -- src/api/generated)" ]; then
+            git status --porcelain -- src/api/generated
+            echo "::error::src/api/generated is out of date. Run 'npm run api:generate' in frontend/ and commit the result."
+            exit 1
+          fi
+      # Zero-runtime AntD (ADR 0009): themed CSS is extracted at build time (git-ignored output).
+      - run: npm run styles:antd
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage

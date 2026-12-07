@@ -29,7 +29,7 @@ because AntD styles components with CSS-in-JS.
 - Client validation identical to server validation (R-24)
 - Security: JWT never in `localStorage` (prohibited); **CSP stays strict** (no `'unsafe-inline'`)
 - M6 features (RTL, SignalR, PWA) pluggable without restructuring
-- Small bundle, fast on mobile (`/search` initial JS <= 150 kB gzip); testable with MSW
+- Small bundle, fast on mobile (`/search` initial JS <= 220 kB gzip, raised from 150 kB by Anton on 2026-12-07); testable with MSW
 - WCAG 2.2 AA (UX: labels, `aria-describedby`, 44 px targets, 4.5:1 contrast)
 
 ## Ant Design facts this ADR relies on (verified 2026-12-06)
@@ -178,10 +178,17 @@ Full design: [`../frontend.md`](../frontend.md).
 7. **Bundle:** AntD ships ES modules and tree-shakes under Vite without a
    babel import plugin. Routes are lazy; heavy components (`Table`, charts,
    `Upload`) are allowed only in lazy M6/M7 routes; no `@ant-design/pro-components`.
-   `rollup-plugin-visualizer` runs in CI; the `/search` budget (150 kB gzip JS)
-   is checked from the first M2 build. AntD plus React is the largest share,
+   `scripts/check-bundle.ts` runs in CI after `vite build` and fails above the `/search` budget
+   (**220 kB gzip JS**, checked from the first M2 build). AntD plus React is the largest share,
    so the budget is **at risk** - if exceeded the response is to trim imports
    or lazy-load the picker, and a budget change needs the Architecture Lead.
+   **Measured at F-20 (2026-12-07):** the app shell alone is about 208 kB gzip:
+   React DOM about 63 kB, AntD core about 65 kB, React Router about 30 kB and
+   i18next about 15 kB. Even an empty AntD app cannot meet 150 kB, so **Anton
+   raised the budget to 220 kB** on 2026-12-07 and kept the stack. To stay
+   inside it: no AntD `App` in the shell (the notification hook is used instead),
+   `Result` pages and route pages are lazy, and `Typography` stays out of the
+   `/search` route.
    Initial CSS is tracked separately (target <= 50 kB gzip, themed subset).
 8. **Mobile-first layout:** AntD `Grid` (`Row`/`Col`, breakpoints `xs` < 576,
    `sm` >= 576, `md` >= 768, `lg` >= 992, `xl` >= 1200, `xxl` >= 1600),

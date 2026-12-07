@@ -1,0 +1,8 @@
+.card {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+}
+
+.alert {
+  margin-block-end: 16px;
+}

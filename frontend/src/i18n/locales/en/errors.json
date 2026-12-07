@@ -1,0 +1,18 @@
+{
+  "generic": "Something went wrong. Please try again.",
+  "network_error": "Cannot reach the server. Check your connection and try again.",
+  "timeout": "The server took too long to answer. Please try again.",
+  "internal_error": "The server had a problem. Please try again in a moment.",
+  "invalid_credentials": "The user name or password is wrong.",
+  "rate_limited": "Too many attempts. Wait a minute and try again.",
+  "unauthorized": "Sign in to continue.",
+  "forbidden": "You do not have access to this page.",
+  "not_found": "Not found.",
+  "booking_not_found": "Booking not found.",
+  "guest_not_found": "Guest not found.",
+  "room_not_found": "Room not found.",
+  "room_unavailable": "This room is no longer available for these dates.",
+  "booking_not_modifiable": "This booking can no longer be changed or cancelled.",
+  "concurrency_conflict": "This booking was changed elsewhere. It has been reloaded.",
+  "validation_failed": "Check the highlighted fields."
+}

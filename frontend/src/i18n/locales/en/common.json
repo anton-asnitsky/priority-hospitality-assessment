@@ -1,0 +1,31 @@
+{
+  "brand": "Grand Hotel",
+  "nav": {
+    "search": "Find a room",
+    "myBookings": "My bookings",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "signedInAs": "Signed in as {{username}}"
+  },
+  "loading": "Loading...",
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you are looking for does not exist.",
+    "home": "Go to search"
+  },
+  "routeError": {
+    "title": "Something went wrong",
+    "retry": "Try again"
+  },
+  "placeholder": {
+    "search": "Room search arrives with F-21.",
+    "booking": "Booking details arrive with F-22.",
+    "guest": "The guest dashboard arrives with F-23."
+  },
+  "pages": {
+    "search": "Find a room",
+    "booking": "Booking",
+    "guest": "Guest bookings"
+  },
+  "supportId": "Support reference: {{id}}"
+}

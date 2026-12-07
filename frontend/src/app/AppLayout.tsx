@@ -1,0 +1,59 @@
+import { Button, Flex, Layout, Spin } from 'antd';
+import { Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, NavLink, Outlet } from 'react-router';
+import { useAuth } from '../features/auth/session.ts';
+import styles from './AppLayout.module.css';
+
+/** Mobile-first shell (R-23): brand, navigation and session controls wrap on narrow screens. */
+export function AppLayout() {
+  const { t } = useTranslation();
+  const { session, signOut } = useAuth();
+
+  return (
+    <Layout className={styles.layout}>
+      <Layout.Header className={styles.header}>
+        <Flex align="center" justify="space-between" wrap gap="small" className={styles.bar}>
+          <Link to="/search" className={styles.brand}>
+            {t('brand')}
+          </Link>
+          <nav aria-label={t('brand')}>
+            <Flex align="center" wrap gap="middle">
+              <NavLink to="/search" className={styles.link}>
+                {t('nav.search')}
+              </NavLink>
+              {session?.role === 'Guest' && (
+                <NavLink to="/me" className={styles.link}>
+                  {t('nav.myBookings')}
+                </NavLink>
+              )}
+              {session ? (
+                <>
+                  <span className={styles.user}>{t('nav.signedInAs', { username: session.username })}</span>
+                  <Button
+                    onClick={() => {
+                      signOut();
+                    }}
+                  >
+                    {t('nav.signOut')}
+                  </Button>
+                </>
+              ) : (
+                <NavLink to="/login" className={styles.link}>
+                  {t('nav.signIn')}
+                </NavLink>
+              )}
+            </Flex>
+          </nav>
+        </Flex>
+      </Layout.Header>
+      <Layout.Content className={styles.content}>
+        <main>
+          <Suspense fallback={<Spin aria-label={t('loading')} />}>
+            <Outlet />
+          </Suspense>
+        </main>
+      </Layout.Content>
+    </Layout>
+  );
+}
