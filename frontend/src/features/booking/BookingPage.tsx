@@ -1,4 +1,4 @@
-import { Alert, Button, Result, Skeleton, Tag } from 'antd';
+import { Alert, Button, Result, Skeleton } from 'antd';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -8,28 +8,12 @@ import { queryKeys } from '../../api/queryKeys.ts';
 import { errorMessage } from '../../shared/lib/errors.ts';
 import { formatInstant, formatMoney, formatStayDate, roomTypeLabel } from '../../shared/lib/format.ts';
 import { hotelToday } from '../../shared/lib/hotelTime.ts';
+import { isUuid } from '../../shared/lib/ids.ts';
+import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useAuth } from '../auth/session.ts';
 import styles from './BookingPage.module.css';
 import { CancelBookingSection } from './CancelBookingSection.tsx';
 import { EditDatesSection } from './EditDatesSection.tsx';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Solid tags with white text: AntD's light preset tags (green text on pale green) fall below 4.5:1.
-const STATUS_COLOURS = {
-  Confirmed: '#2e7d32',
-  Cancelled: '#616161',
-  CheckedIn: '#1565c0',
-  CheckedOut: '#616161',
-  other: '#616161',
-} as const;
-
-const KNOWN_STATUSES = ['Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut'] as const;
-
-/** Clients must tolerate new statuses (OpenAPI `BookingStatus`); an unknown one gets a neutral label. */
-function statusKey(status: string): (typeof KNOWN_STATUSES)[number] | 'other' {
-  return KNOWN_STATUSES.find((known) => known === status) ?? 'other';
-}
 
 /** Same rule as the API's `Booking.IsModifiable`: Confirmed, and check-in after the hotel's today (D-09). */
 function isModifiable(booking: Booking, today: string): boolean {
@@ -42,7 +26,7 @@ function isModifiable(booking: Booking, today: string): boolean {
  */
 export function BookingPage() {
   const { id = '' } = useParams();
-  const validId = UUID.test(id);
+  const validId = isUuid(id);
   const today = useMemo(() => hotelToday(), []);
   const [notice, setNotice] = useState('');
   const { t } = useTranslation('booking');
@@ -80,16 +64,13 @@ export function BookingPage() {
   }
 
   const modifiable = isModifiable(booking, today);
-  const status = statusKey(booking.status);
 
   return (
     <div className={styles.page}>
       <BackLink />
       <header className={styles.header}>
         <h1 className={styles.title}>{t('title', { number: booking.roomNumber })}</h1>
-        <Tag color={STATUS_COLOURS[status]} className={styles.status}>
-          {t(`status.${status}`)}
-        </Tag>
+        <BookingStatusTag status={booking.status} large />
       </header>
 
       <p aria-live="polite" className={styles.notice}>

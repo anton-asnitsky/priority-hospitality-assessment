@@ -24,6 +24,11 @@ export function demoBooking(id: string) {
 
 /** Demo users as the Booking API knows them (F-11); the password is `<user>-demo`. */
 export const handlers = [
+  http.get('*/api/guests/:id/bookings', ({ request }) =>
+    request.headers.get('Authorization')?.startsWith('Bearer ')
+      ? HttpResponse.json({ items: [], page: 1, pageSize: 100, totalCount: 0 })
+      : HttpResponse.json({ status: 401, code: 'unauthorized' }, { status: 401 }),
+  ),
   // Like the API: no bearer token, no booking.
   http.get('*/api/bookings/:id', ({ params, request }) =>
     request.headers.get('Authorization')?.startsWith('Bearer ')

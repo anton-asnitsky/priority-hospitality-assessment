@@ -20,6 +20,20 @@ Object.defineProperty(window, 'matchMedia', {
   }),
 });
 
+// AntD Tabs measures its tab bar with ResizeObserver, which jsdom does not implement either.
+class ResizeObserverStub {
+  observe(): void {
+    // jsdom has no layout, so there is nothing to observe.
+  }
+  unobserve(): void {
+    // Nothing observed.
+  }
+  disconnect(): void {
+    // Nothing observed.
+  }
+}
+Object.defineProperty(window, 'ResizeObserver', { writable: true, value: ResizeObserverStub });
+
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' });
 });

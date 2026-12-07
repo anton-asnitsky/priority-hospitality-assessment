@@ -17,9 +17,6 @@
     "title": "Something went wrong",
     "retry": "Try again"
   },
-  "placeholder": {
-    "guest": "The guest dashboard arrives with F-23."
-  },
   "pages": {
     "search": "Find a room",
     "booking": "Booking",

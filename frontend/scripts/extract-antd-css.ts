@@ -32,6 +32,7 @@ const usedComponents = [
   'Space',
   'Flex',
   'Spin',
+  'Tabs',
   'Tag',
   'Typography',
 ];

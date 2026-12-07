@@ -65,7 +65,7 @@ describe('routing and session', () => {
 
     await signIn(user, 'guest1');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Guest bookings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hello, guest1' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/guest/${GUEST1_ID}`);
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));

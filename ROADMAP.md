@@ -46,8 +46,8 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-20 | App shell: routing, layout, API client, demo login | Must | 0.4 | 2026-12-07 | 2026-12-07 | 0.3 | Dev | [#13](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/13) | ✅ |
 | F-21 | `/search` page | Must | 0.4 | 2026-12-07 | 2026-12-07 | 0.4 | Dev | [#14](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/14) | ✅ |
-| F-22 | `/booking/:id` view / edit / cancel | Must | 0.4 | 2026-12-07 | | | Dev | [#15](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/15) | 🟨 |
-| F-23 | `/guest/:id` dashboard | Must | 0.3 | | | | Dev | [#16](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/16) | ⬜ |
+| F-22 | `/booking/:id` view / edit / cancel | Must | 0.4 | 2026-12-07 | 2026-12-07 | 0.2 | Dev | [#15](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/15) | ✅ |
+| F-23 | `/guest/:id` dashboard | Must | 0.3 | 2026-12-07 | | | Dev | [#16](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/16) | 🟨 |
 
 ## M3 Docs & submission
 
@@ -132,3 +132,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-20 app shell merged (PR #73): React Router with protected routes, Orval client (CI fails on drift), in-memory demo login, global toast for network and server failures, AntD zero-runtime CSS, bundle check in `npm run build` |
 | 2026-12-07 | `/search` initial JS budget raised from 220 to 260 kB gzip (Anton): the real F-21 page measures 243 kB with React Hook Form and Zod; the AntD date picker (+71 kB) is replaced by the native date input |
 | 2026-12-07 | F-21 `/search` page merged (PR #74): stay in the URL, native date inputs with the API's rules (shared `zod/mini` schema), skeleton / empty / error + Retry states, room cards, Book via login for signed-out visitors, 409 refreshes the list |
+| 2026-12-07 | F-22 `/booking/:id` merged (PR #75): details and status, edit dates for the same room (shared stay-dates form), cancel with confirmation, read-only once cancelled or from the check-in day, own pages for 404/403 |
