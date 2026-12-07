@@ -42,6 +42,22 @@ No `Function Scan` node: the function is inlined. Bookings are found through the
 constraint's GiST index; `Rooms` (12 rows) is a sequential scan, which is the right choice at
 this size. Re-check the plan when M7 adds hotels or rooms reach the thousands.
 
+## `public.outbox_claim(p_batch integer, p_lease_seconds integer)` (F-52)
+
+Leases up to `p_batch` pending `OutboxMessages` rows (`PublishedAt IS NULL AND NextAttemptAt <= now()`), oldest
+`NextAttemptAt` first, and returns them. One `UPDATE ... WHERE "Id" IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING`:
+the claim moves `NextAttemptAt` forward by the lease and increments `AttemptCount`, so the relay publishes **without
+holding a transaction open**, several booking-api replicas claim disjoint rows, and the rows of a relay that crashed
+come back when the lease ends ([ADR 0006](adr/0006-async-messaging-with-outbox.md)).
+
+- `LANGUAGE sql VOLATILE SECURITY INVOKER`, no `SET` clause; `EXECUTE` revoked from `PUBLIC` and granted to
+  `booking_app` only (`GrantMatrixTests`). Called from `OutboxRelay` with `FromSql` (parameterised).
+- Arguments are clamped (`p_batch` 1-500, `p_lease_seconds` 1-3600), so a bad value cannot scan or hide the table.
+- Served by the partial index `IX_OutboxMessages_Pending ("NextAttemptAt", "Id") WHERE "PublishedAt" IS NULL`,
+  which holds only pending rows; published rows are deleted after 7 days through `IX_OutboxMessages_PublishedAt`.
+- `booking_app` has `SELECT, INSERT, UPDATE, DELETE` on `OutboxMessages` (DELETE for the retention clean-up only).
+- Tests: `Messaging/OutboxTests` (oldest first, lease hides claimed rows, a locked row is skipped).
+
 ## Idempotent SQL script `db/scripts/booking.sql` (F-34)
 
 `db/scripts/booking.sql` holds every Booking migration as plain SQL, so a DBA can review and apply

@@ -230,6 +230,34 @@ flowchart LR
   scheduled enqueue replace the delay queues). Outbox, inbox, handlers and
   contracts are unchanged.
 
+## Implementation notes (F-52, booking producer side)
+
+Built in the first F-52 pull request; the notification worker (inbox, retry tiers, DLQ) and `Idempotency-Key` follow.
+
+- **Projects:** `src/Booking.Contracts` (envelope and v1 event records, no dependencies) and
+  `src/BuildingBlocks.Messaging` (`RabbitMqConnection`, `RabbitMqPublisher` with confirms and `mandatory`).
+  Domain and Application reference neither (`LayeringTests`).
+- **No `IMessagePublisher` port yet:** Booking has no application-level integration events, so `OutboxWriter` maps the
+  domain events in the same SaveChanges interceptor that writes the AuditLog rows (ADR 0007). The port is added when a
+  use case needs to enqueue something that is not a domain event.
+- **`streamVersion`** is the booking's event count: committed AuditLog rows of the booking plus the event's position in
+  the save (every domain event has exactly one AuditLog row). Create = 1.
+- **`outbox_claim(p_batch, p_lease_seconds)`** leases rows instead of holding `FOR UPDATE` locks while publishing:
+  one `UPDATE ... WHERE "Id" IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING` moves `NextAttemptAt` forward by the
+  lease (60 s) and increments `AttemptCount` ([data-model.md](../data-model.md)). Order is `NextAttemptAt, Id`.
+- **`OutboxRelay`** runs in booking-api, polls every 1 s (no in-process signal yet: the 1 s poll is within the
+  notification latency target), batch 50, 10 s confirm timeout. Backoff 1 s doubling to 30 s with up to 20 % jitter
+  (not full jitter, so a retry is never sooner than the base). A returned or nacked message affects only itself; a
+  connection failure gives the rest of the batch the same backoff. Published rows are deleted after 7 days.
+- **On only when `RabbitMq:Host` is set** (P3): otherwise no outbox rows are written, so nothing accumulates without a
+  relay. `deploy/full.env` sets `RABBITMQ_HOST` together with the notification worker, because with `mandatory` an
+  event no queue takes stays pending and is retried every 30 s.
+- **Readiness** reports `Degraded` while the last publish failed (`OutboxRelayHealthCheck`).
+- **Broker topology** in compose: `deploy/rabbitmq/start.sh` renders the definitions (vhost `/hotel`, users `admin`
+  and `booking`) from the environment on every start; `booking` may configure and write `booking.events` only (T-38).
+- **Deferred to F-64 (observability):** the `outbox_pending` / `outbox_oldest_age_seconds` metrics and the
+  `outbox.publish` span.
+
 ## Links
 
 - [`../events/README.md`](../events/README.md), [`../../api/asyncapi.yaml`](../../api/asyncapi.yaml) ([ADR 0019](0019-asyncapi-event-contracts.md)), [`../services.md`](../services.md) sections 7.1, 8.2, 8.3, 8.4

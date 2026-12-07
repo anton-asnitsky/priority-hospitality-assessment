@@ -197,6 +197,9 @@
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )"
         }
       },
+      "booking.contracts": {
+        "type": "Project"
+      },
       "booking.domain": {
         "type": "Project"
       },
@@ -204,9 +207,17 @@
         "type": "Project",
         "dependencies": {
           "Booking.Application": "[1.0.0, )",
+          "Booking.Contracts": "[1.0.0, )",
+          "BuildingBlocks.Messaging": "[1.0.0, )",
           "Microsoft.Extensions.Caching.Hybrid": "[10.11.1, )",
           "Microsoft.Extensions.Caching.StackExchangeRedis": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "buildingblocks.messaging": {
+        "type": "Project",
+        "dependencies": {
+          "RabbitMQ.Client": "[7.3.0, )"
         }
       },
       "FluentValidation": {
@@ -268,6 +279,12 @@
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, 11.0.0)",
           "Npgsql": "10.0.4"
         }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.3.0, )",
+        "resolved": "7.3.0",
+        "contentHash": "6bAg8jxUdOw6exxmaOIpE9QiNr8+rUAaJZrAezxf3RaRJ+YnHgOh7pqqsMaTNHPL7wj8FSNAOtzGoWxSHuqsqw=="
       }
     }
   }

@@ -7,6 +7,7 @@ using Booking.Application.Security;
 using Booking.Infrastructure.Auditing;
 using Booking.Infrastructure.Bookings;
 using Booking.Infrastructure.Caching;
+using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.Pricing;
 using Booking.Infrastructure.Rooms;
@@ -33,7 +34,9 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(configuration);
 
         // The audit interceptor reads the acting user; the API registers ICurrentUser (none in tools and tests).
-        services.AddScoped(provider => new AuditInterceptor(provider.GetService<ICurrentUser>(), provider.GetService<ICorrelationContext>()));
+        // F-52: with messaging on, the interceptor also writes the outbox rows (OutboxWriter is registered then only).
+        services.AddScoped(provider => new AuditInterceptor(
+            provider.GetService<ICurrentUser>(), provider.GetService<ICorrelationContext>(), provider.GetService<OutboxWriter>()));
         services.AddDbContext<BookingDbContext>((provider, options) =>
         {
             var connectionString = configuration.GetConnectionString(BookingDbConnectionName)
@@ -58,6 +61,7 @@ public static class DependencyInjection
 
         services.AddScoped<IAvailabilityQuery, AvailabilityQuery>();
         services.AddAvailabilityCache(configuration);
+        services.AddOutboxMessaging(configuration);
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
         services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();

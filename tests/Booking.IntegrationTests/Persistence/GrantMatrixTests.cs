@@ -25,6 +25,11 @@ public class GrantMatrixTests(PostgresFixture database)
         { "AuditLog", "INSERT", true },
         { "AuditLog", "UPDATE", false },
         { "AuditLog", "DELETE", false },
+        // F-52: the relay claims (UPDATE), marks published (UPDATE) and deletes published rows after retention.
+        { "OutboxMessages", "SELECT", true },
+        { "OutboxMessages", "INSERT", true },
+        { "OutboxMessages", "UPDATE", true },
+        { "OutboxMessages", "DELETE", true },
         { "__EFMigrationsHistory", "SELECT", false },
     };
 
@@ -57,8 +62,10 @@ public class GrantMatrixTests(PostgresFixture database)
         tables.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task Only_the_owner_and_booking_app_may_execute_available_rooms()
+    [Theory]
+    [InlineData("public.available_rooms(integer, date, date)")]
+    [InlineData("public.outbox_claim(integer, integer)")]
+    public async Task Only_the_owner_and_booking_app_may_execute_a_routine(string routine)
     {
         await using var context = database.CreateMigratorContext();
 
@@ -67,20 +74,22 @@ public class GrantMatrixTests(PostgresFixture database)
             .SqlQuery<string>($"""
                 SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS "Value"
                 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-                WHERE p.oid = 'public.available_rooms(integer, date, date)'::regprocedure AND a.privilege_type = 'EXECUTE'
+                WHERE p.oid = {routine}::regprocedure AND a.privilege_type = 'EXECUTE'
                 """)
             .ToListAsync(TestContext.Current.CancellationToken);
 
         grantees.ShouldBe(["booking_app", "booking_migrator"], ignoreOrder: true);
     }
 
-    [Fact]
-    public async Task Available_rooms_runs_with_the_callers_rights()
+    [Theory]
+    [InlineData("public.available_rooms(integer, date, date)")]
+    [InlineData("public.outbox_claim(integer, integer)")]
+    public async Task A_routine_runs_with_the_callers_rights(string routine)
     {
         await using var context = database.CreateMigratorContext();
 
         var definer = await context.Database
-            .SqlQuery<bool>($"""SELECT prosecdef AS "Value" FROM pg_proc WHERE oid = 'public.available_rooms(integer, date, date)'::regprocedure""")
+            .SqlQuery<bool>($"""SELECT prosecdef AS "Value" FROM pg_proc WHERE oid = {routine}::regprocedure""")
             .SingleAsync(TestContext.Current.CancellationToken);
 
         definer.ShouldBeFalse();

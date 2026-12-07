@@ -265,3 +265,103 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    CREATE TABLE "OutboxMessages" (
+        "Id" bigint GENERATED ALWAYS AS IDENTITY,
+        "EventId" uuid NOT NULL,
+        "EventType" character varying(64) NOT NULL,
+        "RoutingKey" character varying(128) NOT NULL,
+        "Payload" jsonb NOT NULL,
+        "Headers" jsonb NOT NULL,
+        "OccurredAt" timestamp with time zone NOT NULL,
+        "AttemptCount" integer NOT NULL,
+        "NextAttemptAt" timestamp with time zone NOT NULL,
+        "PublishedAt" timestamp with time zone,
+        "LastError" character varying(512),
+        CONSTRAINT "PK_OutboxMessages" PRIMARY KEY ("Id")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    CREATE UNIQUE INDEX "IX_OutboxMessages_EventId" ON "OutboxMessages" ("EventId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    CREATE INDEX "IX_OutboxMessages_Pending" ON "OutboxMessages" ("NextAttemptAt", "Id") WHERE "PublishedAt" IS NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    CREATE INDEX "IX_OutboxMessages_PublishedAt" ON "OutboxMessages" ("PublishedAt") WHERE "PublishedAt" IS NOT NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    CREATE FUNCTION public.outbox_claim(p_batch integer, p_lease_seconds integer)
+    RETURNS SETOF public."OutboxMessages"
+    LANGUAGE sql
+    VOLATILE
+    SECURITY INVOKER
+    AS $fn$
+        UPDATE public."OutboxMessages" AS o
+        SET "NextAttemptAt" = now() + make_interval(secs => LEAST(GREATEST(p_lease_seconds, 1), 3600)),
+            "AttemptCount" = o."AttemptCount" + 1
+        WHERE o."Id" IN (
+            SELECT c."Id"
+            FROM public."OutboxMessages" AS c
+            WHERE c."PublishedAt" IS NULL
+              AND c."NextAttemptAt" <= now()
+            ORDER BY c."NextAttemptAt", c."Id"
+            LIMIT LEAST(GREATEST(p_batch, 1), 500)
+            FOR UPDATE SKIP LOCKED
+        )
+        RETURNING o.*
+    $fn$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    REVOKE ALL ON FUNCTION public.outbox_claim(integer, integer) FROM PUBLIC;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    GRANT EXECUTE ON FUNCTION public.outbox_claim(integer, integer) TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON "OutboxMessages" TO booking_app;
+    GRANT USAGE ON SEQUENCE "OutboxMessages_Id_seq" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207162936_AddOutbox') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261207162936_AddOutbox', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

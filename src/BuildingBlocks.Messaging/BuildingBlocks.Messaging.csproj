@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F-52 (ADR 0006, ADR 0004): the small in-house messaging layer on the official RabbitMQ.Client:
+       connection, publisher confirms, wire headers; later the consumer host with inbox, retry tiers and DLQ.
+       Infrastructure only: no domain code, and Domain/Application projects never reference it. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="RabbitMQ.Client" />
+  </ItemGroup>
+</Project>

@@ -97,6 +97,11 @@ services:
       ForwardedHeaders__KnownProxies__1: ${GATEWAY_EDGE_IP:-172.28.250.20}
       # Availability cache (F-51, ADR 0013): only when REDIS_HOST is set (profiles cache / full); empty = in-memory only.
       ConnectionStrings__Redis: ${REDIS_HOST:+${REDIS_HOST}:6379,user=booking,password=${REDIS_PASSWORD:-dev-only-redis}}
+      # Integration events (F-52, ADR 0006): only when RABBITMQ_HOST is set (profiles messaging / full); empty = the
+      # outbox stays off and booking-api needs no broker.
+      RabbitMq__Host: ${RABBITMQ_HOST:-}
+      RabbitMq__Username: booking
+      RabbitMq__Password: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
       - "127.0.0.1:${API_PORT:-5080}:8080"
@@ -105,6 +110,7 @@ services:
       migrate: { condition: service_completed_successfully }
       # Optional (P5): booking-api starts without it and reports Degraded readiness while it is down.
       redis: { condition: service_healthy, required: false }
+      rabbitmq: { condition: service_healthy, required: false }
     healthcheck:
       # Ready = the migrated schema is readable as booking_app (F-34).
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
@@ -248,6 +254,40 @@ services:
         limits: { cpus: "0.25", memory: 128M }
     restart: unless-stopped
 
+  rabbitmq:
+    # F-52 (ADR 0006): the message broker. Vhost /hotel, one least-privilege user per service (T-38), rendered from
+    # the environment by deploy/rabbitmq/start.sh. AMQP stays on the internal network; the management UI is on
+    # http://localhost:15672 (user admin, RABBITMQ_ADMIN_PASSWORD) for local operations only.
+    profiles: [messaging, full]
+    image: rabbitmq:4.4.1-management-alpine
+    user: "100:101"  # the image's rabbitmq user
+    hostname: rabbitmq  # the node name, and so the data directory, follows the host name
+    entrypoint: ["sh", "/opt/grand-hotel/start.sh"]
+    environment:
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}
+      RABBITMQ_BOOKING_PASSWORD: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
+    ports:
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./deploy/rabbitmq/start.sh:/opt/grand-hotel/start.sh:ro
+      - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    networks: [internal]
+    read_only: true
+    tmpfs: ["/tmp:uid=100,gid=101", "/run/rabbitmq:uid=100,gid=101,mode=0700"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+    restart: unless-stopped
+
 networks:
   # The only network the browser-facing tier joins (frontend; gateway later).
   edge:
@@ -261,3 +301,5 @@ networks:
 volumes:
   # `docker compose --profile "*" down -v` resets the demo data.
   pgdata: {}
+  # F-52: broker state (queues of undelivered events survive a restart).
+  rabbitmq-data: {}
