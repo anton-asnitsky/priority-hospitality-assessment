@@ -3,31 +3,47 @@ import { Button } from 'antd';
 import { useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import {
-  MAX_MONTHS_AHEAD,
-  MAX_NIGHTS,
-  lastCheckIn,
-  stayDatesSchema,
-  type StayDates,
-} from '../../shared/forms/stayDates.ts';
-import { codeMessage } from '../../shared/lib/errors.ts';
-import { addDays, isIsoDate } from '../../shared/lib/hotelTime.ts';
-import { DateField } from '../../shared/ui/DateField.tsx';
-import styles from './SearchPage.module.css';
+import { MAX_MONTHS_AHEAD, MAX_NIGHTS, lastCheckIn, stayDatesSchema, type StayDates } from '../forms/stayDates.ts';
+import { codeMessage } from '../lib/errors.ts';
+import { addDays, isIsoDate } from '../lib/hotelTime.ts';
+import { DateField } from './DateField.tsx';
+import styles from './StayDatesForm.module.css';
 
-interface SearchFormProps {
+interface StayDatesFormProps {
+  /** Prefix for the input ids, unique on the page. */
+  readonly idPrefix: string;
+  readonly ariaLabel: string;
   /** The hotel's today (D-09). */
   readonly today: string;
-  /** Dates from the URL, or null for a fresh search. */
+  /** Starting dates; null starts with tonight. */
   readonly initial: StayDates | null;
+  /** Checks the starting dates straight away (dates from a link explain themselves). */
+  readonly validateInitial?: boolean;
+  /** Only enables submit once the dates differ from `initial` (edit forms). */
+  readonly requireChange?: boolean;
   /** Error codes per field from the API's 400 (`errorCodes`), merged into the form. */
-  readonly serverErrors: Readonly<Record<string, string>>;
-  readonly searching: boolean;
-  readonly onSearch: (dates: StayDates) => void;
+  readonly serverErrors?: Readonly<Record<string, string>>;
+  readonly pending: boolean;
+  readonly submitLabel: string;
+  readonly onSubmit: (dates: StayDates) => void;
 }
 
-/** Stay dates with the API's rules (R-24): inline messages, submit disabled while invalid. */
-export function SearchForm({ today, initial, serverErrors, searching, onSearch }: SearchFormProps) {
+/**
+ * Check-in / check-out with the API's rules (R-24), shared by `/search` and the booking page's **Edit dates**:
+ * inline messages linked to the inputs, submit disabled while invalid or pending.
+ */
+export function StayDatesForm({
+  idPrefix,
+  ariaLabel,
+  today,
+  initial,
+  validateInitial = false,
+  requireChange = false,
+  serverErrors,
+  pending,
+  submitLabel,
+  onSubmit,
+}: StayDatesFormProps) {
   const { t } = useTranslation();
   // Built on every render so the messages follow the current language; the resolver always uses the latest one.
   const schema = stayDatesSchema(today);
@@ -37,20 +53,19 @@ export function SearchForm({ today, initial, serverErrors, searching, onSearch }
     handleSubmit,
     trigger,
     setError,
-    formState: { errors, isValid },
+    formState: { errors, isValid, isDirty },
   } = useForm<StayDates>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
     defaultValues: initial ?? { checkIn: today, checkOut: addDays(today, 1) },
   });
 
-  // Dates from a shared link are checked straight away, so a stale link explains itself instead of searching.
   useEffect(() => {
-    if (initial) void trigger();
-  }, [initial, trigger]);
+    if (validateInitial) void trigger();
+  }, [validateInitial, trigger]);
 
   useEffect(() => {
-    for (const [field, code] of Object.entries(serverErrors)) {
+    for (const [field, code] of Object.entries(serverErrors ?? {})) {
       if (field === 'checkIn' || field === 'checkOut') setError(field, { type: 'server', message: codeMessage(code) });
     }
   }, [serverErrors, setError]);
@@ -63,15 +78,15 @@ export function SearchForm({ today, initial, serverErrors, searching, onSearch }
     <form
       className={styles.form}
       noValidate
-      aria-label={t('pages.search')}
+      aria-label={ariaLabel}
       onSubmit={(event) =>
         void handleSubmit((values) => {
-          onSearch(values);
+          onSubmit(values);
         })(event)
       }
     >
       <DateField
-        id="search-checkin"
+        id={`${idPrefix}-checkin`}
         label={t('stayDates.checkIn')}
         hint={t('stayDates.checkInHint', { months: MAX_MONTHS_AHEAD })}
         error={errors.checkIn?.message}
@@ -80,7 +95,7 @@ export function SearchForm({ today, initial, serverErrors, searching, onSearch }
         registration={register('checkIn', { deps: ['checkOut'] })}
       />
       <DateField
-        id="search-checkout"
+        id={`${idPrefix}-checkout`}
         label={t('stayDates.checkOut')}
         hint={t('stayDates.checkOutHint', { nights: MAX_NIGHTS })}
         error={errors.checkOut?.message}
@@ -88,8 +103,14 @@ export function SearchForm({ today, initial, serverErrors, searching, onSearch }
         max={checkOutMax}
         registration={register('checkOut')}
       />
-      <Button type="primary" htmlType="submit" disabled={!isValid} loading={searching} className={styles.submit}>
-        {t('submit', { ns: 'search' })}
+      <Button
+        type="primary"
+        htmlType="submit"
+        disabled={!isValid || (requireChange && !isDirty)}
+        loading={pending}
+        className={styles.submit}
+      >
+        {submitLabel}
       </Button>
     </form>
   );

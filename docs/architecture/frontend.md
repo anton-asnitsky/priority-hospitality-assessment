@@ -216,7 +216,7 @@ frontend/
     pwa/                 # M6 - SW registration, offline banner, persister config
     i18n/                # i18next setup, locales/en, locales/he (M6)
     shared/
-      ui/                # thin wrappers over AntD: FormField (RHF Controller + Form.Item), DateField (native date input),
+      ui/                # thin wrappers over AntD: FormField (RHF Controller + Form.Item), DateField (native date input), StayDatesForm (search + edit dates),
                          # PageState (Skeleton / Empty / Alert + Retry), LiveRegion, DirIcon
       lib/               # dates (StayPeriod helpers, dayjs setup), money, format
       styles/            # global.css (logical properties, uses var(--ant-*) tokens); generated/antd.css (build output, git-ignored)

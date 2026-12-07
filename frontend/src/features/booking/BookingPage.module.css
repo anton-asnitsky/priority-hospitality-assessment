@@ -1,0 +1,89 @@
+/* Mobile-first (R-23); logical properties so RTL (F-60) is configuration only. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 48rem;
+}
+
+.back {
+  color: var(--ant-color-primary);
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  align-self: flex-start;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.problemTitle {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.status {
+  font-size: var(--ant-font-size);
+  padding-block: 2px;
+}
+
+.notice {
+  margin: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.intro {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.alert {
+  margin: 0;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.details dt {
+  color: var(--ant-color-text-secondary);
+}
+
+.details dd {
+  margin: 0;
+}
+
+.cancelButton {
+  align-self: flex-start;
+}
+
+/* The shared form brings its own padding; inside a section it sits flush. */
+.section form {
+  padding: 0;
+}
