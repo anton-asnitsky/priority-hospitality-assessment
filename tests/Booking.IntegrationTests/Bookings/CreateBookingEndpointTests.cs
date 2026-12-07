@@ -59,27 +59,55 @@ public sealed class CreateBookingEndpointTests(PostgresFixture database) : IDisp
     [Fact]
     public async Task Concurrent_requests_for_the_same_room_and_dates_book_it_exactly_once()
     {
+        // 20 parallel requests per room on 4 rooms: before the per-room lock, PostgreSQL picked deadlock victims
+        // among the losers (40P01) and some answered 500. Every loser must get 409 room_unavailable.
         using var guest1 = await _factory.CreateClientAsAsync("guest1");
         using var guest2 = await _factory.CreateClientAsAsync("guest2");
-        var body = new { roomId = 8, checkIn = D(320), checkOut = D(322) };
-
-        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => PostAsync(i % 2 == 0 ? guest1 : guest2, body)));
-        try
+        var outcomes = new List<string>();
+        foreach (var roomId in new[] { 1, 5, 8, 12 })
         {
-            responses.Count(r => r.StatusCode == HttpStatusCode.Created).ShouldBe(1);
-            responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(9);
-            foreach (var conflict in responses.Where(r => r.StatusCode == HttpStatusCode.Conflict))
-            {
-                await ShouldBeProblemAsync(conflict, HttpStatusCode.Conflict, "room_unavailable");
-            }
-        }
-        finally
-        {
+            var body = new { roomId, checkIn = D(320), checkOut = D(322) };
+            var responses = await Task.WhenAll(Enumerable.Range(0, 20).Select(i => PostAsync(i % 2 == 0 ? guest1 : guest2, body)));
             foreach (var response in responses)
             {
-                response.Dispose();
+                using (response)
+                {
+                    var code = response.StatusCode == HttpStatusCode.Created
+                        ? "created"
+                        : (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString();
+                    outcomes.Add($"{roomId}:{(int)response.StatusCode}:{code}");
+                }
             }
         }
+
+        outcomes.GroupBy(o => o).ToDictionary(g => g.Key, g => g.Count()).ShouldBe(
+            new Dictionary<string, int>
+            {
+                ["1:201:created"] = 1,
+                ["1:409:room_unavailable"] = 19,
+                ["5:201:created"] = 1,
+                ["5:409:room_unavailable"] = 19,
+                ["8:201:created"] = 1,
+                ["8:409:room_unavailable"] = 19,
+                ["12:201:created"] = 1,
+                ["12:409:room_unavailable"] = 19,
+            },
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Server_owned_fields_in_the_body_are_ignored()
+    {
+        using var client = await _factory.CreateClientAsAsync("guest1");
+        var forgedId = Guid.CreateVersion7();
+
+        using var response = await PostAsync(client, new { roomId = 2, checkIn = D(390), checkOut = D(392), id = forgedId, status = "CheckedOut", totalAmount = 1, hotelId = 99 });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var booking = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        booking.GetProperty("id").GetGuid().ShouldNotBe(forgedId);
+        booking.GetProperty("status").GetString().ShouldBe("Confirmed");
+        booking.GetProperty("totalAmount").GetRawText().ShouldBe("200.00");
     }
 
     [Fact]
