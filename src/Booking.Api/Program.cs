@@ -5,6 +5,7 @@ using Booking.Api.Errors;
 using Booking.Application;
 using Booking.Application.Abstractions;
 using Booking.Infrastructure;
+using Booking.Infrastructure.Health;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -26,9 +27,12 @@ builder.Services.AddControllers()
         options.AllowInputFormatterExceptionMessages = false;
     });
 
-// "self" answers liveness; readiness gains the PostgreSQL check with F-34.
+// Liveness is the process alone; readiness adds the database, so an orchestrator keeps traffic away
+// while PostgreSQL is unreachable or not migrated, without restarting the API (F-34).
+builder.Services.AddSingleton<BookingDatabaseHealthCheck>();
 builder.Services.AddHealthChecks()
-    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
+    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
+    .AddCheck<BookingDatabaseHealthCheck>(BookingDatabaseHealthCheck.Name, tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
 
 var app = builder.Build();
 
