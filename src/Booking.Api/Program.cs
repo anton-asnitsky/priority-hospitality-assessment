@@ -1,28 +1,40 @@
+using System.Diagnostics;
+using System.Text.Json.Serialization;
+using Booking.Api.Auth;
 using Booking.Application;
 using Booking.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration);
+    .AddInfrastructure(builder.Configuration)
+    .AddMockAuthentication(builder.Configuration, builder.Environment);
 
-builder.Services.AddProblemDetails();
-builder.Services.AddControllers();
+// Errors are RFC 9457 ProblemDetails with a traceId and no exception details (technical-environment.md section 6).
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+    context.ProblemDetails.Extensions.TryAdd("traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier));
+// Enums travel as their names ("Guest", "Deluxe", "Confirmed"), as the OpenAPI contract defines them.
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// "self" answers liveness; readiness gains the PostgreSQL check with F-03 / F-10.
+// "self" answers liveness; readiness gains the PostgreSQL check with F-34.
 builder.Services.AddHealthChecks()
-    .AddCheck("self", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(), tags: ["live"]);
+    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
 
 var app = builder.Build();
 
-// Errors are RFC 7807 ProblemDetails without exception details (technical-environment.md section 6).
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
-app.MapHealthChecks("/health/ready");
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") }).AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
 app.MapControllers();
 
 await app.RunAsync();

@@ -103,7 +103,7 @@ Other guest's resource -> **403** (F-14/F-16 acceptance criteria; RR-06; kept by
 |-------|----------------|
 | Gateway (YARP) | Validates JWT for non-anonymous routes (coarse, fail fast); strips inbound `X-User-*` and forwarding headers; forwards `Authorization` unchanged; rate limits |
 | Service middleware | Full JWT re-validation; endpoint policies (`GuestOrAbove`, `StaffOrAdmin`, `AdminOnly`); deny-by-default fallback |
-| Application layer | Resource ownership via `IAuthorizationService` resource handlers (`BookingAccessHandler`, `GuestAccessHandler`) called by each use case with the loaded aggregate; `ICurrentUser` abstraction (no `HttpContext` in Application) |
+| Application layer | Resource ownership checked by each use case with the loaded aggregate; `ICurrentUser` abstraction (no `HttpContext` in Application). *Implementation note (F-11, 2026-12-07):* the rule is the plain `GuestAccess.CanAccess` in `Booking.Application.Security`, not ASP.NET `IAuthorizationService` resource handlers, because the ADR 0003 architecture test forbids ASP.NET Core references in Application; behaviour unchanged |
 | Data layer | EF global query filter on `HotelId` for Staff (F-72); DB roles least privilege |
 
 Services **never** derive identity from headers set by the gateway.

@@ -5,6 +5,9 @@
     <ProjectReference Include="..\Booking.Infrastructure\Booking.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Booking.IntegrationTests" />
   </ItemGroup>
 </Project>
