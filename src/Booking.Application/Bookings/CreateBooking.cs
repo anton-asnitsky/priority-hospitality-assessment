@@ -11,9 +11,23 @@ namespace Booking.Application.Bookings;
 
 /// <summary>
 /// F-13: book a room for a stay. <see cref="GuestId"/> is for Staff/Admin acting for a guest (F-45);
-/// a Guest books for the guest id in their token.
+/// a Guest books for the guest id in their token. <see cref="IdempotencyKey"/> (D-08, M5): a retry with the same key and
+/// request returns the first booking instead of a second one (or a 409); another request under the key is a 422.
 /// </summary>
-public sealed record CreateBooking(int RoomId, DateOnly CheckIn, DateOnly CheckOut, Guid? GuestId = null) : IStayDates;
+public sealed record CreateBooking(int RoomId, DateOnly CheckIn, DateOnly CheckOut, Guid? GuestId = null, Guid? IdempotencyKey = null) : IStayDates
+{
+    /// <summary>SHA-256 of the request fields, without the key: what "the same request" means for a replay.</summary>
+    public string RequestHash()
+    {
+        var canonical = string.Join(
+            '|',
+            RoomId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            CheckIn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            CheckOut.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            GuestId?.ToString() ?? string.Empty);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+    }
+}
 
 internal sealed class CreateBookingValidator : AbstractValidator<CreateBooking>
 {
@@ -30,14 +44,25 @@ internal sealed class CreateBookingHandler(
     IPricingProvider pricing,
     IBookingRepository bookings,
     IUnitOfWork unitOfWork,
-    IHotelClock clock) : ICommandHandler<CreateBooking, BookingDto>
+    IHotelClock clock,
+    IIdempotencyStore idempotency) : ICommandHandler<CreateBooking, BookingDto>
 {
     public async Task<Result<BookingDto>> HandleAsync(CreateBooking command, CancellationToken cancellationToken)
     {
+        // Keys are per user: another user's key, even the same value, is never replayed (D-08).
+        var keyed = command.IdempotencyKey is { } key && currentUser.UserId is { } userId ? (UserId: userId, Key: key) : ((Guid UserId, Guid Key)?)null;
+        var requestHash = command.RequestHash();
+
+        // Authorisation first, also for a replay: a key never returns what the caller may not see now (ADR 0014).
         var guest = await ResolveGuestAsync(command, cancellationToken);
         if (guest.IsFailure)
         {
             return Result.Failure<BookingDto>(guest.Error);
+        }
+
+        if (keyed is { } k && await ReplayAsync(k.UserId, k.Key, requestHash, guest.Value, cancellationToken) is { } replay)
+        {
+            return replay;
         }
 
         var room = await referenceData.FindRoomAsync(command.RoomId, cancellationToken);
@@ -60,11 +85,58 @@ internal sealed class CreateBookingHandler(
         var quote = await pricing.QuoteAsync(room.RoomType, stay.Value, cancellationToken);
         var booking = BookingEntity.Create(guest.Value, room.Id, stay.Value, quote.Total, clock.UtcNow.ToUniversalTime(), room.HotelId);
         bookings.Add(booking);
+        var created = BookingDto.From(booking, room, quote.Currency);
+        if (keyed is { } entry)
+        {
+            idempotency.Remember(entry.UserId, entry.Key, requestHash, created);
+        }
 
         // An overlapping booking committed meanwhile fails here on the exclusion constraint (ADR 0005)
         // and becomes 409 room_unavailable in the API's exception handler.
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success(BookingDto.From(booking, room, quote.Currency));
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (keyed is not null && exception is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            // A concurrent retry with the same key committed first: our insert failed on its key (or its booking's
+            // nights). Answer as that request did; anything else is a real error.
+            if (await ReplayAsync(keyed.Value.UserId, keyed.Value.Key, requestHash, guest.Value, CancellationToken.None) is { } concurrent)
+            {
+                return concurrent;
+            }
+
+            throw;
+        }
+
+        return Result.Success(created);
+    }
+
+    /// <summary>
+    /// The booking created under the key, as it is now (a booking cancelled since is returned as Cancelled), or null
+    /// when the key is unused. Only for the guest the caller may book for now.
+    /// </summary>
+    private async Task<Result<BookingDto>?> ReplayAsync(Guid userId, Guid key, string requestHash, Guid guestId, CancellationToken cancellationToken)
+    {
+        var stored = await idempotency.FindAsync(userId, key, cancellationToken);
+        if (stored is null)
+        {
+            return null;
+        }
+
+        if (!string.Equals(stored.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            return Result.Failure<BookingDto>(BookingErrors.IdempotencyKeyReused);
+        }
+
+        if (stored.Booking.GuestId != guestId)
+        {
+            return Result.Failure<BookingDto>(BookingErrors.NotYourGuestId);
+        }
+
+        var current = await bookings.FindAsync(stored.Booking.Id, cancellationToken);
+        var room = current is null ? null : await referenceData.FindRoomAsync(current.RoomId, cancellationToken);
+        return Result.Success(current is null || room is null ? stored.Booking : BookingDto.From(current, room, stored.Booking.Currency));
     }
 
     private async Task<Result<Guid>> ResolveGuestAsync(CreateBooking command, CancellationToken cancellationToken)

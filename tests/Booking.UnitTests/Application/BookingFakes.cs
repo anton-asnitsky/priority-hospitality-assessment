@@ -30,6 +30,7 @@ internal static class BookingHarness
             .AddSingleton<IReferenceData>(store)
             .AddSingleton<IUnitOfWork>(store)
             .AddSingleton<IGuestBookingsQuery>(store)
+            .AddSingleton<IIdempotencyStore>(store)
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -54,7 +55,7 @@ internal sealed class FlatPricing : IPricingProvider
 }
 
 /// <summary>Rooms 6 (Deluxe, "202"), 7 (Deluxe, "203") and 12 (Suite, in maintenance); the given guests exist.</summary>
-internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepository, IReferenceData, IUnitOfWork, IGuestBookingsQuery
+internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepository, IReferenceData, IUnitOfWork, IGuestBookingsQuery, IIdempotencyStore
 {
     private readonly Dictionary<int, Room> _rooms = new()
     {
@@ -94,6 +95,23 @@ internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepositor
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         Saves++;
+        foreach (var (entry, value) in _pendingKeys)
+        {
+            Keys[entry] = value;
+        }
+
+        _pendingKeys.Clear();
         return Task.CompletedTask;
     }
+
+    /// <summary>Committed idempotency keys; <see cref="Remember"/> commits with the next save, like the real store.</summary>
+    public Dictionary<(Guid UserId, Guid Key), IdempotentBooking> Keys { get; } = [];
+
+    private readonly Dictionary<(Guid UserId, Guid Key), IdempotentBooking> _pendingKeys = [];
+
+    public Task<IdempotentBooking?> FindAsync(Guid userId, Guid key, CancellationToken cancellationToken) =>
+        Task.FromResult(Keys.GetValueOrDefault((userId, key)));
+
+    public void Remember(Guid userId, Guid key, string requestHash, BookingDto booking) =>
+        _pendingKeys[(userId, key)] = new IdempotentBooking(requestHash, booking);
 }

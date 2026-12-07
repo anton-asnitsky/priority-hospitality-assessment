@@ -47,6 +47,10 @@ public sealed record BookingDto(
 /// <summary>Errors of the booking use cases; codes and titles as in the OpenAPI contract.</summary>
 public static class BookingErrors
 {
+    /// <summary>D-08: the same <c>Idempotency-Key</c> with a different request (HTTP 422).</summary>
+    public static readonly Domain.Common.DomainError IdempotencyKeyReused =
+        Domain.Common.DomainError.Unprocessable("idempotency_key_reused", "Idempotency key reused with a different request");
+
     public static readonly Domain.Common.DomainError RoomNotFound =
         Domain.Common.DomainError.NotFound("room_not_found", "Room not found");
 

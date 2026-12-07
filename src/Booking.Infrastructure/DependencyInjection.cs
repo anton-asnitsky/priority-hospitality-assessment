@@ -7,6 +7,7 @@ using Booking.Application.Security;
 using Booking.Infrastructure.Auditing;
 using Booking.Infrastructure.Bookings;
 using Booking.Infrastructure.Caching;
+using Booking.Infrastructure.Idempotency;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.Pricing;
@@ -65,6 +66,9 @@ public static class DependencyInjection
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
         services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();
+
+        services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+        services.AddHostedService<IdempotencyKeyCleanup>();
 
         services.AddScoped<BookingStore>();
         services.AddScoped<IBookingRepository>(provider => provider.GetRequiredService<BookingStore>());

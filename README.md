@@ -316,6 +316,10 @@ and answers 201 with a `Location` header. Staff and Admin pass `guestId`. An ove
 409 `room_unavailable`, decided by the database's exclusion constraint, so two simultaneous requests
 for the same room and dates never both succeed.
 
+Send an `Idempotency-Key: <uuid>` header to make a retry safe (F-52): repeating the request with the same key and body
+within 24 hours returns the first booking instead of a 409, even when the retries arrive at the same time, and the
+same key with a different body is a 422 `idempotency_key_reused`.
+
 ### Errors and validation
 
 Every error is an RFC 9457 `application/problem+json` response with a stable `code` and the `traceId`

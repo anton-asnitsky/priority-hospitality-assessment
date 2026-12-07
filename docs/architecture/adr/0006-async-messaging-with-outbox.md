@@ -232,7 +232,8 @@ flowchart LR
 
 ## Implementation notes (F-52, booking producer side)
 
-Built in the first F-52 pull request; the notification worker (inbox, retry tiers, DLQ) and `Idempotency-Key` follow.
+Built in the first F-52 pull request; `Idempotency-Key` (D-08) in the second ([services.md 8.2](../services.md));
+the notification worker (inbox, retry tiers, DLQ) follows.
 
 - **Projects:** `src/Booking.Contracts` (envelope and v1 event records, no dependencies) and
   `src/BuildingBlocks.Messaging` (`RabbitMqConnection`, `RabbitMqPublisher` with confirms and `mandatory`).

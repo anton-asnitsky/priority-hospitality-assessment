@@ -1,5 +1,6 @@
 using Booking.Domain.Guests;
 using Booking.Domain.Rooms;
+using Booking.Infrastructure.Idempotency;
 using Booking.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using BookingEntity = Booking.Domain.Bookings.Booking;
@@ -22,6 +23,9 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
 
     /// <summary>F-52: integration events waiting for the relay (ADR 0006).</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
+    /// <summary>D-08: stored responses of <c>POST /api/bookings</c> per user and <c>Idempotency-Key</c>.</summary>
+    public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

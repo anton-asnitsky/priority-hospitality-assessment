@@ -20,9 +20,11 @@ public record DomainError(string Code, string Description, ErrorType Type = Erro
     public static DomainError Forbidden(string code, string description) => new(code, description, ErrorType.Forbidden);
 
     public static DomainError Unauthorized(string code, string description) => new(code, description, ErrorType.Unauthorized);
+
+    public static DomainError Unprocessable(string code, string description) => new(code, description, ErrorType.Unprocessable);
 }
 
-/// <summary>Kind of a <see cref="DomainError"/>; decides the HTTP status (400, 401, 403, 404, 409, 500).</summary>
+/// <summary>Kind of a <see cref="DomainError"/>; decides the HTTP status (400, 401, 403, 404, 409, 422, 500).</summary>
 public enum ErrorType
 {
     /// <summary>Unexpected failure of a rule that has no better kind: HTTP 500.</summary>
@@ -42,4 +44,7 @@ public enum ErrorType
 
     /// <summary>The caller could not be authenticated (e.g. wrong credentials): HTTP 401.</summary>
     Unauthorized,
+
+    /// <summary>Well-formed but cannot be processed as sent (e.g. an idempotency key reused with another body): HTTP 422.</summary>
+    Unprocessable,
 }
