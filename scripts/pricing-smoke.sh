@@ -4,8 +4,9 @@
 # Covers: a quote through the gateway is $100 per night by default (A-02) with source PricingService; validation is a
 # 400 validation_failed; pricing-api loaded the room inventory from booking-api (readiness Healthy); with the occupancy
 # rule switched on, booking all four Suites for a night (booking-api -> outbox -> RabbitMQ -> pricing-api projection)
-# adds +20 % to that night only, and cancelling one removes it. pricing-api is restarted with the default rules at the
-# end. Needs curl and jq.
+# adds +20 % to that night only, and cancelling one removes it; booking-api prices a booking through pricing-api
+# (PriceSource PricingService) and, with pricing-api stopped, still books at $100/night (PriceSource Fallback, D-05).
+# pricing-api is restarted with the default rules at the end. Needs curl and jq.
 set -eu
 
 gateway=${GATEWAY_BASE_URL:-http://localhost:8080}
@@ -83,4 +84,28 @@ for i in $(seq 1 30); do
 done
 jq -e '.total == 200' "$tmp/quote" > /dev/null || fail "surcharge kept after a cancellation: $(cat "$tmp/quote")"
 echo "ok  one Suite cancelled: back to \$100 per night"
+
+# booking-api -> pricing-api (PRICING_URL in deploy/full.env): the booking records where its price came from.
+price_of() {
+  docker compose exec -T -e PGPASSWORD="${BOOKING_DB_PASSWORD:-dev-only-booking}" db \
+    psql -h 127.0.0.1 -U booking_app -d booking -v ON_ERROR_STOP=1 --no-psqlrc -Atc \
+    "select \"PriceSource\" || ' ' || \"TotalAmount\" from \"Bookings\" where \"Id\" = '$1'"
+}
+book() {
+  status=$(curl -sS -o "$tmp/booking" -w '%{http_code}' -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+    --data "{\"roomId\":$1,\"checkIn\":\"$checkin\",\"checkOut\":\"$checkout\"}" "$api/api/bookings")
+  [ "$status" = 201 ] || fail "booking room $1 answered $status: $(cat "$tmp/booking")"
+  id=$(jq -r '.id' "$tmp/booking")
+  bookings="$bookings $id"
+}
+deluxe=$(curl -sS "$api/api/rooms/availability?checkin=$checkin&checkout=$checkout" | jq -r '[.rooms[] | select(.roomType == "Deluxe") | .roomId] | .[0:2] | .[]')
+[ "$(echo "$deluxe" | wc -w)" -eq 2 ] || fail "expected 2 free Deluxe rooms, got: $deluxe"
+book "$(echo "$deluxe" | sed -n 1p)"
+[ "$(price_of "$id")" = "PricingService 200.00" ] || fail "booking not priced by pricing-api: $(price_of "$id")"
+echo "ok  booking-api priced a booking through pricing-api (PriceSource PricingService)"
+
+docker compose --env-file deploy/full.env stop pricing-api > /dev/null 2>&1
+book "$(echo "$deluxe" | sed -n 2p)"
+[ "$(price_of "$id")" = "Fallback 200.00" ] || fail "booking without pricing-api is not a \$100/night fallback: $(price_of "$id")"
+echo "ok  pricing-api stopped: the booking still succeeds at \$100/night (PriceSource Fallback)"
 echo "pricing smoke test passed"

@@ -86,8 +86,10 @@ migrated by `pricing-db-init` and `pricing-migrate`). `GET http://localhost:8080
 `.env`: `PRICING_SUMMER_SEASON=true` (+25 % in July and August), `PRICING_HOLIDAY_SEASON=true` (+30 % from 20 December to
 5 January) or `PRICING_OCCUPANCY_RULE=true` (+20 % on nights when more than 80 % of that room type is booked; pricing-api
 follows bookings from the broker and loads the room inventory from booking-api). Rules add up, never compound.
-`sh scripts/pricing-smoke.sh` books all Suites for a night and checks the surcharge. booking-api's own prices use the
-service from F-53 part 3; until then bookings stay at $100.
+`sh scripts/pricing-smoke.sh` books all Suites for a night and checks the surcharge. In full mode booking-api prices
+search results, new bookings and changes through pricing-api (`PRICING_URL`); each booking records `PriceSource`
+(`Static`, `PricingService` or `Fallback`). If pricing-api is down or slow (1 s budget, 2 retries, circuit breaker),
+bookings still succeed at $100/night flagged `Fallback` and counted in `pricing_fallback_total`.
 
 ### Development setup (API and frontend from source)
 

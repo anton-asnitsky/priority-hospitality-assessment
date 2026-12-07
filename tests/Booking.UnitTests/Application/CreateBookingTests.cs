@@ -31,6 +31,7 @@ public class CreateBookingTests
             b => b.Currency.ShouldBe("USD"),
             b => b.Status.ShouldBe(BookingStatus.Confirmed));
         store.Added.ShouldHaveSingleItem().Id.ShouldBe(result.Value.Id);
+        store.Added.Single().PriceSource.ShouldBe(PriceSource.PricingService);
         store.Saves.ShouldBe(1);
     }
 

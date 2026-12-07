@@ -44,6 +44,13 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(1);
 
+                    b.Property<string>("PriceSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Static");
+
                     b.Property<int>("RoomId")
                         .HasColumnType("integer");
 
@@ -74,6 +81,8 @@ namespace Booking.Infrastructure.Persistence.Migrations
                     b.ToTable("Bookings", null, t =>
                         {
                             t.HasCheckConstraint("CK_Bookings_Dates", "\"CheckOut\" > \"CheckIn\"");
+
+                            t.HasCheckConstraint("CK_Bookings_PriceSource", "\"PriceSource\" IN ('Static', 'PricingService', 'Fallback')");
 
                             t.HasCheckConstraint("CK_Bookings_Status", "\"Status\" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut')");
 

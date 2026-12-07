@@ -42,6 +42,8 @@ public sealed class CreateBookingEndpointTests(PostgresFixture database) : IDisp
         var stored = await context.Bookings.AsNoTracking().SingleAsync(b => b.Id == id, Ct);
         stored.TotalAmount.ShouldBe(300m);
         stored.GuestId.ShouldBe(SeedData.DemoGuest1Id);
+        // pricing-api not configured: the static rate (A-02, ADR 0008).
+        stored.PriceSource.ShouldBe(Booking.Domain.Bookings.PriceSource.Static);
     }
 
     [Fact]

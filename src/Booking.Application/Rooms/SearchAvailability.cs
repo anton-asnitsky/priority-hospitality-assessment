@@ -48,14 +48,15 @@ internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability,
     private async ValueTask<AvailabilityResult> SearchAsync(SearchAvailability query, StayPeriod stay, CancellationToken cancellationToken)
     {
         var rooms = await availability.FindAvailableRoomsAsync(Room.DefaultHotelId, stay, cancellationToken);
-        var offers = new List<AvailableRoom>(rooms.Count);
-        var currency = DefaultCurrency;
-        foreach (var room in rooms)
-        {
-            var quote = await pricing.QuoteAsync(room.RoomType, stay, cancellationToken);
-            currency = quote.Currency;
-            offers.Add(new AvailableRoom(room.Id, room.RoomNumber, room.RoomType, quote.NightlyRate, quote.Total));
-        }
+        // One indicative quote per room type in the result (at most three), requested in parallel (ADR 0008).
+        var types = rooms.Select(room => room.RoomType).Distinct().ToList();
+        var quotes = await Task.WhenAll(types.Select(type => pricing.QuoteAsync(Room.DefaultHotelId, type, stay, cancellationToken)));
+        var byType = types.Zip(quotes).ToDictionary(pair => pair.First, pair => pair.Second);
+        var offers = rooms
+            .Select(room => new AvailableRoom(room.Id, room.RoomNumber, room.RoomType, byType[room.RoomType].NightlyRate, byType[room.RoomType].Total))
+            .ToList();
+        // A mixed result (a quote and a fallback) still shares one currency: both are USD today.
+        var currency = quotes.Length > 0 ? quotes[0].Currency : DefaultCurrency;
 
         return new AvailabilityResult(query.CheckIn, query.CheckOut, stay.Nights, currency, offers);
     }

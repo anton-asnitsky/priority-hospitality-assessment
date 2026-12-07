@@ -108,6 +108,10 @@ services:
       RabbitMq__Host: ${RABBITMQ_HOST:-}
       RabbitMq__Username: booking
       RabbitMq__Password: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
+      # Pricing (F-53, ADR 0008): only when PRICING_URL is set (deploy/full.env); empty = the static $100/night and no
+      # call. Direct on the internal network, not through the gateway. No depends_on: pricing-api reads booking-api's
+      # rooms, and if it is down bookings are priced at $100/night with PriceSource=Fallback (D-05).
+      PricingService__BaseUrl: ${PRICING_URL:-}
       # Service clients of /internal/* (F-52, ADR 0014 section 6): booking-api keeps only the SHA-256 of each client
       # secret; the secret itself goes to the calling service. The default is the hash of the dev-only secret
       # `dev-only-notification-client` (.env.example shows how to compute a new pair).

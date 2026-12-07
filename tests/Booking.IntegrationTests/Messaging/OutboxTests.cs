@@ -74,6 +74,7 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
         created["roomNumber"]!.GetValue<string>().ShouldNotBeNullOrEmpty();
         created["nights"]!.GetValue<int>().ShouldBe(2);
         created["createdByRole"]!.GetValue<string>().ShouldBe("Guest");
+        created["priceSource"]!.GetValue<string>().ShouldBe("Static");
         var changedData = JsonNode.Parse(messages[1].Body)!["data"]!;
         changedData["previous"]!["roomId"]!.GetValue<int>().ShouldBe(3);
         changedData["current"]!["roomId"]!.GetValue<int>().ShouldBe(4);

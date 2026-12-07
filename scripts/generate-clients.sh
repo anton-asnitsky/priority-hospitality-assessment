@@ -54,5 +54,8 @@ generate src/Notification.Worker/Infrastructure/Contacts/Generated docs/api/book
 # pricing-api -> booking-api GET /internal/rooms (F-53)
 generate src/Pricing.Api/Infrastructure/Inventory/Generated docs/api/booking-internal.yaml '/internal/rooms' \
   BookingInternalClient Pricing.Api.Infrastructure.Inventory.Generated
+# booking-api -> pricing-api GET /api/prices/quote (F-53, ADR 0008)
+generate src/Booking.Infrastructure/Pricing/Generated docs/api/pricing-api.yaml '/api/prices/quote' \
+  PricingApiClient Booking.Infrastructure.Pricing.Generated
 
 exit $stale
