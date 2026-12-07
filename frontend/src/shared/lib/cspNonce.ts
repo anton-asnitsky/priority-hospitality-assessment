@@ -15,7 +15,12 @@ export function cspNonce(): string | undefined {
  * nonce-less `<style>` is left alone, so it is still blocked and reported. Scripts are `script-src 'self'` only, so
  * only the SPA's own code can reach this path.
  */
-const KNOWN_UNNONCED_STYLES = [/^html body \{/, /^#rc-scrollbar-measure-[\w-]+::-webkit-scrollbar \{/];
+// Whole-text matches: a style that only starts like these (and smuggles more rules) is not stamped.
+// Remove once @rc-component/util passes the nonce through updateCSS.
+const KNOWN_UNNONCED_STYLES = [
+  /^html body \{[^{}<]*\}$/,
+  /^#rc-scrollbar-measure-[\w-]+::-webkit-scrollbar \{[^{}<]*\}$/,
+];
 
 export function stampKnownStyles(nonce: string | undefined): void {
   if (!nonce) return;

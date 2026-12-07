@@ -36,10 +36,26 @@ export const test = base.extend<{ cspGuard: undefined }>({
 
       expect(csp.length, 'at least one document was loaded').toBeGreaterThan(0);
       for (const header of csp) {
-        expect(header).toContain("script-src 'self'");
+        expect(header).toMatch(/(^|; )script-src 'self';/);
+        expect(header).toMatch(/(^|; )style-src 'self' 'nonce-[0-9a-f]{32}';/);
         expect(header).not.toContain('unsafe-inline');
       }
       expect(await page.evaluate(() => window.__cspViolations ?? [])).toEqual([]);
+
+      // The policy really blocks: a nonce-less <style> is refused and reported.
+      const probe = await page.evaluate(async () => {
+        const style = document.createElement('style');
+        style.textContent = 'body { outline: 9px solid rgb(255, 0, 0) }';
+        document.head.append(style);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const outline = getComputedStyle(document.body).outlineColor;
+        style.remove();
+        const reported = (window.__cspViolations ?? []).some((v) => v.startsWith('style-src-elem'));
+        window.__cspViolations = [];
+        return { outline, reported };
+      });
+      expect(probe.reported, 'a nonce-less <style> is reported').toBe(true);
+      expect(probe.outline).not.toBe('rgb(255, 0, 0)');
       const nonce = /'nonce-([^']+)'/.exec(csp.at(-1) ?? '')?.[1];
       expect(nonce, 'the HTML response carries a style nonce').toBeTruthy();
       const styleNonces = await page.evaluate(() =>

@@ -47,6 +47,7 @@ Every journey also checks, through an automatic fixture (`e2e/fixtures.ts`):
 - **CSP** (ADR 0016, D-14): every HTML response has a CSP with `script-src 'self'` and no
   `'unsafe-inline'`, no `securitypolicyviolation` event fires, and every `<style>` element AntD
   injects carries the response's nonce.
+- **The policy blocks**: a `<style>` inserted without the nonce is refused and reported.
 - **Accessibility**: axe-core (WCAG 2.0 to 2.2 A/AA) on each page and on the cancel dialog; serious or
   critical violations fail the journey.
 

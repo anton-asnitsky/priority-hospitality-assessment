@@ -46,6 +46,10 @@ page=$(curl -sS -D "$tmp/page-headers" "$base/search")
 nonce=$(grep -i '^content-security-policy:' "$tmp/page-headers" | sed -E "s/.*'nonce-([0-9a-f]+)'.*/\1/")
 echo "$page" | grep -q "<meta name=\"csp-nonce\" content=\"$nonce\"" || fail "csp-nonce meta does not match the CSP header"
 grep -qi '^cache-control: no-store' "$tmp/page-headers" || fail "index.html is cacheable"
+second=$(curl -sS -D - -o /dev/null "$base/search" | grep -i '^content-security-policy:' | sed -E "s/.*'nonce-([0-9a-f]+)'.*/\\1/")
+[ "$second" != "$nonce" ] || fail "the style nonce is not fresh per response"
+asset=$(echo "$page" | grep -o '/assets/[^"]*\.js' | head -n 1)
+curl -sS -D - -o /dev/null "$base$asset" | grep -i '^content-security-policy:' | grep -q "nonce-" && fail "static assets carry a nonce"
 echo "ok  CSP style nonce, no 'unsafe-inline'"
 
 expect 200 GET "$api/health/ready"

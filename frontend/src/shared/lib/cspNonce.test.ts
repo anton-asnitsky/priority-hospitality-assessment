@@ -53,10 +53,12 @@ describe('stampKnownStyles', () => {
     const lock = document.head.appendChild(style('\nhtml body {\n  overflow-y: hidden;\n}'));
     const probe = document.head.insertBefore(style('\n#rc-scrollbar-measure-abc12::-webkit-scrollbar {\n}'), null);
     const other = document.head.appendChild(style('body { background: red }'));
+    const smuggled = document.head.appendChild(style('html body { overflow-y: hidden; } body { background: red }'));
 
     expect(lock.nonce).toBe(nonce);
     expect(probe.nonce).toBe(nonce);
     expect(other.nonce).toBe('');
+    expect(smuggled.nonce).toBe('');
   });
 
   it('does nothing without a nonce', () => {
