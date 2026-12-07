@@ -1,4 +1,5 @@
 import { Alert, Button, Empty, Skeleton } from 'antd';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AvailabilityResponse, AvailableRoom } from '../../api/generated/model/index.ts';
 import type { ApiError } from '../../api/problem.ts';
@@ -37,7 +38,13 @@ export function RoomResults({ data, error, isPending, onRetry, access, pendingRo
         role="alert"
         title={message}
         description={t('supportId', { ns: 'common', id: error.correlationId })}
-        action={<Button onClick={onRetry}>{t('results.retry')}</Button>}
+        action={
+          error.code === 'rate_limited' && error.retryAfterSeconds !== undefined ? (
+            <RetryCountdown key={error.correlationId} seconds={error.retryAfterSeconds} onRetry={onRetry} />
+          ) : (
+            <Button onClick={onRetry}>{t('results.retry')}</Button>
+          )
+        }
       />
     );
   }
@@ -108,5 +115,30 @@ export function RoomResults({ data, error, isPending, onRetry, access, pendingRo
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * Retry after a 429 (ADR 0016): disabled until `Retry-After` has passed, counting down in its label, so a retry
+ * cannot be rejected again. The banner text stays still, so screen readers announce it once.
+ */
+function RetryCountdown({ seconds, onRetry }: { readonly seconds: number; readonly onRetry: () => void }) {
+  const { t } = useTranslation('search');
+  const [left, setLeft] = useState(seconds);
+
+  useEffect(() => {
+    if (left <= 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setLeft((value) => value - 1);
+    }, 1000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [left]);
+
+  return (
+    <Button onClick={onRetry} disabled={left > 0}>
+      {left > 0 ? t('results.retryIn', { seconds: left }) : t('results.retry')}
+    </Button>
   );
 }

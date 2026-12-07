@@ -6,6 +6,7 @@ using Booking.Application.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -15,6 +16,13 @@ namespace Booking.Api.Auth;
 public static class AuthSetup
 {
     public const string TokenRateLimitPolicy = "auth-token";
+    public const string AvailabilitySearchRateLimitPolicy = "availability-search";
+
+    /// <summary>The partition a request was counted in, kept so a rejection logs the same client.</summary>
+    private const string PartitionItem = "rate-limit-partition";
+
+    /// <summary>Random per process: logged client keys cannot be reversed by hashing every IPv4 address.</summary>
+    private static readonly byte[] LogKey = RandomNumberGenerator.GetBytes(32);
 
     public static IServiceCollection AddMockAuthentication(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
@@ -45,6 +53,11 @@ public static class AuthSetup
             .ValidateOnStart();
         services.AddOptions<AuthTokenRateLimitOptions>()
             .Bind(configuration.GetSection(AuthTokenRateLimitOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<AvailabilitySearchRateLimitOptions>()
+            .Bind(configuration.GetSection(AvailabilitySearchRateLimitOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -106,6 +119,7 @@ public static class AuthSetup
             {
                 var limits = context.RequestServices.GetRequiredService<IOptions<AuthTokenRateLimitOptions>>().Value;
                 var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                context.Items[PartitionItem] = $"ip:{ip}";
                 return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = limits.PermitLimit,
@@ -113,9 +127,35 @@ public static class AuthSetup
                     QueueLimit = 0,
                 });
             });
+            // F-46: anonymous search is partitioned by client IP (the forwarded-headers middleware has already
+            // replaced the proxy's address with the browser's, ADR 0016 section 1); a signed-in caller by user id,
+            // with a higher limit. Sliding window, so a burst at a window edge cannot double the rate.
+            limiter.AddPolicy(AvailabilitySearchRateLimitPolicy, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<IOptions<AvailabilitySearchRateLimitOptions>>().Value;
+                var userId = context.RequestServices.GetRequiredService<ICurrentUser>().UserId;
+                var (key, permits) = userId is { } id
+                    ? ($"user:{id}", limits.UserPermitLimit)
+                    : ($"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}", limits.AnonymousPermitLimit);
+                context.Items[PartitionItem] = key;
+                return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = permits,
+                    Window = TimeSpan.FromSeconds(limits.WindowSeconds),
+                    SegmentsPerWindow = limits.SegmentsPerWindow,
+                    QueueLimit = 0,
+                });
+            });
             limiter.OnRejected = async (context, _) =>
             {
-                TimeSpan? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : null;
+                var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "global";
+                LogRejection(context.HttpContext, policy);
+                // The sliding window reports no Retry-After: a whole window is when every permit is back.
+                TimeSpan? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait)
+                    ? wait
+                    : policy == AvailabilitySearchRateLimitPolicy
+                        ? TimeSpan.FromSeconds(context.HttpContext.RequestServices.GetRequiredService<IOptions<AvailabilitySearchRateLimitOptions>>().Value.WindowSeconds)
+                        : null;
                 var result = TooManyRequests(context.HttpContext, retryAfter);
                 await result.ExecuteResultAsync(new ActionContext { HttpContext = context.HttpContext });
             };
@@ -157,6 +197,21 @@ public static class AuthSetup
             ProblemDetails = { Status = status, Extensions = { ["code"] = code } },
         });
     }
+
+    /// <summary>
+    /// ADR 0016: a rejection is a security event. The client is the partition key (IP or user id) as a keyed hash
+    /// (HMAC-SHA256 with a per-process random key, 12 hex digits): enough to correlate a flood within one run,
+    /// not reversible to the address.
+    /// </summary>
+    private static void LogRejection(HttpContext httpContext, string policy)
+    {
+        var client = httpContext.Items[PartitionItem] as string ?? "unknown";
+        var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Booking.Api.RateLimiting");
+        RateLimitLog.Rejected(logger, policy, httpContext.Request.Method, httpContext.Request.Path, ClientHash(client));
+    }
+
+    internal static string ClientHash(string partition) =>
+        Convert.ToHexStringLower(HMACSHA256.HashData(LogKey, System.Text.Encoding.UTF8.GetBytes(partition)))[..12];
 }
 
 /// <summary>Endpoint policies (ADR 0014 section 4); resource ownership is checked by the use cases (<see cref="GuestAccess"/>).</summary>
@@ -165,4 +220,10 @@ public static class AuthPolicies
     public const string GuestOrAbove = nameof(GuestOrAbove);
     public const string StaffOrAdmin = nameof(StaffOrAdmin);
     public const string AdminOnly = nameof(AdminOnly);
+}
+
+internal static partial class RateLimitLog
+{
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rate limit {Policy} rejected {Method} {Path} for client {ClientHash}")]
+    public static partial void Rejected(ILogger logger, string policy, string method, string path, string clientHash);
 }

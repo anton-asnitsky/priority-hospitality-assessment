@@ -70,7 +70,7 @@ Business cap (not a rate limit): max **5 active future bookings per guest** (API
 
 Rejection: **429** `ProblemDetails` (`type`, `title: "Too many requests"`, `traceId`) +
 `Retry-After: <seconds>`; the SPA shows a countdown and disables the search button.
-Rejections are logged as security events (partition key hashed for IPs) and counted as an OTel metric.
+Rejections are logged as security events (partition key as a keyed hash) and counted as an OTel metric.
 
 ### 2. Security headers (gateway, all responses)
 | Header | Value |
@@ -151,7 +151,8 @@ would need a third-party `connect-src`, is not used ([ADR 0012](0012-observabili
 - Good: limits are configuration (`RateLimiting:*`), tuned by the k6 results (F-63) without code changes.
 - Bad: per-instance in-memory counters; IP partitioning is unfair behind NAT and bypassable from many IPs (RR-10); no WAF / bot protection.
 - Bad: strict CSP forbids inline scripts/styles - frontend must not rely on them (Vite production build complies; Ant Design complies only in `zeroRuntime` mode with extracted CSS - an extra build step, see section 2).
-- Follow-ups: F-46 (service policies + IT for 429/`Retry-After`), F-50 (gateway policies, headers, CORS, route allow-list), F-66 (hub limits), F-62 (export limit), F-63 (load test validates thresholds), F-64 (rejection metrics).
+- Implemented in F-46 (booking-api): `availability-search` as above (`RateLimiting:AvailabilitySearch`), the trusted-proxy rule of section 1 for the compose nginx (`ForwardedHeaders:KnownProxies`, `ForwardLimit = 1`, header ignored when no proxy is configured), and rejections logged as a warning with the policy and the partition as HMAC-SHA256 under a per-process random key (a plain hash of an IPv4 address could be reversed by trying all addresses). `Retry-After` is the full window when the limiter gives none. `booking-mutations` stays with the business cap follow-up. Notes for F-50: once the gateway sits in front of nginx, nginx must pass on the gateway's last hop instead of `$remote_addr`, or every browser looks like the gateway; IPv6 clients should be grouped by /64 so one host cannot rotate addresses.
+- Follow-ups: F-50 (gateway policies, headers, CORS, route allow-list), F-66 (hub limits), F-62 (export limit), F-63 (load test validates thresholds), F-64 (rejection metrics).
 
 ## Links
 - Requirements: B-02, B-13, B-18, B-17, B-20; R-01, R-03

@@ -300,6 +300,9 @@ jobs:
             frontend/test-results/
           retention-days: 14
           if-no-files-found: ignore
+      - name: Availability search rate limit through the frontend (F-46)
+        # Last of the browser-path checks: it spends this runner's search budget for a minute.
+        run: sh scripts/rate-limit-smoke.sh
       - name: Readiness follows the database, liveness does not (F-41)
         run: |
           code() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:5080$1"; }

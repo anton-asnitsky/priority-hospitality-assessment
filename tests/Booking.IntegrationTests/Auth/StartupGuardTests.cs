@@ -24,6 +24,19 @@ public class StartupGuardTests
         Should.Throw<OptionsValidationException>(() => factory.CreateClient()).Message.ShouldContain("SigningKey");
     }
 
+    [Theory]
+    [InlineData("ForwardedHeaders:KnownProxies:0", "frontend", "KnownProxies")]
+    [InlineData("ForwardedHeaders:KnownProxies:0", "10.0.0.0/8", "KnownProxies")]
+    [InlineData("RateLimiting:AvailabilitySearch:AnonymousPermitLimit", "0", "AnonymousPermitLimit")]
+    [InlineData("RateLimiting:AvailabilitySearch:SegmentsPerWindow", "0", "SegmentsPerWindow")]
+    public void Invalid_edge_settings_stop_startup(string key, string value, string named)
+    {
+        // F-46: a proxy must be an IP address (no host names or ranges) and rate limits must be positive.
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseSetting(key, value));
+
+        Should.Throw<OptionsValidationException>(() => factory.CreateClient()).Message.ShouldContain(named);
+    }
+
     [Fact]
     public void Strong_key_starts_in_production()
     {

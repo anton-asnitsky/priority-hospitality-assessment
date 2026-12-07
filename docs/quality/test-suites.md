@@ -18,6 +18,7 @@ role. No in-memory provider is used anywhere.
 | `DELETE /api/bookings/{id}` | Soft delete frees the room, audited once, idempotent 204; staff cancel | Other guest 403, unknown 404, anonymous 401, cancelled booking cannot change, closes the day before check-in | `Bookings/CancelBookingEndpointTests` |
 | `GET /api/guests/{id}/bookings` | Newest check-in first, status filter, paging; guest reads own history | Other guest 403, unknown guest 404 for staff, anonymous 401, invalid query values | `Guests/GuestBookingsEndpointTests` |
 | `GET /api/audit-log` | Admin reads one booking's trail newest first (create, staff change, cancel) with actors and changes; paging and time window; no personal data in the log | Staff and guests 403, anonymous 401, invalid filters as field errors | `Audit/AuditLogEndpointTests` |
+| Search rate limit (F-46) | 30 anonymous searches pass, signed-in users get their own bucket of 60, other endpoints unaffected | 429 `rate_limited` + `Retry-After` + problem+json; behind the trusted proxy each browser has its own bucket; a forwarded address from an untrusted peer or a client-added hop is ignored; rejection logged with a hashed client | `Rooms/AvailabilityRateLimitTests` (+ `scripts/rate-limit-smoke.sh` on the compose stack) |
 | `POST /api/auth/token` (mock auth) | Short-lived token per demo user, no personal data | One generic 401, missing fields, sixth attempt per window 429 + `Retry-After` | `Auth/TokenEndpointTests` |
 
 **Concurrency** (R-12, the double-booking rule):
