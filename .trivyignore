@@ -1,0 +1,2 @@
+# F-43: Trivy findings accepted on purpose. Each entry needs a reason and a review date.
+# Format: <ID>  (one per line; comments start with #). Empty means nothing is accepted.

@@ -2,7 +2,9 @@
 # booking-api image (F-40). Build context: the repository root (docker compose build booking-api).
 # Multi-stage: the SDK restores in locked mode and publishes; the runtime is aspnet alpine as non-root.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+# Build on the runner's own platform: the output is framework-dependent IL (no apphost), so one build serves
+# every target platform and the multi-arch release needs no emulation (F-43).
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
 WORKDIR /src
 # Restore first, from project and lock files only, so source edits keep the restore layer cached.
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./

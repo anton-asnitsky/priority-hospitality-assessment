@@ -2,7 +2,8 @@
 # frontend image (F-40). Build context: frontend/. The SPA is built once and served by unprivileged nginx,
 # which also proxies /api to booking-api, so the browser only ever talks to one origin (ADR 0009, 0010).
 
-FROM node:24-alpine AS build
+# Static assets are platform-independent: build once on the runner's platform (multi-arch release, F-43).
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund

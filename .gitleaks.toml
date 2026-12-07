@@ -1,0 +1,22 @@
+# F-43: gitleaks configuration (CI job `security-scan`, full git history).
+# The default rule set applies; the allowlist only covers values that are public by design and
+# documented as such (README, .env.example): "dev-only-*" local passwords and keys, which the API
+# refuses outside Development, and the PBKDF2 hashes of the documented demo users (A-05).
+# Never add a real secret here: rotate it instead.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented dev-only defaults and demo-user password hashes"
+regexes = [
+  '''dev-only-[A-Za-z0-9!-]*''',
+  '''AQAAAAIAAYagAAAAE[A-Za-z0-9+/]{60,}={0,2}''',
+]
+
+[[allowlists]]
+description = "Dependency lock files (integrity hashes, not secrets)"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)packages\.lock\.json$''',
+]
