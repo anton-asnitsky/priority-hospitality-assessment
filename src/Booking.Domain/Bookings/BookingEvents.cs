@@ -17,3 +17,6 @@ public sealed record BookingStay(int RoomId, DateOnly CheckIn, DateOnly CheckOut
 
 /// <summary>F-14: room and/or dates changed; the total was recalculated.</summary>
 public sealed record BookingUpdated(Guid BookingId, Guid GuestId, BookingStay Previous, BookingStay Current, DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>F-15: the booking was cancelled; its nights are free again (the exclusion constraint skips cancelled rows).</summary>
+public sealed record BookingCancelled(Guid BookingId, Guid GuestId, int RoomId, DateOnly CheckIn, DateOnly CheckOut, DateTimeOffset OccurredAt) : IDomainEvent;

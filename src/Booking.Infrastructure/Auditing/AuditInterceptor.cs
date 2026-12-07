@@ -99,6 +99,16 @@ public static class AuditProjection
                 Changes = JsonSerializer.Serialize(ChangedFields(updated.Previous, updated.Current), Json),
                 CorrelationId = correlationId,
             },
+            BookingCancelled cancelled => new AuditLogEntry
+            {
+                Action = AuditActions.Cancelled,
+                EntityType = AuditEntityTypes.Booking,
+                EntityId = cancelled.BookingId.ToString(),
+                UserId = userId,
+                Timestamp = cancelled.OccurredAt,
+                Changes = JsonSerializer.Serialize(new { status = new { from = "Confirmed", to = "Cancelled" } }, Json),
+                CorrelationId = correlationId,
+            },
             _ => throw new NotSupportedException($"No audit projection for {domainEvent.GetType().Name}."),
         };
     }

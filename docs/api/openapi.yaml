@@ -364,7 +364,8 @@ paths:
       description: |
         Sets status `Cancelled`, frees the room for those nights and writes an AuditLog `Cancelled`
         entry. Idempotent: cancelling an already cancelled booking returns 204.
-        A booking whose stay has already started cannot be cancelled (409).
+        Like changes, cancellation closes at the end of the day before check-in in the hotel's time zone
+        (D-09): from the check-in day, or once checked in, the answer is 409 `booking_not_modifiable`.
       responses:
         '204':
           description: Cancelled (or already cancelled)
@@ -727,7 +728,7 @@ components:
     BookingConflict:
       description: |
         Conflict with the current state. Distinguish by `code`:
-        `room_unavailable` (overlap), `booking_not_modifiable` (cancelled; for changes from the check-in day, for cancellation once the stay started),
+        `room_unavailable` (overlap), `booking_not_modifiable` (cancelled, checked in, or the check-in day has come),
         `concurrency_conflict` (modified concurrently - reload and retry).
       content:
         application/problem+json:
