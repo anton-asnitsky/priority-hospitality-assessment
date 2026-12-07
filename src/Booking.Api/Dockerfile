@@ -3,7 +3,7 @@
 # Multi-stage: the SDK restores in locked mode and publishes; the runtime is aspnet alpine as non-root.
 
 # Build on the runner's own platform: the output is framework-dependent IL (no apphost), so one build serves
-# every target platform and the multi-arch release needs no emulation (F-43).
+# every target platform and only the short runtime stage runs under emulation for arm64 (F-43).
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
 WORKDIR /src
 # Restore first, from project and lock files only, so source edits keep the restore layer cached.
@@ -23,6 +23,9 @@ RUN dotnet publish src/Booking.Api/Booking.Api.csproj -c Release --no-restore -o
 # The -extra variant ships tzdata (and ICU): the hotel time zone (Hotel__TimeZone, D-09) is an IANA id
 # resolved at start-up, and plain alpine has no /usr/share/zoneinfo.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra AS runtime
+# Alpine fixes reach the package index before a new base image is published; the Trivy gate (F-43)
+# fails on any HIGH/CRITICAL that has a fix, so take them at build time.
+RUN apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080

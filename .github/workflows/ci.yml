@@ -312,7 +312,7 @@ jobs:
       - name: Install scanners (pinned, checksum-verified)
         run: sh scripts/ci/install-scanners.sh
       - name: gitleaks (full history, .gitleaks.toml)
-        run: gitleaks git --redact --no-banner --exit-code 1 .
+        run: gitleaks git --redact --verbose --no-banner --exit-code 1 .
       - name: Trivy misconfiguration scan (Dockerfiles and other IaC)
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 .
       - name: Trivy vulnerability scan of lock files

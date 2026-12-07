@@ -2,7 +2,7 @@
 # frontend image (F-40). Build context: frontend/. The SPA is built once and served by unprivileged nginx,
 # which also proxies /api to booking-api, so the browser only ever talks to one origin (ADR 0009, 0010).
 
-# Static assets are platform-independent: build once on the runner's platform (multi-arch release, F-43).
+# Static assets are platform-independent: build once on the runner's platform; only the runtime stage is per-platform (F-43).
 FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -12,6 +12,10 @@ COPY . .
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
+# Alpine fixes reach the package index before a new base image is published; the Trivy gate (F-43)
+# fails on any HIGH/CRITICAL that has a fix, so take them at build time (as root, then back to 101).
+USER root
+RUN apk upgrade --no-cache
 # Rendered by the image's entrypoint (envsubst) into /etc/nginx/conf.d/default.conf.
 COPY docker/default.conf.template /etc/nginx/templates/default.conf.template
 COPY docker/security-headers.inc /etc/nginx/snippets/security-headers.inc
