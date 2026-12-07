@@ -1,0 +1,5 @@
+# F-43: gitleaks findings reviewed and accepted. One fingerprint per line, each with its reason.
+#
+# docs/api/openapi.yaml TokenResponse example: an unsigned placeholder JWT ({"sub":"1","role":"Guest"},
+# literal ".signature" as the third part). It is documentation, not a credential.
+062a23fc8db71061916db79fa7a3e21c71dcc3376ce86b01314dc9c33ecd6bb2:docs/api/openapi.yaml:generic-api-key:88
