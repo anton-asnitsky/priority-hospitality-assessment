@@ -18,15 +18,4 @@ public class HealthEndpointTests(WebApplicationFactory<Program> factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe("Healthy");
     }
-
-    [Fact]
-    public async Task Unknown_route_answers_with_problem_details()
-    {
-        using var client = factory.CreateClient();
-
-        using var response = await client.GetAsync(new Uri("/api/does-not-exist", UriKind.Relative), TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-    }
 }

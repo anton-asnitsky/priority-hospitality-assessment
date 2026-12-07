@@ -250,6 +250,15 @@ one whose revisit trigger fires, needs a new explicit acceptance.
 | ADR 0014, 0015, 0016 (this role) | **Accepted (G2, 2026-12-06).** ADR 0015 rule 2 amended at consolidation (no PII in notification messages); ADR 0016 nonce contingency pre-approved (D-14) |
 | ADR 0003-0013, 0017-0020, OpenAPI contract, event schemas | **Accepted (G2, 2026-12-06)** after a lightweight cross-check against ADR 0014-0016 by `arch-architecture-lead` at consolidation - auth policy per operation, ownership rule, PII fields, rate-limit policy, error model; findings fixed in the same change (list below). Threats and residual risks added or changed by other architects were then **re-confirmed item by item by `arch-security-architect` on 2026-12-06, before the G2 merge** ([table below](#security-architect-re-confirmation-2026-12-06-before-g2-merge)); implementation reviews of F-10, F-42, F-47, F-50, F-52 and F-64 check the controls named there |
 
+**Implementation status of controls** (updated by each feature's security review)
+
+| Threat | Status | Evidence |
+|--------|--------|----------|
+| T-01 forged JWT | Implemented in F-11 (booking-api); gateway re-check with F-50 | `BearerValidationTests`: wrong `iss`/`aud`, expired, wrong key, `alg=none`, garbage -> 401 |
+| T-04 brute force on `/api/auth/token` | Implemented in F-11 (5/min per IP and per demo username, PBKDF2, generic 401); behind a proxy needs `UseForwardedHeaders` with known proxies before booking-api joins compose (F-34/F-46) | `TokenRateLimitTests`, `TokenEndpointTests` |
+| T-05 user enumeration | Implemented in F-11 (identical 401, dummy-hash verification) | `TokenEndpointTests.Wrong_credentials_get_one_generic_401` |
+| T-11 BOLA / IDOR | Partial: rule `GuestAccess.CanAccess` + deny-by-default fallback policy in F-11; per-endpoint negative tests with F-14, F-16, F-45 | `GuestAccessTests` |
+
 **Contradictions found and fixed at consolidation**
 
 | # | Finding | Fix |

@@ -97,6 +97,22 @@ npm run lint && npm run typecheck && npm run test:coverage && npm run build
 | `tests/Booking.IntegrationTests` | `WebApplicationFactory` API tests (Testcontainers PostgreSQL from F-10) |
 | `frontend/` | Vite + React 19 + strict TypeScript, ESLint + Prettier, Vitest + Testing Library |
 
+### Demo users (mock authentication, A-05 / ADR 0014)
+`POST /api/auth/token` with `{"username": "...", "password": "..."}` returns a 30-minute bearer token.
+These passwords are public on purpose (demo only; stored as PBKDF2 hashes in `appsettings.json`).
+
+| Username | Password | Role | Guest |
+|----------|----------|------|-------|
+| `guest1` | `guest1-demo` | Guest | Avery Demo (`0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3`) |
+| `guest2` | `guest2-demo` | Guest | Jordan Demo (`0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f`) |
+| `staff` | `staff-demo` | Staff | - |
+| `admin` | `admin-demo` | Admin | - |
+
+Every endpoint needs a token unless it is explicitly anonymous (token, availability, health).
+The signing key comes from `Jwt__SigningKey`; the dev key in `appsettings.Development.json` is
+refused outside Development. The token endpoint allows 5 attempts per minute per IP and per username,
+so 5 wrong passwords lock that demo user out for up to a minute (accepted demo risk RR-01).
+
 To work on the project with AI-DLC in Claude Code:
 
 ```powershell
