@@ -67,8 +67,8 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-41 | Health check endpoints (live / ready) | Should | 0.5 | 2026-12-07 | 2026-12-07 | 0.45 | DevOps | [#23](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/23) | ✅ |
 | F-42 | Structured logging with correlation IDs | Should | 1 | 2026-12-07 | 2026-12-07 | 0.3 | DevOps | [#24](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/24) | ✅ |
 | F-43 | CI/CD: security scans, images to GHCR, release | Should | 1 | 2026-12-07 | 2026-12-07 | 0.5 | DevOps | [#25](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/25) | ✅ |
-| F-44 | API integration & E2E test suites | Should | 2 | 2026-12-07 | | | Dev | [#26](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/26) | 🟨 |
-| F-45 | Role-based access (Guest / Staff / Admin) | Should | 1 | | | | Security | [#27](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/27) | ⬜ |
+| F-44 | API integration & E2E test suites | Should | 2 | 2026-12-07 | 2026-12-07 | 0.85 | Dev | [#26](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/26) | ✅ |
+| F-45 | Role-based access (Guest / Staff / Admin) | Should | 1 | 2026-12-07 | | | Security | [#27](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/27) | 🟨 |
 | F-46 | Rate limiting on availability search | Should | 0.5 | | | | Security | [#28](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/28) | ⬜ |
 
 ## M5 Distributed architecture
@@ -142,3 +142,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-41 health checks merged (PR #82): `/health/live` stays 200 while `/health/ready` turns 503 when the database stops and recovers when it returns; CI `compose-smoke` proves it on the real stack |
 | 2026-12-07 | F-42 logging merged (PR #83): compact JSON logs on stdout with `correlation.id` and `service.name`; `X-Correlation-ID` validated or generated (UUIDv7), echoed on every response and stored on audit rows; compose-smoke checks the log line and scans the logs for tokens and e-mail addresses |
 | 2026-12-07 | F-43 CI/CD merged (PR #84): gitleaks, Trivy (config, lock files, images), CodeQL and dependency review gate every PR, plus a weekly run; `vX.Y.Z` tags publish multi-arch images to GHCR with SBOM, provenance and signed attestations, and a GitHub Release with coverage; base images pinned by digest. v1.0.0 released |
+| 2026-12-07 | F-44 test suites merged (PR #86): Playwright journeys (search and book, edit and cancel, guest history) run against the compose stack in CI with axe-core accessibility and CSP checks; the CSP nonce fallback (D-14) replaces runtime inline styles, so `'unsafe-inline'` stays out of the policy; endpoint-to-test map in `docs/quality/test-suites.md` |

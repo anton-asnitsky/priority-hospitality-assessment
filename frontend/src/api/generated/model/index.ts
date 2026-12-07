@@ -33,6 +33,10 @@
  * OpenAPI spec version: 1.0.0-draft
  */
 
+export * from './auditLogEntry.ts';
+export * from './auditLogEntryAction.ts';
+export * from './auditLogEntryChanges.ts';
+export * from './auditLogPage.ts';
 export * from './availabilityResponse.ts';
 export * from './availableRoom.ts';
 export * from './booking.ts';
@@ -43,6 +47,7 @@ export * from './bookingStatus.ts';
 export * from './correlationIdParameter.ts';
 export * from './createBookingRequest.ts';
 export * from './forbiddenResponse.ts';
+export * from './getAuditLogParams.ts';
 export * from './getGuestBookingsParams.ts';
 export * from './money.ts';
 export * from './problemDetails.ts';
