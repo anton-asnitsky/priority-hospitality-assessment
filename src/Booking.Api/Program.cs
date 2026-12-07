@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Booking.Api.Auth;
 using Booking.Api.Docs;
 using Booking.Api.Errors;
+using Booking.Api.Observability;
 using Booking.Application;
 using Booking.Application.Abstractions;
 using Booking.Infrastructure;
@@ -10,6 +11,10 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Structured JSON logs with the correlation id on every line (F-42).
+builder.AddJsonLogging();
+builder.Services.AddCorrelationId();
 
 builder.Services
     .AddApplication()
@@ -38,6 +43,10 @@ var app = builder.Build();
 
 // Fail at start-up when the hotel time zone is missing or unknown (D-09), not on the first request.
 app.Services.GetRequiredService<IHotelClock>();
+
+// First: every response, error and log line of the request carries X-Correlation-ID (F-42).
+app.UseCorrelationId();
+app.UseRequestLogging();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();

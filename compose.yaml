@@ -77,7 +77,8 @@ services:
       # Production settings: the documented development signing key is refused (F-11), and Swagger UI
       # is served only when SWAGGER_UI=true (below).
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking}
+      # GSS Encryption Mode=Disable: no Kerberos here, and Npgsql would probe for libgssapi (a non-JSON stderr line).
+      ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking};GSS Encryption Mode=Disable
       # No key is committed: without JWT_SIGNING_KEY the API generates a random one per start, so
       # demo tokens end with the container (the SPA keeps them in memory anyway).
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-}

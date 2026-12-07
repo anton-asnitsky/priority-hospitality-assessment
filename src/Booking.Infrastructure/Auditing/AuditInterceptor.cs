@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Booking.Application.Abstractions;
 using Booking.Application.Security;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
@@ -15,7 +16,7 @@ namespace Booking.Infrastructure.Auditing;
 /// inside the same <c>SaveChanges</c>, so the change and its audit row commit or roll back together.
 /// Events are cleared once projected: the rows stay Added, so a retried save (deadlock retry) writes them once.
 /// </summary>
-public sealed class AuditInterceptor(ICurrentUser? currentUser) : SaveChangesInterceptor
+public sealed class AuditInterceptor(ICurrentUser? currentUser, ICorrelationContext? correlation = null) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
@@ -46,7 +47,8 @@ public sealed class AuditInterceptor(ICurrentUser? currentUser) : SaveChangesInt
             .Where(aggregate => aggregate.DomainEvents.Count > 0)
             .ToList();
         var userId = currentUser?.UserId?.ToString();
-        var correlationId = Activity.Current?.TraceId.ToString();
+        // The request's X-Correlation-ID (F-42); the trace id outside a request (tools, tests).
+        var correlationId = correlation?.CorrelationId ?? Activity.Current?.TraceId.ToString();
         foreach (var aggregate in aggregates)
         {
             foreach (var domainEvent in aggregate.DomainEvents)
