@@ -87,8 +87,8 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: Frontend pins **TypeScript 6.0.x** until typescript-eslint supports TypeScript 7 (F-01, PR #55) (Human decision, 2026-12-06)
 - DECIDED: Booking horizon: check-in at most **18 months** after the hotel's today, enforced by the API (`checkin_too_far`) as the SPA date picker already does (F-12, PR #65) (Human decision, 2026-12-07)
 
-- DECIDED: The last day to change a booking (F-14 `PUT`) is the **day before check-in** in the hotel's time zone (D-09). From the check-in day, or once the booking is not `Confirmed`, the API returns 409 `booking_not_modifiable`. Cancellation (F-15) keeps its own rule ("stay already started") (Human decision, 2026-12-07)
-- DECIDED: Cancellation (F-15 `DELETE`) follows the spec rule "not once the stay has started". A stay has started when the booking is `CheckedIn`/`CheckedOut` or its check-in date is before the hotel's today, so a guest who has not arrived can still cancel on the check-in day. Cancelling an already cancelled booking returns 204 with no new audit row (F-15, Dev team reading of the spec, 2026-12-07; Anton may align it with the day-before rule for changes)
+- DECIDED: The last day to change a booking (F-14 `PUT`) is the **day before check-in** in the hotel's time zone (D-09). From the check-in day, or once the booking is not `Confirmed`, the API returns 409 `booking_not_modifiable`. Cancellation (F-15) uses the same cutoff (Human decision, 2026-12-07)
+- DECIDED: Cancellation (F-15 `DELETE`) follows the same cutoff as changes: the last day to cancel is the **day before check-in** in the hotel's time zone; from the check-in day, or once not `Confirmed`, the API returns 409 `booking_not_modifiable`. Cancelling an already cancelled booking returns 204 with no new audit row (Human decision, 2026-12-07)
 
 ## Proposed (not decided)
 

@@ -98,8 +98,9 @@ public sealed class CancelBookingEndpointTests(PostgresFixture database) : IDisp
     [Theory]
     [InlineData("CheckedIn", 501, 5, "booking_not_modifiable")]
     [InlineData("Confirmed", -2, 6, "booking_not_modifiable")]
-    [InlineData("Confirmed", 0, 7, null)]
-    public async Task Started_stays_cannot_be_cancelled_but_the_check_in_day_can(string status, int checkInDays, int roomId, string? code)
+    [InlineData("Confirmed", 0, 7, "booking_not_modifiable")]
+    [InlineData("Confirmed", 1, 10, null)]
+    public async Task Bookings_can_be_cancelled_until_the_day_before_check_in(string status, int checkInDays, int roomId, string? code)
     {
         using var client = await _factory.CreateClientAsAsync("guest1");
         var id = await CreateAsync(client, roomId, D(501), D(503));

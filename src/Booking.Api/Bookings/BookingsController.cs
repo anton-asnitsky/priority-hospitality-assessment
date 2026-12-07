@@ -98,7 +98,7 @@ public sealed class BookingsController : ControllerBase
 
     /// <summary>
     /// <c>DELETE /api/bookings/{id}</c> (F-15): soft delete, 204 also when already cancelled; 409
-    /// <c>booking_not_modifiable</c> once the stay has started.
+    /// <c>booking_not_modifiable</c> from the check-in day (the day before is the last day to cancel).
     /// </summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

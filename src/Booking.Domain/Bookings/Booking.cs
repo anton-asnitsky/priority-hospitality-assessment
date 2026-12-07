@@ -82,7 +82,7 @@ public sealed class Booking : IHasDomainEvents
     }
 
     /// <summary>
-    /// A booking can be changed (F-14) while it is <see cref="BookingStatus.Confirmed"/> and its check-in is after the
+    /// A booking can be changed (F-14) or cancelled (F-15) while it is <see cref="BookingStatus.Confirmed"/> and its check-in is after the
     /// hotel's today (D-09): the last day for changes is the day before check-in (Anton, 2026-12-07).
     /// </summary>
     public bool IsModifiable(DateOnly hotelToday) => Status == BookingStatus.Confirmed && CheckIn > hotelToday;
@@ -130,8 +130,8 @@ public sealed class Booking : IHasDomainEvents
 
     /// <summary>
     /// Cancels the booking (F-15, R-09: soft delete). Cancelling a cancelled booking changes nothing and succeeds
-    /// (idempotent DELETE). A stay that has started cannot be cancelled: checked in or out, or its check-in date has
-    /// passed in the hotel's time zone (D-09). On the check-in day a guest who has not arrived may still cancel.
+    /// (idempotent DELETE). Otherwise the rule for changes applies (<see cref="IsModifiable"/>): the last day to
+    /// cancel is the day before check-in in the hotel's time zone (D-09; Anton, 2026-12-07).
     /// </summary>
     /// <returns>True when the booking was cancelled now, false when it already was.</returns>
     public Result<bool> Cancel(DateOnly hotelToday, DateTimeOffset nowUtc)
@@ -146,7 +146,7 @@ public sealed class Booking : IHasDomainEvents
             return Result.Success(false);
         }
 
-        if (Status != BookingStatus.Confirmed || CheckIn < hotelToday)
+        if (!IsModifiable(hotelToday))
         {
             return Result.Failure<bool>(BookingDomainErrors.NotCancellable);
         }
@@ -164,7 +164,7 @@ public static class BookingDomainErrors
     public static readonly DomainError NotModifiable =
         DomainError.Conflict("booking_not_modifiable", "Booking can no longer be changed");
 
-    /// <summary>Same code as <see cref="NotModifiable"/> (OpenAPI <c>BookingConflict</c>): the stay has started.</summary>
+    /// <summary>Same code as <see cref="NotModifiable"/> (OpenAPI <c>BookingConflict</c>): checked in, or the check-in day has come.</summary>
     public static readonly DomainError NotCancellable =
         DomainError.Conflict("booking_not_modifiable", "Booking can no longer be cancelled");
 }

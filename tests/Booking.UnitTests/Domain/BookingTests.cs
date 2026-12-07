@@ -131,9 +131,9 @@ public class BookingTests
 
     [Theory]
     [InlineData(2027, 1, 9, true)]
-    [InlineData(2027, 1, 10, true)]
+    [InlineData(2027, 1, 10, false)]
     [InlineData(2027, 1, 11, false)]
-    public void Cancel_is_allowed_until_the_stay_has_started(int year, int month, int day, bool allowed)
+    public void Cancel_is_allowed_until_the_day_before_check_in(int year, int month, int day, bool allowed)
     {
         var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
 

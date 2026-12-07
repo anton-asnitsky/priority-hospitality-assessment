@@ -53,12 +53,14 @@ public class CancelBookingTests
         (await CancelAsync(new FakeBookingStore(), Guest(Guest1), Guid.CreateVersion7())).Error.ShouldBe(BookingErrors.BookingNotFound);
     }
 
-    [Fact]
-    public async Task Started_stay_cannot_be_cancelled()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task Booking_cannot_be_cancelled_from_its_check_in_day(int day)
     {
         var (store, booking) = StoreWithBooking();
 
-        var result = await BookingHarness.HandleAsync<CancelBooking, bool>(store, Guest(Guest1), new DateOnly(2027, 1, 11), new CancelBooking(booking.Id));
+        var result = await BookingHarness.HandleAsync<CancelBooking, bool>(store, Guest(Guest1), new DateOnly(2027, 1, day), new CancelBooking(booking.Id));
 
         result.Error.ShouldBe(BookingDomainErrors.NotCancellable);
         store.Saves.ShouldBe(0);
