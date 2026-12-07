@@ -113,6 +113,16 @@ The signing key comes from `Jwt__SigningKey`; the dev key in `appsettings.Develo
 refused outside Development. The token endpoint allows 5 attempts per minute per IP and per username,
 so 5 wrong passwords lock that demo user out for up to a minute (accepted demo risk RR-01).
 
+### Errors and validation
+
+Every error is an RFC 9457 `application/problem+json` response with a stable `code` and the `traceId`
+(see `docs/api/openapi.yaml`). Validation errors are `ValidationProblemDetails`: `errors` holds the messages
+and `errorCodes` the stable codes per camelCase field (for example `checkOut: [checkout_after_checkin]`).
+Unexpected failures are a 500 `internal_error` without details; the exception is in the server log under the same `traceId`.
+
+Stay dates are checked against "today" in the hotel's time zone, `Hotel__TimeZone` (IANA id, default
+`Asia/Jerusalem` in `appsettings.json`, D-09). The API refuses to start when the zone is missing or unknown.
+
 To work on the project with AI-DLC in Claude Code:
 
 ```powershell

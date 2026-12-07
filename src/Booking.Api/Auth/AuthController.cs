@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using Booking.Api.Errors;
 using Booking.Application.Security;
+using Booking.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -12,6 +14,9 @@ namespace Booking.Api.Auth;
 [AllowAnonymous]
 public sealed class AuthController : ControllerBase
 {
+    /// <summary>One generic answer for unknown user and wrong password (no user enumeration).</summary>
+    public static readonly DomainError InvalidCredentials = DomainError.Unauthorized("invalid_credentials", "Invalid credentials");
+
     [HttpPost("token")]
     [EnableRateLimiting(AuthSetup.TokenRateLimitPolicy)]
     [Consumes("application/json")]
@@ -37,12 +42,7 @@ public sealed class AuthController : ControllerBase
         var token = issuer.Issue(request.Username, request.Password);
         if (token is null)
         {
-            // One generic answer for unknown user and wrong password (no user enumeration).
-            return Problem(
-                type: "https://hotel-booking.example/problems/invalid-credentials",
-                title: "Invalid credentials",
-                statusCode: StatusCodes.Status401Unauthorized,
-                extensions: new Dictionary<string, object?> { ["code"] = "invalid_credentials" });
+            return this.Problem(InvalidCredentials);
         }
 
         return Ok(new TokenResponse(token.AccessToken, "Bearer", token.ExpiresIn, token.Role, token.GuestId));

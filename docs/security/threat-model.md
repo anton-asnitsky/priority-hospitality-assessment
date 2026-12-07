@@ -258,6 +258,8 @@ one whose revisit trigger fires, needs a new explicit acceptance.
 | T-04 brute force on `/api/auth/token` | Implemented in F-11 (5/min per IP and per demo username, PBKDF2, generic 401); behind a proxy needs `UseForwardedHeaders` with known proxies before booking-api joins compose (F-34/F-46) | `TokenRateLimitTests`, `TokenEndpointTests` |
 | T-05 user enumeration | Implemented in F-11 (identical 401, dummy-hash verification) | `TokenEndpointTests.Wrong_credentials_get_one_generic_401` |
 | T-11 BOLA / IDOR | Partial: rule `GuestAccess.CanAccess` + deny-by-default fallback policy in F-11; per-endpoint negative tests with F-14, F-16, F-45 | `GuestAccessTests` |
+| T-16 injection | Partial: FluentValidation pipeline at the use-case edge (decorators) and EF Core parameterised SQL in F-17; BannedApiAnalyzers with F-43 | `ValidationPipelineTests`, `StayDatesValidatorTests` |
+| T-17 internals in errors | Implemented in F-17: one exception handler, bare 500 `internal_error` (no `detail`, logged server-side), serializer messages off (`AllowInputFormatterExceptionMessages = false`), database errors translated without constraint names | `ErrorHandlingTests` (secret in exception message, malformed JSON) |
 
 **Contradictions found and fixed at consolidation**
 

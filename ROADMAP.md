@@ -37,7 +37,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-14 | Get and update booking | Must | 0.25 | | | | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | ⬜ |
 | F-15 | Cancel booking (soft delete) | Must | 0.1 | | | | Dev | [#9](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/9) | ⬜ |
 | F-16 | Guest booking history | Must | 0.15 | | | | Dev | [#10](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/10) | ⬜ |
-| F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | | | | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | ⬜ |
+| F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | 2026-12-07 | | | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | 🟨 |
 | F-18 | Audit logging (SaveChanges interceptor) | Must | 0.25 | | | | DBA | [#12](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/12) | ⬜ |
 
 ## M2 Frontend core

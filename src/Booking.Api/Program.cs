@@ -1,7 +1,8 @@
-using System.Diagnostics;
 using System.Text.Json.Serialization;
 using Booking.Api.Auth;
+using Booking.Api.Errors;
 using Booking.Application;
+using Booking.Application.Abstractions;
 using Booking.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -13,18 +14,25 @@ builder.Services
     .AddInfrastructure(builder.Configuration)
     .AddMockAuthentication(builder.Configuration, builder.Environment);
 
-// Errors are RFC 9457 ProblemDetails with a traceId and no exception details (technical-environment.md section 6).
-builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
-    context.ProblemDetails.Extensions.TryAdd("traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier));
-// Enums travel as their names ("Guest", "Deluxe", "Confirmed"), as the OpenAPI contract defines them.
+// Errors are RFC 9457 ProblemDetails with code + traceId and no exception details (F-17).
+builder.Services.AddApiErrorHandling();
 builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(options =>
+    {
+        // Enums travel as their names ("Guest", "Deluxe", "Confirmed"), as the OpenAPI contract defines them.
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        // Malformed JSON is reported without the serializer's message (it names .NET types and positions).
+        options.AllowInputFormatterExceptionMessages = false;
+    });
 
 // "self" answers liveness; readiness gains the PostgreSQL check with F-34.
 builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
 
 var app = builder.Build();
+
+// Fail at start-up when the hotel time zone is missing or unknown (D-09), not on the first request.
+app.Services.GetRequiredService<IHotelClock>();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();

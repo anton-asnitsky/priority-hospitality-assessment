@@ -1,3 +1,4 @@
+using Booking.Application.Abstractions;
 using Booking.Domain.Bookings;
 using Booking.Domain.Guests;
 using Booking.Infrastructure.Persistence;
@@ -23,6 +24,7 @@ public class ConstraintTests(PostgresFixture database)
             AddAsync(NewBooking(roomId: 1, Date(2030, 1, 12), Date(2030, 1, 14))));
 
         SqlState(error).ShouldBe(PostgresErrorCodes.ExclusionViolation);
+        new PersistenceErrorTranslator().Translate(error).ShouldBe(PersistenceErrors.RoomUnavailable);
     }
 
     [Fact]
@@ -78,6 +80,7 @@ public class ConstraintTests(PostgresFixture database)
             AddAsync(NewBooking(roomId: 999, Date(2030, 6, 10), Date(2030, 6, 12))));
 
         SqlState(error).ShouldBe(PostgresErrorCodes.ForeignKeyViolation);
+        new PersistenceErrorTranslator().Translate(error).ShouldBe(PersistenceErrors.InvalidReference);
     }
 
     [Fact]

@@ -614,7 +614,12 @@ components:
         instance: { type: string, format: uri-reference }
         code:
           type: string
-          description: Stable machine-readable code used by clients for i18n and branching (e.g. room_unavailable, booking_not_modifiable, concurrency_conflict).
+          description: |
+            Stable machine-readable code used by clients for i18n and branching (e.g. room_unavailable,
+            booking_not_modifiable, concurrency_conflict). Generic codes: validation_failed, bad_request,
+            unauthorized, invalid_credentials, forbidden, not_found, method_not_allowed, unsupported_media_type,
+            conflict, rate_limited, internal_error. In `errorCodes`, malformed JSON is `invalid_format` and a
+            failed declarative check is `invalid_value`.
         traceId: { type: string, description: W3C trace id for support and log correlation }
       additionalProperties: true
     ValidationProblemDetails:
