@@ -69,11 +69,12 @@ public class BookingTests
         var later = Now.AddDays(1);
         var newStay = StayPeriod.Create(new DateOnly(2027, 1, 11), new DateOnly(2027, 1, 15)).Value;
 
-        booking.Change(7, newStay, 400.004m, new DateOnly(2026, 12, 8), later).IsSuccess.ShouldBeTrue();
+        booking.Change(7, newStay, 400.004m, PriceSource.PricingService, new DateOnly(2026, 12, 8), later).IsSuccess.ShouldBeTrue();
 
         booking.RoomId.ShouldBe(7);
         booking.Stay.ShouldBe(newStay);
         booking.TotalAmount.ShouldBe(400m);
+        booking.PriceSource.ShouldBe(PriceSource.PricingService);
         booking.UpdatedAt.ShouldBe(later);
         booking.CreatedAt.ShouldBe(Now);
         booking.DomainEvents.ShouldHaveSingleItem().ShouldBe(new BookingUpdated(
@@ -86,10 +87,12 @@ public class BookingTests
         var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
         booking.ClearDomainEvents();
 
-        booking.Change(6, Stay, 300m, new DateOnly(2026, 12, 8), Now.AddDays(1)).IsSuccess.ShouldBeTrue();
+        booking.Change(6, Stay, 300m, PriceSource.Fallback, new DateOnly(2026, 12, 8), Now.AddDays(1)).IsSuccess.ShouldBeTrue();
 
         booking.DomainEvents.ShouldBeEmpty();
         booking.UpdatedAt.ShouldBe(Now);
+        // The charged total did not change, so neither did where it came from.
+        booking.PriceSource.ShouldBe(PriceSource.Static);
     }
 
     [Theory]
@@ -103,7 +106,7 @@ public class BookingTests
         var today = new DateOnly(year, month, day);
 
         booking.IsModifiable(today).ShouldBe(modifiable);
-        var result = booking.Change(6, StayPeriod.Create(Stay.CheckIn, Stay.CheckOut.AddDays(1)).Value, 400m, today, Now);
+        var result = booking.Change(6, StayPeriod.Create(Stay.CheckIn, Stay.CheckOut.AddDays(1)).Value, 400m, PriceSource.Static, today, Now);
         result.IsSuccess.ShouldBe(modifiable);
         if (!modifiable)
         {
@@ -153,6 +156,6 @@ public class BookingTests
         var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
         booking.Cancel(new DateOnly(2026, 12, 8), Now);
 
-        booking.Change(6, Stay, 300m, new DateOnly(2026, 12, 8), Now).Error.ShouldBe(BookingDomainErrors.NotModifiable);
+        booking.Change(6, Stay, 300m, PriceSource.Static, new DateOnly(2026, 12, 8), Now).Error.ShouldBe(BookingDomainErrors.NotModifiable);
     }
 }

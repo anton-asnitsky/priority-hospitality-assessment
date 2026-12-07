@@ -34,6 +34,21 @@ public class SearchAvailabilityTests
     }
 
     [Fact]
+    public async Task Each_room_type_is_quoted_once_however_many_rooms_are_free()
+    {
+        var availability = new FakeAvailability(
+            new Room(1, "101", RoomType.Standard), new Room(2, "102", RoomType.Standard), new Room(11, "301", RoomType.Suite), new Room(12, "302", RoomType.Suite));
+        var pricing = new FlatPricing(100m, "USD");
+        await using var provider = Provider(availability, pricing);
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await Handler(scope).HandleAsync(new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12)), TestContext.Current.CancellationToken);
+
+        pricing.Calls.ShouldBe(2);
+        result.Value.Rooms.Select(r => r.TotalPrice).ShouldBe([200m, 200m, 400m, 400m]);
+    }
+
+    [Fact]
     public async Task No_room_is_an_empty_result_in_the_default_currency()
     {
         await using var provider = Provider(new FakeAvailability(), new FlatPricing(80m, "EUR"));
@@ -95,7 +110,15 @@ public class SearchAvailabilityTests
 
     private sealed class FlatPricing(decimal rate, string currency) : IPricingProvider
     {
-        public Task<PriceQuote> QuoteAsync(RoomType roomType, StayPeriod stay, CancellationToken cancellationToken) =>
-            Task.FromResult(new PriceQuote(rate, rate * stay.Nights, currency));
+        private int _calls;
+
+        public int Calls => _calls;
+
+        public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            var nightly = roomType == RoomType.Suite ? rate * 2 : rate;
+            return Task.FromResult(new PriceQuote(nightly, nightly * stay.Nights, currency, PriceSource.PricingService));
+        }
     }
 }

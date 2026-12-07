@@ -26,6 +26,8 @@
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />
     <!-- D-15: runtime of the Kiota-generated service-to-service clients (MIT). -->
     <PackageVersion Include="Microsoft.Kiota.Bundle" Version="2.2.0" />
+    <!-- ADR 0008: timeout, retry with jitter and circuit breaker of booking-api's pricing-api client (MIT). -->
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />

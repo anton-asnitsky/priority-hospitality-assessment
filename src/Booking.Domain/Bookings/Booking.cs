@@ -14,7 +14,7 @@ public sealed class Booking : IHasDomainEvents
     {
     }
 
-    private Booking(Guid id, Guid guestId, int roomId, StayPeriod stay, decimal totalAmount, int hotelId, DateTimeOffset createdAt)
+    private Booking(Guid id, Guid guestId, int roomId, StayPeriod stay, decimal totalAmount, PriceSource priceSource, int hotelId, DateTimeOffset createdAt)
     {
         Id = id;
         GuestId = guestId;
@@ -23,6 +23,7 @@ public sealed class Booking : IHasDomainEvents
         CheckOut = stay.CheckOut;
         Status = BookingStatus.Confirmed;
         TotalAmount = totalAmount;
+        PriceSource = priceSource;
         HotelId = hotelId;
         CreatedAt = createdAt;
         UpdatedAt = createdAt;
@@ -46,6 +47,9 @@ public sealed class Booking : IHasDomainEvents
     /// <summary>Total price in USD with two decimals (A-02, <c>numeric(10,2)</c>).</summary>
     public decimal TotalAmount { get; private set; }
 
+    /// <summary>Where <see cref="TotalAmount"/> came from (ADR 0008).</summary>
+    public PriceSource PriceSource { get; private set; }
+
     public int HotelId { get; private set; }
 
     /// <summary>UTC instant (D-09).</summary>
@@ -61,7 +65,8 @@ public sealed class Booking : IHasDomainEvents
     public void ClearDomainEvents() => _domainEvents.Clear();
 
     /// <summary>Creates a confirmed booking with a fresh UUIDv7 id. Availability is checked by the caller and guaranteed by the database.</summary>
-    public static Booking Create(Guid guestId, int roomId, StayPeriod stay, decimal totalAmount, DateTimeOffset nowUtc, int hotelId = Rooms.Room.DefaultHotelId)
+    public static Booking Create(
+        Guid guestId, int roomId, StayPeriod stay, decimal totalAmount, DateTimeOffset nowUtc, int hotelId = Rooms.Room.DefaultHotelId, PriceSource priceSource = PriceSource.Static)
     {
         ArgumentNullException.ThrowIfNull(stay);
         if (guestId == Guid.Empty)
@@ -76,7 +81,7 @@ public sealed class Booking : IHasDomainEvents
             throw new ArgumentException("Timestamps are UTC (D-09).", nameof(nowUtc));
         }
 
-        var booking = new Booking(Guid.CreateVersion7(nowUtc), guestId, roomId, stay, decimal.Round(totalAmount, 2), hotelId, nowUtc);
+        var booking = new Booking(Guid.CreateVersion7(nowUtc), guestId, roomId, stay, decimal.Round(totalAmount, 2), priceSource, hotelId, nowUtc);
         booking._domainEvents.Add(new BookingCreated(booking.Id, guestId, roomId, stay.CheckIn, stay.CheckOut, booking.TotalAmount, nowUtc));
         return booking;
     }
@@ -89,9 +94,11 @@ public sealed class Booking : IHasDomainEvents
 
     /// <summary>
     /// Replaces room, dates and total (OpenAPI <c>updateBooking</c>). Availability is checked by the caller and
-    /// guaranteed by the database (ADR 0005). Records <see cref="BookingUpdated"/> when something changed.
+    /// guaranteed by the database (ADR 0005). Records <see cref="BookingUpdated"/> when something changed; an unchanged
+    /// stay and total keep their original <see cref="PriceSource"/>.
     /// </summary>
-    public Result Change(int roomId, StayPeriod stay, decimal totalAmount, DateOnly hotelToday, DateTimeOffset nowUtc, int hotelId = Rooms.Room.DefaultHotelId)
+    public Result Change(
+        int roomId, StayPeriod stay, decimal totalAmount, PriceSource priceSource, DateOnly hotelToday, DateTimeOffset nowUtc, int hotelId = Rooms.Room.DefaultHotelId)
     {
         ArgumentNullException.ThrowIfNull(stay);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(roomId);
@@ -122,6 +129,7 @@ public sealed class Booking : IHasDomainEvents
         CheckIn = stay.CheckIn;
         CheckOut = stay.CheckOut;
         TotalAmount = total;
+        PriceSource = priceSource;
         HotelId = hotelId;
         UpdatedAt = nowUtc;
         _domainEvents.Add(updated);

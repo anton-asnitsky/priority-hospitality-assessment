@@ -428,3 +428,28 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207211255_AddPriceSource') THEN
+    ALTER TABLE "Bookings" ADD "PriceSource" character varying(16) NOT NULL DEFAULT 'Static';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207211255_AddPriceSource') THEN
+    ALTER TABLE "Bookings" ADD CONSTRAINT "CK_Bookings_PriceSource" CHECK ("PriceSource" IN ('Static', 'PricingService', 'Fallback'));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207211255_AddPriceSource') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261207211255_AddPriceSource', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

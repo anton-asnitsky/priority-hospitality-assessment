@@ -301,6 +301,14 @@ Stays are purged a week after check-out (`StayCleanup`, hourly; retention 7 days
 the occupancy rule refuses to start without both. `guestId` and the tier discount come with F-71. pricing-api joins the
 `edge` network as the gateway's upstream and `internal` for booking-api, the database and the broker.
 
+Booking side (F-53 part 3): with `PricingService:BaseUrl` set (`PRICING_URL`, full mode) booking-api calls
+`GET /api/prices/quote` directly through a Kiota client generated from `pricing-api.yaml`, inside the standard resilience
+pipeline (attempt 300 ms, total 1 s, 2 retries with exponential backoff and jitter, circuit breaker at 50 % over 30 s);
+`FallbackPricingProvider` turns any failure or implausible quote into the static rate with `PriceSource = Fallback`,
+one Warning (event 5231) and `pricing_fallback_total{reason}`. Search asks once per room type in the result (at most
+three, in parallel) and caches the result as before (ADR 0013); create and change always ask afresh. `Bookings.PriceSource`
+(migration `AddPriceSource`) and the `priceSource` of `booking-created` / `booking-dates-changed` carry the source.
+
 ### 6.3 Notification (B-07, M5)
 
 | Aspect | Detail |

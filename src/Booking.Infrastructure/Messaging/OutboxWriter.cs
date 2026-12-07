@@ -151,13 +151,11 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
 
 /// <summary>
 /// Booking domain event -> integration event v1 (<c>docs/architecture/events</c>). The aggregate supplies what the
-/// domain event does not carry: the hotel and, on cancellation, the unchanged total.
+/// domain event does not carry: the hotel, the source of the current total (ADR 0008) and, on cancellation, the
+/// unchanged total.
 /// </summary>
 public static class IntegrationEventMapper
 {
-    /// <summary>Static rate until the Pricing service (F-53) publishes quotes.</summary>
-    public const string PriceSource = "Static";
-
     public const string Currency = "USD";
 
     public static (string EventType, string RoutingKey, object Data) Map(
@@ -172,9 +170,9 @@ public static class IntegrationEventMapper
             BookingCreated e => (BookingEvents.Created, BookingEvents.CreatedRoutingKey, new BookingCreatedV1(
                 e.BookingId, hotelId, e.GuestId, e.RoomId, rooms[e.RoomId].RoomNumber, rooms[e.RoomId].RoomType.ToString(),
                 e.CheckIn, e.CheckOut, Nights(e.CheckIn, e.CheckOut), BookingStatus.Confirmed.ToString(), e.TotalAmount,
-                Currency, PriceSource, role)),
+                Currency, booking.PriceSource.ToString(), role)),
             BookingUpdated e => (BookingEvents.DatesChanged, BookingEvents.DatesChangedRoutingKey, new BookingDatesChangedV1(
-                e.BookingId, hotelId, e.GuestId, Stay(e.Current, rooms), Stay(e.Previous, rooms), Currency, PriceSource, role)),
+                e.BookingId, hotelId, e.GuestId, Stay(e.Current, rooms), Stay(e.Previous, rooms), Currency, booking.PriceSource.ToString(), role)),
             BookingCancelled e => (BookingEvents.Cancelled, BookingEvents.CancelledRoutingKey, new BookingCancelledV1(
                 e.BookingId, hotelId, e.GuestId, e.RoomId, rooms[e.RoomId].RoomType.ToString(), e.CheckIn, e.CheckOut,
                 Nights(e.CheckIn, e.CheckOut), booking.TotalAmount, Currency, e.OccurredAt.ToUniversalTime(), role)),

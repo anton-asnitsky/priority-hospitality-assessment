@@ -1,3 +1,4 @@
+using Booking.Domain.Bookings;
 using Booking.Domain.Guests;
 using Booking.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<BookingEnt
             table.HasCheckConstraint("CK_Bookings_Dates", "\"CheckOut\" > \"CheckIn\"");
             table.HasCheckConstraint("CK_Bookings_Status", "\"Status\" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut')");
             table.HasCheckConstraint("CK_Bookings_TotalAmount", "\"TotalAmount\" >= 0");
+            table.HasCheckConstraint("CK_Bookings_PriceSource", "\"PriceSource\" IN ('Static', 'PricingService', 'Fallback')");
         });
 
         builder.HasKey(booking => booking.Id);
@@ -28,6 +30,8 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<BookingEnt
         builder.Property(booking => booking.CheckOut).HasColumnType("date");
         builder.Property(booking => booking.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(booking => booking.TotalAmount).HasPrecision(10, 2);
+        // ADR 0008: where the total came from. Bookings made before F-53 were all priced at the static rate.
+        builder.Property(booking => booking.PriceSource).HasConversion<string>().HasMaxLength(16).HasDefaultValue(PriceSource.Static).IsRequired();
         builder.Property(booking => booking.HotelId).HasDefaultValue(Room.DefaultHotelId);
         // timestamptz, always UTC (D-09).
         builder.Property(booking => booking.CreatedAt);

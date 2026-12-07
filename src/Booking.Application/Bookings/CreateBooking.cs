@@ -82,8 +82,8 @@ internal sealed class CreateBookingHandler(
             return Result.Failure<BookingDto>(ValidationError.For("checkOut", stay.Error));
         }
 
-        var quote = await pricing.QuoteAsync(room.RoomType, stay.Value, cancellationToken);
-        var booking = BookingEntity.Create(guest.Value, room.Id, stay.Value, quote.Total, clock.UtcNow.ToUniversalTime(), room.HotelId);
+        var quote = await pricing.QuoteAsync(room.HotelId, room.RoomType, stay.Value, cancellationToken);
+        var booking = BookingEntity.Create(guest.Value, room.Id, stay.Value, quote.Total, clock.UtcNow.ToUniversalTime(), room.HotelId, quote.Source);
         bookings.Add(booking);
         var created = BookingDto.From(booking, room, quote.Currency);
         if (keyed is { } entry)

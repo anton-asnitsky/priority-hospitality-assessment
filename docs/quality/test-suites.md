@@ -73,8 +73,16 @@ overwrites newer state, a date change moves the occupied nights, a malformed eve
 the inventory reload inserts, updates and deletes rooms; the mapped routes equal `pricing-api.yaml`; the database role
 has exactly its grants and no DDL; `db/scripts/pricing.sql` builds the same schema twice; past stays are purged; the
 broker user cannot publish booking events or declare other services' queues. The gateway suite checks the anonymous
-`GET /api/prices/quote` route and its 429. In CI, `scripts/pricing-smoke.sh` books all Suites on the full compose stack
-and checks the occupancy surcharge through the gateway.
+`GET /api/prices/quote` route and its 429. booking-api's side (part 3): `Booking.UnitTests` runs the pricing-api client
+through the real DI wiring and resilience pipeline with a stubbed network (a valid quote is charged; a transient error is
+retried; persistent errors, an unreachable or slow service and an open circuit fall back to $100/night and are counted
+by reason; implausible quotes for another stay, currency or source, wrong nights, negative rates or a total that does
+not add up are never charged; a caller's cancellation is not a fallback; no base URL = static pricing; unsafe base URLs
+stop start-up) and checks that search quotes once per room type; `Booking.IntegrationTests` books, changes and searches
+through the API with a stubbed pricing-api (quote charged, `PriceSource` stored, correlation id passed, no user token
+forwarded) and with a failing one (booking made at $100, `Fallback`). In CI, `scripts/pricing-smoke.sh` books all
+Suites on the full compose stack and checks the occupancy surcharge through the gateway, then checks that a booking is
+priced by pricing-api and that, with pricing-api stopped, it is still made at $100/night with `PriceSource` `Fallback`.
 
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
