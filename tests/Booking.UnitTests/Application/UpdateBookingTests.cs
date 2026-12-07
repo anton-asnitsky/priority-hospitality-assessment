@@ -64,13 +64,15 @@ public class UpdateBookingTests
         result.Error.ShouldBe(BookingErrors.BookingNotFound);
     }
 
-    [Fact]
-    public async Task Started_stay_is_not_modifiable()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task Booking_is_not_modifiable_from_its_check_in_day(int day)
     {
         var (store, booking) = StoreWithBooking();
 
-        // The stay began on 10 January; on the 11th it can no longer be changed (D-09: hotel's today).
-        var result = await BookingHarness.HandleAsync(store, Guest(Guest1), new DateOnly(2027, 1, 11), new UpdateBooking(booking.Id, 6, new(2027, 1, 12), new(2027, 1, 14)));
+        // Check-in is on 10 January; the 9th is the last day for changes (D-09: hotel's today).
+        var result = await BookingHarness.HandleAsync(store, Guest(Guest1), new DateOnly(2027, 1, day), new UpdateBooking(booking.Id, 6, new(2027, 1, 12), new(2027, 1, 14)));
 
         result.Error.ShouldBe(BookingDomainErrors.NotModifiable);
         store.Saves.ShouldBe(0);

@@ -103,17 +103,19 @@ public sealed class BookingDetailsEndpointTests(PostgresFixture database) : IDis
     }
 
     [Theory]
-    [InlineData("Cancelled", 0, 5)]
-    [InlineData("CheckedIn", 0, 6)]
-    [InlineData("Confirmed", -1, 8)]
-    public async Task Cancelled_or_started_bookings_are_not_modifiable(string status, int checkInShift, int roomId)
+    [InlineData("Cancelled", 460, 5)]
+    [InlineData("CheckedIn", 460, 6)]
+    [InlineData("Confirmed", 0, 8)]
+    [InlineData("Confirmed", -2, 9)]
+    public async Task Cancelled_checked_in_or_due_bookings_are_not_modifiable(string status, int checkInDays, int roomId)
     {
+        // Changes close at the end of the day before check-in (Anton, 2026-12-07).
         using var client = await _factory.CreateClientAsAsync("guest1");
         var id = await CreateAsync(client, roomId, D(460), D(462));
         await using (var owner = database.CreateMigratorContext())
         {
-            // F-15 and check-in do not exist yet; the state is set directly as the table owner.
-            var checkIn = checkInShift < 0 ? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2) : DateOnly.Parse(D(460), CultureInfo.InvariantCulture);
+            // F-15, check-in and time travel do not exist yet; the state is set directly as the table owner.
+            var checkIn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(checkInDays);
             await owner.Database.ExecuteSqlAsync(
                 $"""UPDATE "Bookings" SET "Status" = {status}, "CheckIn" = {checkIn}, "CheckOut" = {checkIn.AddDays(2)} WHERE "Id" = {id}""",
                 Ct);

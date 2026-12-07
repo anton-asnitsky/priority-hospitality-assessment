@@ -93,10 +93,11 @@ public class BookingTests
     }
 
     [Theory]
+    [InlineData(2027, 1, 8, true)]
     [InlineData(2027, 1, 9, true)]
-    [InlineData(2027, 1, 10, true)]
+    [InlineData(2027, 1, 10, false)]
     [InlineData(2027, 1, 11, false)]
-    public void Stay_can_be_changed_until_its_first_night_has_passed(int year, int month, int day, bool modifiable)
+    public void Stay_can_be_changed_until_the_day_before_check_in(int year, int month, int day, bool modifiable)
     {
         var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
         var today = new DateOnly(year, month, day);

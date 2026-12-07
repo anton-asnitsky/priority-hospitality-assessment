@@ -82,11 +82,10 @@ public sealed class Booking : IHasDomainEvents
     }
 
     /// <summary>
-    /// A booking can be changed (F-14) or cancelled (F-15) while it is <see cref="BookingStatus.Confirmed"/> and its
-    /// first night is today or later in the hotel's time zone (D-09). A guest who has not checked in yet may still
-    /// change a stay that starts today; <see cref="BookingStatus.CheckedIn"/> marks the stay as started.
+    /// A booking can be changed (F-14) while it is <see cref="BookingStatus.Confirmed"/> and its check-in is after the
+    /// hotel's today (D-09): the last day for changes is the day before check-in (Anton, 2026-12-07).
     /// </summary>
-    public bool IsModifiable(DateOnly hotelToday) => Status == BookingStatus.Confirmed && CheckIn >= hotelToday;
+    public bool IsModifiable(DateOnly hotelToday) => Status == BookingStatus.Confirmed && CheckIn > hotelToday;
 
     /// <summary>
     /// Replaces room, dates and total (OpenAPI <c>updateBooking</c>). Availability is checked by the caller and
