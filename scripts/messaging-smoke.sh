@@ -7,8 +7,10 @@
 # event arrives once the broker is back. Uses a temporary queue, deleted at the end. Needs curl and jq.
 set -eu
 
-base=${SMOKE_BASE_URL:-http://localhost:8080}
+# booking-api directly: CI restarts it with messaging on, and the gateway re-reads the new signing key only after its
+# key refresh cooldown (F-50), so a fresh token would get 401 there for a while. The gateway path is covered elsewhere.
 api=${API_BASE_URL:-http://localhost:5080}
+base=$api
 mgmt=${RABBITMQ_MANAGEMENT_URL:-http://localhost:15672}/api
 vhost=%2Fhotel
 queue=smoke.booking-events
