@@ -171,21 +171,26 @@ public static class QuoteEndpoints
 }
 
 /// <summary>
-/// <c>X-Correlation-ID</c> (F-42): echoed when valid (1..64 of <c>[A-Za-z0-9-]</c>), otherwise the trace id; added to the
-/// log scope as <c>correlation.id</c>.
+/// <c>X-Correlation-ID</c> (F-42), as in booking-api: echoed when valid (1..64 of <c>[A-Za-z0-9-]</c>), otherwise the
+/// trace id; pushed to the Serilog log context as <c>correlation.id</c>.
 /// </summary>
-internal sealed class CorrelationMiddleware(RequestDelegate next, ILogger<CorrelationMiddleware> logger)
+internal sealed partial class CorrelationMiddleware(RequestDelegate next)
 {
     public const string Header = "X-Correlation-ID";
 
+    // \z, not $: $ also matches before a trailing newline.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z0-9-]{1,64}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ValidId();
+
     public async Task InvokeAsync(HttpContext context)
     {
-        var incoming = context.Request.Headers[Header].ToString();
-        var id = incoming is { Length: > 0 and <= 64 } && incoming.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
-            ? incoming
+        // Only a single header value counts; a list is replaced.
+        var incoming = context.Request.Headers[Header];
+        var id = incoming.Count == 1 && incoming[0] is { } value && ValidId().IsMatch(value)
+            ? value
             : Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier;
         context.Response.Headers[Header] = id;
-        using (logger.BeginScope(new Dictionary<string, object> { ["correlation.id"] = id }))
+        using (Serilog.Context.LogContext.PushProperty("correlation.id", id))
         {
             await next(context);
         }
