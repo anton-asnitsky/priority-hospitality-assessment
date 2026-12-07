@@ -1,7 +1,10 @@
+using Booking.Application.Abstractions;
 using Booking.Infrastructure.Persistence;
+using Booking.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Booking.Infrastructure;
 
@@ -10,6 +13,9 @@ public static class DependencyInjection
 {
     /// <summary>Runtime connection string, as role <c>booking_app</c> (DML only, ADR 0018).</summary>
     public const string BookingDbConnectionName = "BookingDb";
+
+    /// <summary>IANA time zone of Hotel 1 (D-09); compose sets it from <c>HOTEL_TIME_ZONE</c>.</summary>
+    public const string HotelTimeZoneKey = "Hotel:TimeZone";
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -23,6 +29,20 @@ public static class DependencyInjection
                     $"Connection string '{BookingDbConnectionName}' is not configured (ConnectionStrings__{BookingDbConnectionName}).");
             options.UseNpgsql(connectionString);
         });
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IHotelClock>(provider =>
+        {
+            // Resolved once; Program resolves it at start-up so an unknown zone (or missing tzdata) fails fast.
+            var zoneId = configuration[HotelTimeZoneKey];
+            if (string.IsNullOrWhiteSpace(zoneId))
+            {
+                throw new InvalidOperationException($"'{HotelTimeZoneKey}' is not configured (Hotel__TimeZone), e.g. Asia/Jerusalem.");
+            }
+
+            return new HotelClock(provider.GetRequiredService<TimeProvider>(), TimeZoneInfo.FindSystemTimeZoneById(zoneId));
+        });
+        services.AddSingleton<IPersistenceErrorTranslator, PersistenceErrorTranslator>();
 
         // Repositories and the pricing provider land here with F-12 / F-13.
         return services;

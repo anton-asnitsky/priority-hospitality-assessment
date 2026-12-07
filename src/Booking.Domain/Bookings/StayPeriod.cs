@@ -9,7 +9,7 @@ namespace Booking.Domain.Bookings;
 public sealed record StayPeriod
 {
     public static readonly DomainError InvalidDates =
-        new("stay.invalid_dates", "Check-out must be at least one day after check-in.");
+        DomainError.Validation("checkout_after_checkin", "Check-out must be after check-in.");
 
     private StayPeriod(DateOnly checkIn, DateOnly checkOut)
     {
