@@ -225,7 +225,7 @@ dietary data is stored as coded values, no free text. Recorded in
 `aidlc/spaces/default/memory/project.md` under *Decided*. A new residual risk, or
 one whose revisit trigger fires, needs a new explicit acceptance.
 
-**Pending Anton's acceptance:** RR-18 (proposed by the F-50 security review, not yet accepted).
+**Accepted by Anton 2026-12-07:** RR-18 (proposed by the F-50 security review), with its revisit trigger.
 
 | ID | Residual risk | Why it remains | Compensating controls | Revisit when |
 |----|---------------|----------------|-----------------------|--------------|
