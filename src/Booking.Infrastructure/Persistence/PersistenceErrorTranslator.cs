@@ -1,6 +1,7 @@
 using Booking.Application.Abstractions;
 using Booking.Domain.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Booking.Infrastructure.Persistence;
@@ -9,11 +10,17 @@ namespace Booking.Infrastructure.Persistence;
 /// Maps PostgreSQL outcomes to domain errors (ADR 0005: the exclusion constraint is the last line of defence
 /// against double booking). Messages and constraint names never leave this class (no internals in responses).
 /// </summary>
-public sealed class PersistenceErrorTranslator : IPersistenceErrorTranslator
+public sealed partial class PersistenceErrorTranslator(ILogger<PersistenceErrorTranslator>? logger = null) : IPersistenceErrorTranslator
 {
     public DomainError? Translate(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
+        if (Find<PostgresException>(exception) is { SqlState: PostgresErrorCodes.UniqueViolation } taken
+            && taken.ConstraintName == BookingConstraints.RoomNight && logger is not null)
+        {
+            LogOccupancyDrift(logger);
+        }
+
         if (exception is DbUpdateConcurrencyException)
         {
             return PersistenceErrors.ConcurrencyConflict;
@@ -29,8 +36,9 @@ public sealed class PersistenceErrorTranslator : IPersistenceErrorTranslator
             // is a concurrent change of the booking, the same answer as the xmin check on the Bookings row.
             PostgresErrorCodes.UniqueViolation when postgres.ConstraintName == BookingConstraints.StreamVersion
                 => PersistenceErrors.ConcurrencyConflict,
-            // F-55: the occupancy read model's key is a second guard against two bookings of one room-night; when EF
-            // writes it before the booking row, the loser sees it before the exclusion constraint. Same answer.
+            // F-55: EF writes the booking row (and its exclusion constraint) first, so a taken room-night here means
+            // the occupancy read model holds nights no booking holds any more: drift. The caller still gets 409, and
+            // the warning points the operator to `projections verify`.
             PostgresErrorCodes.UniqueViolation when postgres.ConstraintName == BookingConstraints.RoomNight
                 => PersistenceErrors.RoomUnavailable,
             PostgresErrorCodes.UniqueViolation => PersistenceErrors.Duplicate,
@@ -39,6 +47,10 @@ public sealed class PersistenceErrorTranslator : IPersistenceErrorTranslator
             _ => null,
         };
     }
+
+    [LoggerMessage(EventId = 5501, Level = LogLevel.Warning,
+        Message = "A room-night is held in read.RoomNightOccupancy but not by a booking; run `projections verify`")]
+    private static partial void LogOccupancyDrift(ILogger logger);
 
     /// <summary>A deadlock victim (40P01), possibly wrapped by EF Core's "transient failure" exception.</summary>
     public static bool IsDeadlock(Exception exception) =>

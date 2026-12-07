@@ -1,6 +1,7 @@
 using Booking.Infrastructure.ReadModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using BookingEntity = Booking.Domain.Bookings.Booking;
 
 namespace Booking.Infrastructure.Persistence.Configurations;
 
@@ -15,6 +16,8 @@ internal sealed class RoomNightOccupancyConfiguration : IEntityTypeConfiguration
         builder.Property(o => o.RoomId).ValueGeneratedNever();
         // A change or cancellation replaces the nights of one booking.
         builder.HasIndex(o => o.BookingId);
+        // Only nights of a real booking: a stolen runtime credential cannot sell a room out with invented rows.
+        builder.HasOne<BookingEntity>().WithMany().HasForeignKey(o => o.BookingId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -38,6 +41,7 @@ internal sealed class GuestBookingHistoryConfiguration : IEntityTypeConfiguratio
 
         // GET /api/guests/{id}/bookings: newest check-in first, id as the tie-breaker, optionally one status.
         builder.HasIndex(h => new { h.GuestId, h.CheckIn, h.BookingId }).IsDescending(false, true, true);
-        builder.HasIndex(h => new { h.GuestId, h.Status, h.CheckIn });
+        builder.HasIndex(h => new { h.GuestId, h.Status, h.CheckIn, h.BookingId }).IsDescending(false, false, true, true);
+        builder.HasOne<BookingEntity>().WithOne().HasForeignKey<GuestBookingHistory>(h => h.BookingId).OnDelete(DeleteBehavior.Restrict);
     }
 }

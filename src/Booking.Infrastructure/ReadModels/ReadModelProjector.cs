@@ -1,3 +1,4 @@
+using System.Data;
 using Booking.Domain.Bookings;
 using Booking.Domain.Rooms;
 using Booking.Infrastructure.EventStore;
@@ -114,7 +115,8 @@ public sealed record ReadModelRebuildResult(int Streams, int HistoryRows, int Oc
 /// Runs as the owner (<c>booking_migrator</c>; <c>booking_app</c> may not delete history rows) in one transaction
 /// that holds an EXCLUSIVE lock on the event store and the read models: searches keep reading the old rows until
 /// the commit, writers wait, so no change slips between the replay and the swap. Hotel scale replays in seconds;
-/// a shadow-table swap is not needed yet.
+/// a shadow-table swap is not needed yet. The history rows copy room numbers and types: a migration that changes
+/// <c>Rooms</c> data must be followed by a rebuild, or <see cref="VerifyAsync"/> reports the old values as drift.
 /// </summary>
 public static class ReadModelRebuilder
 {
@@ -122,6 +124,9 @@ public static class ReadModelRebuilder
     {
         ArgumentNullException.ThrowIfNull(db);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Writers queue behind a waiting LOCK: give up after a few seconds instead of stalling bookings behind a long
+        // transaction (55P03 lock_not_available; run the command again).
+        await db.Database.ExecuteSqlAsync($"SET LOCAL lock_timeout = '5s'", cancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""LOCK TABLE public."BookingEvents", read."GuestBookingHistory", read."RoomNightOccupancy" IN EXCLUSIVE MODE""",
             cancellationToken);
@@ -144,7 +149,12 @@ public static class ReadModelRebuilder
     public static async Task<IReadOnlyList<string>> VerifyAsync(BookingDbContext db, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return await DriftAsync(db, await ExpectedAsync(db, cancellationToken), cancellationToken);
+        // One snapshot for the events and both read models, so a booking committed meanwhile is not reported as drift.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        await db.Database.ExecuteSqlAsync($"SET TRANSACTION READ ONLY", cancellationToken);
+        var drift = await DriftAsync(db, await ExpectedAsync(db, cancellationToken), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return drift;
     }
 
     private static async Task<(List<GuestBookingHistory> History, List<RoomNightOccupancy> Nights)> ExpectedAsync(

@@ -1,5 +1,6 @@
 using Booking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Booking.Infrastructure.ReadModels;
 
@@ -7,7 +8,7 @@ namespace Booking.Infrastructure.ReadModels;
 /// F-55 operator command (ADR 0007 "Rebuild strategy"): <c>booking-api projections rebuild</c> replays the event store
 /// into the read models, <c>booking-api projections verify</c> only reports drift (exit code 3 when there is any).
 /// Connects as the owner with <c>ConnectionStrings__BookingMigrator</c>, like the migrate step; the runtime role may
-/// not delete history rows. Example: <c>docker compose run --rm -e ConnectionStrings__BookingMigrator=... booking-api projections verify</c>.
+/// not delete history rows. Example, with the variable exported in the shell (not typed inline): <c>docker compose run --rm -e ConnectionStrings__BookingMigrator booking-api projections verify</c>.
 /// </summary>
 public static class ReadModelCommand
 {
@@ -31,6 +32,21 @@ public static class ReadModelCommand
             return 2;
         }
 
+        try
+        {
+            return await RunAsync(verb, connectionString, output, cancellationToken);
+        }
+        catch (NpgsqlException exception)
+        {
+            // The state and a short reason only: no stack trace, never the connection string.
+            var state = (exception as PostgresException)?.SqlState ?? "connection";
+            await output.WriteLineAsync($"projections {verb} failed ({state}): {exception.GetType().Name}");
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunAsync(string verb, string connectionString, TextWriter output, CancellationToken cancellationToken)
+    {
         await using var db = new BookingDbContext(new DbContextOptionsBuilder<BookingDbContext>().UseNpgsql(connectionString).Options);
         if (verb == "verify")
         {

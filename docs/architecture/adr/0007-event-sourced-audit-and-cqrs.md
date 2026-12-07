@@ -225,6 +225,14 @@ the security architect in [ADR 0015](0015-gdpr-erasure-with-event-sourcing.md)
   `ProjectionVersion` are left until a projection is too large to replace under
   a lock or becomes asynchronous (F-68 Analytics keeps its own async read side).
   The AuditLog verify job and the `/internal/events` feed stay deferred to F-68.
+  Review notes (DBA, security): both read tables have a foreign key to
+  `Bookings`, so invented nights are rejected; `verify` reads one repeatable-read
+  snapshot; `rebuild` gives up after a 5 s lock wait; a taken room-night logs a
+  drift warning; a migration that changes `Rooms` data must be followed by
+  `projections rebuild`. **Proposed, not decided:** a scheduled `verify` with an
+  alert (threat model T-62), and a retention purge for occupancy rows of past
+  nights (they only grow; history rows are kept, and erasure stays the
+  anonymisation of `Guests`, ADR 0015).
 
 ## Links
 

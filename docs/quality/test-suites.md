@@ -54,7 +54,7 @@ another booking's event, an empty stream), the payload round trip and the unknow
 after each step that `read.RoomNightOccupancy` holds exactly the booked nights, that `read.GuestBookingHistory` follows
 (room, dates, nights, status, timestamps), that search and `GET /api/guests/{id}/bookings` answer from them, and that a
 fresh database migrated across F-54 and F-55 backfills rows equal to a replay of the events; injected drift is reported
-by `ReadModelRebuilder.VerifyAsync` and repaired by `RebuildAsync`; `booking_app` cannot delete history. `GrantMatrixTests`
+by `ReadModelRebuilder.VerifyAsync` and repaired by `RebuildAsync`; a night of a booking that does not exist is rejected by the foreign key; `booking_app` cannot delete history. `GrantMatrixTests`
 pin the read-model grants and the `read` schema (`USAGE`, no `CREATE`). `Booking.UnitTests` cover `ReadModelRows`,
 the `projections` command line, the occupancy-key translation (409 `room_unavailable`) and `Architecture/CqrsTests`
 (commands use no read port, queries never commit).

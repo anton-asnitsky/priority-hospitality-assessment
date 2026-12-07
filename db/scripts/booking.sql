@@ -568,7 +568,7 @@ START TRANSACTION;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
         IF NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname = 'read') THEN
             CREATE SCHEMA read;
         END IF;
@@ -577,7 +577,7 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     CREATE TABLE read."GuestBookingHistory" (
         "BookingId" uuid NOT NULL,
         "GuestId" uuid NOT NULL,
@@ -594,47 +594,49 @@ BEGIN
         "UpdatedAt" timestamp with time zone NOT NULL,
         CONSTRAINT "PK_GuestBookingHistory" PRIMARY KEY ("BookingId"),
         CONSTRAINT "CK_GuestBookingHistory_Nights" CHECK ("Nights" >= 1),
-        CONSTRAINT "CK_GuestBookingHistory_Status" CHECK ("Status" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut'))
+        CONSTRAINT "CK_GuestBookingHistory_Status" CHECK ("Status" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut')),
+        CONSTRAINT "FK_GuestBookingHistory_Bookings_BookingId" FOREIGN KEY ("BookingId") REFERENCES "Bookings" ("Id") ON DELETE RESTRICT
     );
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     CREATE TABLE read."RoomNightOccupancy" (
         "RoomId" integer NOT NULL,
         "Night" date NOT NULL,
         "BookingId" uuid NOT NULL,
-        CONSTRAINT "PK_RoomNightOccupancy" PRIMARY KEY ("RoomId", "Night")
+        CONSTRAINT "PK_RoomNightOccupancy" PRIMARY KEY ("RoomId", "Night"),
+        CONSTRAINT "FK_RoomNightOccupancy_Bookings_BookingId" FOREIGN KEY ("BookingId") REFERENCES "Bookings" ("Id") ON DELETE RESTRICT
     );
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     CREATE INDEX "IX_GuestBookingHistory_GuestId_CheckIn_BookingId" ON read."GuestBookingHistory" ("GuestId", "CheckIn" DESC, "BookingId" DESC);
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
-    CREATE INDEX "IX_GuestBookingHistory_GuestId_Status_CheckIn" ON read."GuestBookingHistory" ("GuestId", "Status", "CheckIn");
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
+    CREATE INDEX "IX_GuestBookingHistory_GuestId_Status_CheckIn_BookingId" ON read."GuestBookingHistory" ("GuestId", "Status", "CheckIn" DESC, "BookingId" DESC);
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     CREATE INDEX "IX_RoomNightOccupancy_BookingId" ON read."RoomNightOccupancy" ("BookingId");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     REVOKE ALL ON SCHEMA read FROM PUBLIC;
     GRANT USAGE ON SCHEMA read TO booking_app;
     GRANT SELECT, INSERT, UPDATE ON read."GuestBookingHistory" TO booking_app;
@@ -644,7 +646,7 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     INSERT INTO read."GuestBookingHistory"
       ("BookingId", "GuestId", "RoomId", "HotelId", "RoomNumber", "RoomType", "CheckIn", "CheckOut", "Nights",
        "Status", "TotalAmount", "CreatedAt", "UpdatedAt")
@@ -654,16 +656,16 @@ BEGIN
     JOIN public."Rooms" r ON r."Id" = b."RoomId";
 
     INSERT INTO read."RoomNightOccupancy" ("RoomId", "Night", "BookingId")
-    SELECT b."RoomId", n.night::date, b."Id"
+    SELECT b."RoomId", b."CheckIn" + n.i, b."Id"
     FROM public."Bookings" b
-    CROSS JOIN LATERAL generate_series(b."CheckIn", b."CheckOut" - 1, interval '1 day') AS n(night)
+    CROSS JOIN LATERAL generate_series(0, b."CheckOut" - b."CheckIn" - 1) AS n(i)
     WHERE b."Status" <> 'Cancelled';
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     CREATE OR REPLACE FUNCTION public.available_rooms(p_hotel_id integer, p_check_in date, p_check_out date)
     RETURNS SETOF public."Rooms"
     LANGUAGE sql
@@ -688,9 +690,9 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207222118_AddReadModels') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207223526_AddReadModels') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261207222118_AddReadModels', '10.0.15');
+    VALUES ('20261207223526_AddReadModels', '10.0.15');
     END IF;
 END $EF$;
 COMMIT;

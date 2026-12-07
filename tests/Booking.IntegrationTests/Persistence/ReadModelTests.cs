@@ -95,14 +95,14 @@ public sealed class ReadModelTests(PostgresFixture database) : IDisposable
         (await owner.Set<RoomNightOccupancy>().CountAsync(Ct)).ShouldBe(3);
         (await owner.Set<GuestBookingHistory>().SingleAsync(h => h.BookingId == cancelled, Ct)).Status.ShouldBe(BookingStatus.Cancelled);
 
-        // A change through the interceptor, then drift: a lost history row and a night nobody booked.
+        // A change through the interceptor, then drift: a lost history row and a night held by a cancelled booking.
         var booking = await owner.Bookings.SingleAsync(b => b.Id == confirmed, Ct);
         booking.Cancel(DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow).IsSuccess.ShouldBeTrue();
         await owner.SaveChangesAsync(Ct);
         (await ReadModelRebuilder.VerifyAsync(owner, Ct)).ShouldBeEmpty("the inline projection equals a replay");
         await owner.Database.ExecuteSqlAsync($"""DELETE FROM read."GuestBookingHistory" WHERE "BookingId" = {cancelled}""", Ct);
         await owner.Database.ExecuteSqlAsync($"""
-            INSERT INTO read."RoomNightOccupancy" ("RoomId", "Night", "BookingId") VALUES (5, DATE '2030-05-01', {Guid.CreateVersion7()})
+            INSERT INTO read."RoomNightOccupancy" ("RoomId", "Night", "BookingId") VALUES (5, DATE '2030-05-01', {cancelled})
             """, Ct);
 
         var drift = await ReadModelRebuilder.VerifyAsync(owner, Ct);
@@ -115,6 +115,17 @@ public sealed class ReadModelTests(PostgresFixture database) : IDisposable
         (await ReadModelRebuilder.VerifyAsync(owner, Ct)).ShouldBeEmpty();
         (await owner.Set<GuestBookingHistory>().CountAsync(Ct)).ShouldBe(2);
         (await owner.Set<RoomNightOccupancy>().CountAsync(Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_night_of_a_booking_that_does_not_exist_is_rejected()
+    {
+        await using var context = database.CreateAppContext();
+        context.Add(new RoomNightOccupancy { RoomId = 5, Night = new DateOnly(2031, 1, 1), BookingId = Guid.CreateVersion7() });
+
+        var error = await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
+
+        error.InnerException.ShouldBeOfType<Npgsql.PostgresException>().SqlState.ShouldBe(Npgsql.PostgresErrorCodes.ForeignKeyViolation);
     }
 
     [Fact]

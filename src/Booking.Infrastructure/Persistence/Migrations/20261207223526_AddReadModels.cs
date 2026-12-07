@@ -45,6 +45,12 @@ namespace Booking.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_GuestBookingHistory", x => x.BookingId);
                     table.CheckConstraint("CK_GuestBookingHistory_Nights", "\"Nights\" >= 1");
                     table.CheckConstraint("CK_GuestBookingHistory_Status", "\"Status\" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut')");
+                    table.ForeignKey(
+                        name: "FK_GuestBookingHistory_Bookings_BookingId",
+                        column: x => x.BookingId,
+                        principalTable: "Bookings",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -59,6 +65,12 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_RoomNightOccupancy", x => new { x.RoomId, x.Night });
+                    table.ForeignKey(
+                        name: "FK_RoomNightOccupancy_Bookings_BookingId",
+                        column: x => x.BookingId,
+                        principalTable: "Bookings",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
@@ -69,10 +81,11 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 descending: new[] { false, true, true });
 
             migrationBuilder.CreateIndex(
-                name: "IX_GuestBookingHistory_GuestId_Status_CheckIn",
+                name: "IX_GuestBookingHistory_GuestId_Status_CheckIn_BookingId",
                 schema: "read",
                 table: "GuestBookingHistory",
-                columns: new[] { "GuestId", "Status", "CheckIn" });
+                columns: new[] { "GuestId", "Status", "CheckIn", "BookingId" },
+                descending: new[] { false, false, true, true });
 
             migrationBuilder.CreateIndex(
                 name: "IX_RoomNightOccupancy_BookingId",
@@ -99,9 +112,9 @@ namespace Booking.Infrastructure.Persistence.Migrations
                 JOIN public."Rooms" r ON r."Id" = b."RoomId";
 
                 INSERT INTO read."RoomNightOccupancy" ("RoomId", "Night", "BookingId")
-                SELECT b."RoomId", n.night::date, b."Id"
+                SELECT b."RoomId", b."CheckIn" + n.i, b."Id"
                 FROM public."Bookings" b
-                CROSS JOIN LATERAL generate_series(b."CheckIn", b."CheckOut" - 1, interval '1 day') AS n(night)
+                CROSS JOIN LATERAL generate_series(0, b."CheckOut" - b."CheckIn" - 1) AS n(i)
                 WHERE b."Status" <> 'Cancelled';
                 """);
 

@@ -539,7 +539,8 @@ namespace Booking.Infrastructure.Persistence.Migrations
                     b.HasIndex("GuestId", "CheckIn", "BookingId")
                         .IsDescending(false, true, true);
 
-                    b.HasIndex("GuestId", "Status", "CheckIn");
+                    b.HasIndex("GuestId", "Status", "CheckIn", "BookingId")
+                        .IsDescending(false, false, true, true);
 
                     b.ToTable("GuestBookingHistory", "read", t =>
                         {
@@ -579,6 +580,24 @@ namespace Booking.Infrastructure.Persistence.Migrations
                     b.HasOne("Booking.Domain.Rooms.Room", null)
                         .WithMany()
                         .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Booking.Infrastructure.ReadModels.GuestBookingHistory", b =>
+                {
+                    b.HasOne("Booking.Domain.Bookings.Booking", null)
+                        .WithOne()
+                        .HasForeignKey("Booking.Infrastructure.ReadModels.GuestBookingHistory", "BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Booking.Infrastructure.ReadModels.RoomNightOccupancy", b =>
+                {
+                    b.HasOne("Booking.Domain.Bookings.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
