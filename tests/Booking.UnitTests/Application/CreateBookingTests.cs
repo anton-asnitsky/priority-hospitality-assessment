@@ -106,6 +106,49 @@ public class CreateBookingTests
         store.Saves.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task A_retry_with_the_same_key_returns_the_first_booking_without_saving_again()
+    {
+        var store = new FakeBookingStore(Guest1);
+        var user = User(UserRole.Guest, Guest1);
+        var command = Valid with { IdempotencyKey = Guid.NewGuid() };
+
+        var first = await HandleAsync(store, user, command);
+        var retry = await HandleAsync(store, user, command);
+
+        retry.Value.ShouldBe(first.Value);
+        store.Added.Count.ShouldBe(1);
+        store.Saves.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_same_key_with_another_request_is_unprocessable()
+    {
+        var store = new FakeBookingStore(Guest1);
+        var user = User(UserRole.Guest, Guest1);
+        var key = Guid.NewGuid();
+        await HandleAsync(store, user, Valid with { IdempotencyKey = key });
+
+        var other = await HandleAsync(store, user, Valid with { CheckOut = new(2027, 1, 14), IdempotencyKey = key });
+
+        other.Error.ShouldBe(BookingErrors.IdempotencyKeyReused);
+        other.Error.Type.ShouldBe(ErrorType.Unprocessable);
+        store.Added.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_request_hash_covers_every_field_but_the_key()
+    {
+        var hash = Valid.RequestHash();
+
+        hash.ShouldMatch("^[0-9a-f]{64}$");
+        (Valid with { IdempotencyKey = Guid.NewGuid() }).RequestHash().ShouldBe(hash);
+        (Valid with { RoomId = 7 }).RequestHash().ShouldNotBe(hash);
+        (Valid with { CheckIn = new(2027, 1, 11) }).RequestHash().ShouldNotBe(hash);
+        (Valid with { CheckOut = new(2027, 1, 14) }).RequestHash().ShouldNotBe(hash);
+        (Valid with { GuestId = Guest1 }).RequestHash().ShouldNotBe(hash);
+    }
+
     private static Task<Result<BookingDto>> HandleAsync(FakeBookingStore store, ICurrentUser user, CreateBooking command) =>
         BookingHarness.HandleAsync<CreateBooking>(store, user, Today, command);
 

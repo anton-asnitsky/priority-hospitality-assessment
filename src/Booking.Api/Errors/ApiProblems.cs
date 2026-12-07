@@ -29,6 +29,7 @@ public static class ApiProblems
         [StatusCodes.Status409Conflict] = "conflict",
         [StatusCodes.Status413PayloadTooLarge] = "payload_too_large",
         [StatusCodes.Status415UnsupportedMediaType] = "unsupported_media_type",
+        [StatusCodes.Status422UnprocessableEntity] = "unprocessable",
         [StatusCodes.Status429TooManyRequests] = "rate_limited",
         [StatusCodes.Status500InternalServerError] = InternalErrorCode,
     };
@@ -43,6 +44,7 @@ public static class ApiProblems
             ErrorType.Conflict => StatusCodes.Status409Conflict,
             ErrorType.Forbidden => StatusCodes.Status403Forbidden,
             ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
+            ErrorType.Unprocessable => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status500InternalServerError,
         };
     }

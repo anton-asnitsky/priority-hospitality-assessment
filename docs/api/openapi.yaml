@@ -191,7 +191,7 @@ paths:
         - name: Idempotency-Key
           in: header
           required: false
-          description: Optional UUID. From M5 a retried request with the same key and body replays the original response; same key with a different body -> 422. Ignored before M5.
+          description: Optional UUID (F-52, D-08). A retry by the same user with the same key and body within 24 h gets the original 201 response (same booking, nothing booked twice, also when the retries race); the same key with a different body -> 422 `idempotency_key_reused`. Keys are per user. A value that is not a UUID -> 400 with a field error on `Idempotency-Key`.
           schema: { type: string, format: uuid }
       requestBody:
         required: true
@@ -248,7 +248,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '422':
-          description: Idempotency-Key reused with a different request body (M5)
+          description: Idempotency-Key reused with a different request body (F-52)
           content:
             application/problem+json:
               schema:

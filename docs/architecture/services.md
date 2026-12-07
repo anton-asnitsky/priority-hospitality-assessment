@@ -479,7 +479,7 @@ Details and rejected alternatives: [ADR 0005](adr/0005-double-booking-prevention
 
 | Where | Key | Mechanism | Milestone |
 |-------|-----|-----------|-----------|
-| `POST /api/bookings` | `Idempotency-Key` header (UUID) scoped to the user | `IdempotencyKeys` row written in the booking transaction; same key + same body -> stored response replayed; same key + different body -> `422`; TTL 24 h | M5 (D-08; header optional and ignored before) |
+| `POST /api/bookings` | `Idempotency-Key` header (UUID) scoped to the user | `IdempotencyKeys` row written in the booking transaction; same key + same body -> stored response replayed; same key + different body -> `422`; TTL 24 h | **Built in F-52** (D-08). Racing retries: the loser's save fails on the key (or on the booking's nights) and it replays the winner's committed response. "Same body" = SHA-256 of room, dates and guest id. Expired keys are deleted hourly (`IdempotencyKeyCleanup`); `booking_app` has SELECT, INSERT, DELETE, no UPDATE |
 | `DELETE /api/bookings/{id}` | resource id | Cancelling a cancelled booking -> `204` (F-15) | M1 |
 | `PUT /api/bookings/{id}` | full-state replacement | Re-sending the same body yields the same state | M1 |
 | Event consumers | `eventId` | In-house inbox (`ProcessedMessage`, PK `EventId` + consumer, same transaction as the effect) + natural unique keys (`SourceEventId`) | M5 |

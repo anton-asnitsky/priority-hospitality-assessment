@@ -14,6 +14,9 @@ namespace Booking.Api.Bookings;
 [Authorize(Policy = AuthPolicies.GuestOrAbove)]
 public sealed class BookingsController : ControllerBase
 {
+    /// <summary>D-08: the retry key of <c>POST /api/bookings</c>.</summary>
+    public const string IdempotencyKeyHeader = "Idempotency-Key";
+
     /// <summary><c>POST /api/bookings</c> (F-13): 201 with <c>Location</c>, 404 unknown room, 409 overlap.</summary>
     [HttpPost]
     [Consumes("application/json")]
@@ -22,6 +25,7 @@ public sealed class BookingsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Create(
         CreateBookingRequest request,
         [FromServices] ICommandHandler<CreateBooking, BookingDto> createBooking,
@@ -35,12 +39,27 @@ public sealed class BookingsController : ControllerBase
         Require(request.RoomId, "roomId", missing);
         Require(request.CheckIn, "checkIn", missing);
         Require(request.CheckOut, "checkOut", missing);
+        // D-08: optional; a UUID when present (OpenAPI), so a typo is reported instead of silently not protecting.
+        // Read raw: model binding turns an empty header into "no header", which would silently book without protection.
+        Guid? key = null;
+        if (Request.Headers.TryGetValue(IdempotencyKeyHeader, out var values))
+        {
+            if (values.Count == 1 && Guid.TryParseExact(values[0], "D", out var parsed))
+            {
+                key = parsed;
+            }
+            else
+            {
+                missing.Add(new FieldError(IdempotencyKeyHeader, "invalid_format", "Idempotency-Key must be a UUID."));
+            }
+        }
+
         if (missing.Count > 0)
         {
             return this.Problem(new ValidationError(missing));
         }
 
-        var command = new CreateBooking(request.RoomId!.Value, request.CheckIn!.Value, request.CheckOut!.Value, request.GuestId);
+        var command = new CreateBooking(request.RoomId!.Value, request.CheckIn!.Value, request.CheckOut!.Value, request.GuestId, key);
         var result = await createBooking.HandleAsync(command, cancellationToken);
         return result.IsSuccess
             ? Created($"/api/bookings/{result.Value.Id}", result.Value)

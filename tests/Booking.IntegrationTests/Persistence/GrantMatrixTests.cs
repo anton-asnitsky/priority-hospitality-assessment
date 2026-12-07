@@ -30,6 +30,11 @@ public class GrantMatrixTests(PostgresFixture database)
         { "OutboxMessages", "INSERT", true },
         { "OutboxMessages", "UPDATE", true },
         { "OutboxMessages", "DELETE", true },
+        // D-08: written with the booking, deleted when expired, never changed.
+        { "IdempotencyKeys", "SELECT", true },
+        { "IdempotencyKeys", "INSERT", true },
+        { "IdempotencyKeys", "UPDATE", false },
+        { "IdempotencyKeys", "DELETE", true },
         { "__EFMigrationsHistory", "SELECT", false },
     };
 
