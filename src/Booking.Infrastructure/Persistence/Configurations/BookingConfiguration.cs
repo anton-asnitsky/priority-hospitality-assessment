@@ -34,6 +34,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<BookingEnt
         builder.Property(booking => booking.UpdatedAt);
         builder.Property<uint>(ConcurrencyToken).IsRowVersion();
         builder.Ignore(booking => booking.Stay);
+        builder.Ignore(booking => booking.DomainEvents);
 
         builder.HasOne<Guest>().WithMany().HasForeignKey(booking => booking.GuestId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Room>().WithMany().HasForeignKey(booking => booking.RoomId).OnDelete(DeleteBehavior.Restrict);

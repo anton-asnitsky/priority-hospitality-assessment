@@ -1,6 +1,8 @@
 using Booking.Application.Abstractions;
 using Booking.Application.Pricing;
 using Booking.Application.Rooms;
+using Booking.Application.Security;
+using Booking.Infrastructure.Auditing;
 using Booking.Infrastructure.Bookings;
 using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.Pricing;
@@ -27,12 +29,14 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddDbContext<BookingDbContext>(options =>
+        // The audit interceptor reads the acting user; the API registers ICurrentUser (none in tools and tests).
+        services.AddScoped(provider => new AuditInterceptor(provider.GetService<ICurrentUser>()));
+        services.AddDbContext<BookingDbContext>((provider, options) =>
         {
             var connectionString = configuration.GetConnectionString(BookingDbConnectionName)
                 ?? throw new InvalidOperationException(
                     $"Connection string '{BookingDbConnectionName}' is not configured (ConnectionStrings__{BookingDbConnectionName}).");
-            options.UseNpgsql(connectionString);
+            options.UseNpgsql(connectionString).AddInterceptors(provider.GetRequiredService<AuditInterceptor>());
         });
 
         services.TryAddSingleton(TimeProvider.System);

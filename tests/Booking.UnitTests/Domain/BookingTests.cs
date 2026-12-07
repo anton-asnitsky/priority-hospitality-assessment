@@ -48,4 +48,16 @@ public class BookingTests
         Should.Throw<ArgumentOutOfRangeException>(() => BookingEntity.Create(GuestId, 6, Stay, -1m, Now));
         Should.Throw<ArgumentNullException>(() => BookingEntity.Create(GuestId, 6, null!, 300m, Now));
     }
+
+    [Fact]
+    public void Create_raises_booking_created()
+    {
+        var booking = BookingEntity.Create(GuestId, 6, Stay, 300m, Now);
+
+        var created = booking.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<BookingCreated>();
+        created.ShouldBe(new BookingCreated(booking.Id, GuestId, 6, Stay.CheckIn, Stay.CheckOut, 300m, Now));
+
+        booking.ClearDomainEvents();
+        booking.DomainEvents.ShouldBeEmpty();
+    }
 }

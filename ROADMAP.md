@@ -33,12 +33,12 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-10 | Data model, EF Core configuration, initial migration, seed | Must | 0.5 | 2026-12-07 | 2026-12-07 | 0.25 | DBA | [#4](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/4) | ✅ |
 | F-11 | Mock JWT auth: token endpoint, demo users, auth middleware | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Security | [#5](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/5) | ✅ |
 | F-12 | Room availability search | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#6](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/6) | ✅ |
-| F-13 | Create booking | Must | 0.5 | 2026-12-07 | | | Dev | [#7](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/7) | 🟨 |
+| F-13 | Create booking | Must | 0.5 | 2026-12-07 | 2026-12-07 | 0.4 | Dev | [#7](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/7) | ✅ |
 | F-14 | Get and update booking | Must | 0.25 | | | | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | ⬜ |
 | F-15 | Cancel booking (soft delete) | Must | 0.1 | | | | Dev | [#9](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/9) | ⬜ |
 | F-16 | Guest booking history | Must | 0.15 | | | | Dev | [#10](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/10) | ⬜ |
 | F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | ✅ |
-| F-18 | Audit logging (SaveChanges interceptor) | Must | 0.25 | | | | DBA | [#12](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/12) | ⬜ |
+| F-18 | Audit logging (SaveChanges interceptor) | Must | 0.25 | 2026-12-07 | | | DBA | [#12](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/12) | 🟨 |
 
 ## M2 Frontend core
 
@@ -123,3 +123,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | Board automation: `task.ps1 end` fills dates from the issue comments (PR #62); board workflows pinned to SHAs, waiting on `PROJECT_URL` + `ADD_TO_PROJECT_PAT` settings (PR #63) |
 | 2026-12-07 | F-17 validation & error handling merged (PR #64): ProblemDetails with `code` + `traceId` everywhere, FluentValidation decorators, stay-date rules in the hotel time zone (`Hotel:TimeZone`, D-09), database errors translated (overlap -> 409) |
 | 2026-12-07 | F-12 availability search merged (PR #65): `available_rooms` SQL function (inlined, served by the exclusion constraint's GiST index), anonymous `GET /api/rooms/availability`, $100/night; booking horizon 18 months (`checkin_too_far`, Anton's decision) |
+| 2026-12-07 | F-13 create booking merged (PR #66): `POST /api/bookings` (guests book for themselves, staff for a named guest), per-room advisory lock + deadlock retry so concurrent requests give one 201 and 409 `room_unavailable` for the rest |

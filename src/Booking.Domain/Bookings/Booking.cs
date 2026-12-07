@@ -1,11 +1,15 @@
+using Booking.Domain.Common;
+
 namespace Booking.Domain.Bookings;
 
 /// <summary>
 /// The booking aggregate (R-13). F-10 defines its state and creation; changing and cancelling
-/// (F-14, F-15) and domain events (F-18) are added by those features.
+/// (F-14, F-15) are added by those features. Each change records a domain event (F-18, ADR 0007).
 /// </summary>
-public sealed class Booking
+public sealed class Booking : IHasDomainEvents
 {
+    private readonly List<IDomainEvent> _domainEvents = [];
+
     private Booking()
     {
     }
@@ -52,6 +56,10 @@ public sealed class Booking
 
     public StayPeriod Stay => StayPeriod.Create(CheckIn, CheckOut).Value;
 
+    public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
+
+    public void ClearDomainEvents() => _domainEvents.Clear();
+
     /// <summary>Creates a confirmed booking with a fresh UUIDv7 id. Availability is checked by the caller and guaranteed by the database.</summary>
     public static Booking Create(Guid guestId, int roomId, StayPeriod stay, decimal totalAmount, DateTimeOffset nowUtc, int hotelId = Rooms.Room.DefaultHotelId)
     {
@@ -68,6 +76,8 @@ public sealed class Booking
             throw new ArgumentException("Timestamps are UTC (D-09).", nameof(nowUtc));
         }
 
-        return new Booking(Guid.CreateVersion7(nowUtc), guestId, roomId, stay, decimal.Round(totalAmount, 2), hotelId, nowUtc);
+        var booking = new Booking(Guid.CreateVersion7(nowUtc), guestId, roomId, stay, decimal.Round(totalAmount, 2), hotelId, nowUtc);
+        booking._domainEvents.Add(new BookingCreated(booking.Id, guestId, roomId, stay.CheckIn, stay.CheckOut, booking.TotalAmount, nowUtc));
+        return booking;
     }
 }
