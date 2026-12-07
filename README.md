@@ -34,7 +34,7 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 |-----|--------------|
 | `changes` | Detects which stacks exist (a .NET solution at the root, `frontend/package-lock.json`) |
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet; uploads `coverage-backend` |
-| `frontend` | `npm ci`, `lint`, `typecheck`, `test:coverage`, `build`; uploads `coverage-frontend` |
+| `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage`, `build` (with the `/search` bundle budget, 220 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
@@ -82,8 +82,9 @@ dotnet run --project src/Booking.Api   # http://localhost:5080/health/live
 # Frontend: React + TypeScript + Vite
 cd frontend
 npm ci
-npm run dev                       # http://localhost:3000, /api proxied to :5080
-npm run lint && npm run typecheck && npm run test:coverage && npm run build
+npm run dev                       # http://localhost:3000, /api proxied to :5080; sign in as guest1 / guest1-demo
+npm run api:generate              # after changing docs/api/openapi.yaml: regenerate src/api/generated (Orval) and commit it
+npm run styles:antd && npm run lint && npm run typecheck && npm run test:coverage && npm run build
 ```
 
 | Path | Contents |
@@ -95,7 +96,7 @@ npm run lint && npm run typecheck && npm run test:coverage && npm run build
 | `src/Booking.Api` | ASP.NET Core composition root, ProblemDetails, health (`/health/live`, `/health/ready`) |
 | `tests/Booking.UnitTests` | xUnit v3 + Shouldly; architecture tests enforce the dependency rule (NetArchTest) |
 | `tests/Booking.IntegrationTests` | `WebApplicationFactory` API tests (Testcontainers PostgreSQL from F-10) |
-| `frontend/` | Vite + React 19 + strict TypeScript, ESLint + Prettier, Vitest + Testing Library |
+| `frontend/` | Vite + React 19 + strict TypeScript, Ant Design 6 (zero-runtime CSS), React Router, TanStack Query with an Orval-generated client, i18next, React Hook Form + Zod; ESLint + Prettier, Vitest + Testing Library + MSW |
 
 ### Demo users (mock authentication, A-05 / ADR 0014)
 `POST /api/auth/token` with `{"username": "...", "password": "..."}` returns a 30-minute bearer token.

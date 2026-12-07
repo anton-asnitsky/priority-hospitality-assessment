@@ -19,7 +19,8 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    "allowArbitraryExtensions": true
   },
-  "include": ["src", "vite.config.ts", "eslint.config.js"]
+  "include": ["src", "scripts", "vite.config.ts", "orval.config.ts", "eslint.config.js"]
 }

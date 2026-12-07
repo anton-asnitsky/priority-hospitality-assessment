@@ -238,8 +238,8 @@ overrides; customisation is by tokens.
 
 | Budget | Target |
 |--------|--------|
-| Initial JS (gzip) for `/search` | <= 150 kB; charts, SignalR and heavy AntD components (`Table`, `Upload`) lazy-loaded; AntD imported per component and icon; checked by `rollup-plugin-visualizer` in CI from the first M2 build (tight with AntD - see ADR 0009 rule 7) |
-| Initial CSS (gzip) | <= 50 kB (themed AntD subset + global CSS) |
+| Initial JS (gzip) for `/search` | <= **220 kB**, raised from 150 kB by Anton on 2026-12-07; the F-20 shell measures about 208 kB. Charts, SignalR and heavy AntD components (`Table`, `Upload`) are lazy-loaded, and AntD is imported per component and icon. `npm run build` checks the budget with `scripts/check-bundle.ts`; see ADR 0009 rule 7 |
+| Initial CSS (gzip) | <= 50 kB (themed AntD subset + global CSS), checked with JS; the components to extract are listed in `scripts/extract-antd-css.ts` |
 | CSP | Zero `securitypolicyviolation` events and no runtime-inserted `<style>` in the production build (Playwright) |
 | Lighthouse mobile accessibility | >= 90 on the three pages; axe in Playwright; primary colour token >= 4.5:1 with white text |
 | Usable at | 360 px width, keyboard only; touch targets 44 px (`controlHeight` token) |

@@ -1,0 +1,2 @@
+# Build-time AntD stylesheet (npm run styles:antd)
+src/shared/styles/generated/

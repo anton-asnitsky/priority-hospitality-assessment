@@ -1,0 +1,44 @@
+.layout {
+  min-block-size: 100vh;
+}
+
+.header {
+  block-size: auto;
+  line-height: normal;
+  padding-block: 8px;
+}
+
+.bar {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+}
+
+.brand {
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link {
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+
+.link:global(.active) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.user {
+  color: #e6f4f3;
+}
+
+.content {
+  inline-size: 100%;
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: 16px;
+}

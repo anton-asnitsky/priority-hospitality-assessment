@@ -1,0 +1,11 @@
+/* Global styles: logical properties only (RTL-ready, frontend.md section 8); colours come from AntD tokens. */
+body {
+  margin: 0;
+  font-family: var(--ant-font-family);
+  background: var(--ant-color-bg-layout);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}

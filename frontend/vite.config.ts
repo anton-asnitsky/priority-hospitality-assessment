@@ -15,6 +15,8 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
+    // scripts/check-bundle.ts reads the manifest to measure the /search budget.
+    manifest: true,
   },
   test: {
     environment: 'jsdom',

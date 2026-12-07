@@ -36,7 +36,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-13 | Create booking | Must | 0.5 | 2026-12-07 | 2026-12-07 | 0.4 | Dev | [#7](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/7) | ✅ |
 | F-14 | Get and update booking | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.3 | Dev | [#8](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/8) | ✅ |
 | F-15 | Cancel booking (soft delete) | Must | 0.1 | 2026-12-07 | 2026-12-07 | 0.35 | Dev | [#9](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/9) | ✅ |
-| F-16 | Guest booking history | Must | 0.15 | 2026-12-07 | | | Dev | [#10](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/10) | 🟨 |
+| F-16 | Guest booking history | Must | 0.15 | 2026-12-07 | 2026-12-07 | 0.2 | Dev | [#10](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/10) | ✅ |
 | F-17 | Validation & error handling (FluentValidation + ProblemDetails) | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#11](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/11) | ✅ |
 | F-18 | Audit logging (SaveChanges interceptor) | Must | 0.25 | 2026-12-07 | 2026-12-07 | 0.2 | DBA | [#12](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/12) | ✅ |
 
@@ -44,7 +44,7 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
-| F-20 | App shell: routing, layout, API client, demo login | Must | 0.4 | | | | Dev | [#13](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/13) | ⬜ |
+| F-20 | App shell: routing, layout, API client, demo login | Must | 0.4 | 2026-12-07 | | | Dev | [#13](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/13) | 🟨 |
 | F-21 | `/search` page | Must | 0.4 | | | | Dev | [#14](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/14) | ⬜ |
 | F-22 | `/booking/:id` view / edit / cancel | Must | 0.4 | | | | Dev | [#15](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/15) | ⬜ |
 | F-23 | `/guest/:id` dashboard | Must | 0.3 | | | | Dev | [#16](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/16) | ⬜ |
@@ -127,3 +127,5 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-18 audit logging merged (PR #68): `Booking` raises domain events; a SaveChanges interceptor writes AuditLog rows in the same transaction (actor `sub`, trace id, ids/dates/amount only) |
 | 2026-12-07 | F-14 get and update booking merged (PR #70): owner/staff `GET`, `PUT` re-checks availability excluding itself and recalculates the total, audit `Updated` with from/to; changes close the day before check-in (Anton's decision) |
 | 2026-12-07 | F-15 cancel booking merged (PR #71): `DELETE` is a soft delete that frees the nights, idempotent 204, audit `Cancelled`; cancellation closes the day before check-in, like changes (Anton's decision) |
+| 2026-12-07 | F-16 guest booking history merged (PR #72): newest check-in first, status filter, paging; a Guest gets 403 for any other guest id (no existence oracle). **M1 Booking API complete** |
+| 2026-12-07 | `/search` initial JS budget raised from 150 to 220 kB gzip (Anton): the F-20 shell alone measures 208 kB with the approved stack |
