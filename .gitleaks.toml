@@ -22,3 +22,9 @@ description = "SHA-256 of the documented dev-only service client secret dev-only
 condition = "AND"
 paths = ['''^(compose\.yaml|\.env\.example|src/Booking\.Api/Internal/ServiceAuth\.cs)$''']
 regexes = ['''b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629''']
+
+[[allowlists]]
+description = "SHA-256 of the documented dev-only service client secret dev-only-pricing-client (F-53, RR-19); not a secret"
+condition = "AND"
+paths = ['''^(compose\.yaml|\.env\.example|src/Booking\.Api/Internal/ServiceAuth\.cs)$''']
+regexes = ['''3a01c6c84f3d92a127baacd693168df063cb4174dc175486ceb13bbbc24f8586''']
