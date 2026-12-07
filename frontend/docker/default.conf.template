@@ -7,6 +7,8 @@ server {
     server_tokens off;
     root /usr/share/nginx/html;
     client_max_body_size 64k;
+    # CSP style nonce (D-14): empty except for index.html responses (location /).
+    set $style_nonce "";
 
     # Same-origin API: the browser never needs CORS (ADR 0010). The API sees nginx as its client.
     location /api/ {
@@ -39,13 +41,16 @@ server {
     }
 
     # SPA routes (/search, /booking/:id, /guest/:id) fall back to index.html, which carries the hotel
-    # time zone the SPA uses for "today" (D-09), from the same HOTEL_TIME_ZONE as booking-api.
+    # time zone the SPA uses for "today" (D-09), from the same HOTEL_TIME_ZONE as booking-api, and the
+    # per-response CSP style nonce (D-14): $request_id is 128 random bits, fresh for every response, and the
+    # same value goes into the meta tag and the header. no-store, so a cached page never reuses a nonce.
     location / {
+        set $style_nonce "'nonce-$request_id'";
         try_files $uri /index.html;
         sub_filter_once on;
         sub_filter_types text/html;
-        sub_filter '</head>' '<meta name="hotel-time-zone" content="${HOTEL_TIME_ZONE}" /></head>';
-        add_header Cache-Control "no-cache" always;
+        sub_filter '</head>' '<meta name="hotel-time-zone" content="${HOTEL_TIME_ZONE}" /><meta name="csp-nonce" content="$request_id" /></head>';
+        add_header Cache-Control "no-store" always;
         include /etc/nginx/snippets/security-headers.inc;
     }
 }

@@ -22,8 +22,7 @@
     "title": "Room {{number}} · {{type}}",
     "stay": "{{from}} to {{to}}",
     "nights_one": "{{count}} night",
-    "nights_other": "{{count}} nights",
-    "open": "Open booking for room {{number}}, {{from}} to {{to}}"
+    "nights_other": "{{count}} nights"
   },
   "loadMore": "Show more bookings",
   "shown": "Showing {{shown}} of {{total}} bookings.",

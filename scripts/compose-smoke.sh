@@ -38,6 +38,15 @@ grep -q '<div id="root">' "$tmp/body" || fail "SPA route did not fall back to in
 headers=$(curl -sS -D - -o /dev/null "$base/search")
 echo "$headers" | grep -qi '^content-security-policy:' || fail "no Content-Security-Policy header"
 echo "$headers" | grep -qi '^x-content-type-options: nosniff' || fail "no X-Content-Type-Options header"
+# D-14: no 'unsafe-inline'; index.html carries a fresh style nonce that matches its meta tag.
+csp=$(echo "$headers" | grep -i '^content-security-policy:')
+case "$csp" in *unsafe-inline*) fail "CSP allows 'unsafe-inline'" ;; esac
+echo "$csp" | grep -Eq "style-src 'self' 'nonce-[0-9a-f]{32}'" || fail "CSP has no style nonce: $csp"
+page=$(curl -sS -D "$tmp/page-headers" "$base/search")
+nonce=$(grep -i '^content-security-policy:' "$tmp/page-headers" | sed -E "s/.*'nonce-([0-9a-f]+)'.*/\1/")
+echo "$page" | grep -q "<meta name=\"csp-nonce\" content=\"$nonce\"" || fail "csp-nonce meta does not match the CSP header"
+grep -qi '^cache-control: no-store' "$tmp/page-headers" || fail "index.html is cacheable"
+echo "ok  CSP style nonce, no 'unsafe-inline'"
 
 expect 200 GET "$api/health/ready"
 

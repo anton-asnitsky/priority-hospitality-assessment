@@ -1,0 +1,76 @@
+# Test suites
+
+F-44 (B-19). This page maps the API endpoints and the user journeys to the tests that cover them, and
+says how to run each suite. Coverage numbers live in [coverage.md](coverage.md).
+
+## API integration tests
+
+`tests/Booking.IntegrationTests` drives the real API with `WebApplicationFactory` against a real
+PostgreSQL 18 (Testcontainers), migrated by EF Core, connecting as the least-privilege `booking_app`
+role. No in-memory provider is used anywhere.
+
+| Endpoint | Happy path | Negative cases | Test class |
+|----------|------------|----------------|------------|
+| `GET /api/rooms/availability` | Free rooms with price; touching stays do not block | Overlaps block, out-of-service rooms hidden, empty result, invalid dates as field errors, anonymous only for the search itself | `Rooms/AvailabilityEndpointTests` |
+| `POST /api/bookings` | Guest books a free room (201 + `Location`); staff book for a named guest; checkout day bookable by the next guest | Overlap 409 `room_unavailable`, unknown room 404, invalid body field errors, anonymous 401, guest booking for another guest 403, staff naming an unknown guest, server-owned fields ignored | `Bookings/CreateBookingEndpointTests` |
+| `GET /api/bookings/{id}` | Owner and staff read | Other guest 403, unknown or malformed id 404, anonymous 401 | `Bookings/BookingDetailsEndpointTests` |
+| `PUT /api/bookings/{id}` | Owner moves a booking, total and audit follow; staff change a guest's booking | Availability re-checked excluding itself, cancelled / checked-in / due bookings not modifiable, other guest 403, invalid bodies, server-owned fields ignored | `Bookings/BookingDetailsEndpointTests` |
+| `DELETE /api/bookings/{id}` | Soft delete frees the room, audited once, idempotent 204; staff cancel | Other guest 403, unknown 404, anonymous 401, cancelled booking cannot change, closes the day before check-in | `Bookings/CancelBookingEndpointTests` |
+| `GET /api/guests/{id}/bookings` | Newest check-in first, status filter, paging; guest reads own history | Other guest 403, unknown guest 404 for staff, anonymous 401, invalid query values | `Guests/GuestBookingsEndpointTests` |
+| `POST /api/auth/token` (mock auth) | Short-lived token per demo user, no personal data | One generic 401, missing fields, sixth attempt per window 429 + `Retry-After` | `Auth/TokenEndpointTests` |
+
+**Concurrency** (R-12, the double-booking rule):
+
+- `Concurrent_requests_for_the_same_room_and_dates_book_it_exactly_once`: 20 parallel `POST`s per room
+  for four rooms; exactly one 201 per room and 409 `room_unavailable` for every other request (the
+  exclusion constraint decides; deadlock victims are mapped to 409 too, never 500).
+- `Concurrent_changes_that_read_a_stale_row_fail_with_concurrency_conflict`: parallel updates of one
+  booking; each either succeeds or gets 409 `concurrency_conflict`, and the row changed exactly as often
+  as requests succeeded (optimistic concurrency on `xmin`).
+
+Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
+health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
+
+## End-to-end tests (Playwright)
+
+`frontend/e2e` runs three journeys in Chromium against the **running compose stack** (nginx, API,
+PostgreSQL), not a dev server:
+
+| Journey | File | What it proves |
+|---------|------|----------------|
+| Search and book | `search-and-book.e2e.ts` | Anonymous search, Book sends a visitor to sign in and back to the same results, the booking page opens with status, nights and room |
+| Edit and cancel | `edit-and-cancel.e2e.ts` | A guest moves a booking (one more night, total recalculated), cancels it through the confirmation dialog, and the page turns read-only |
+| Guest history | `guest-history.e2e.ts` | The new booking shows under Upcoming in "My bookings" and opens from there; back link returns |
+
+Every journey also checks, through an automatic fixture (`e2e/fixtures.ts`):
+
+- **CSP** (ADR 0016, D-14): every HTML response has a CSP with `script-src 'self'` and no
+  `'unsafe-inline'`, no `securitypolicyviolation` event fires, and every `<style>` element AntD
+  injects carries the response's nonce.
+- **Accessibility**: axe-core (WCAG 2.0 to 2.2 A/AA) on each page and on the cancel dialog; serious or
+  critical violations fail the journey.
+
+Stays use random dates 60 to 480 days ahead, so runs against the same stack rarely collide. The
+journeys run serially because the token endpoint allows five sign-ins a minute per client.
+
+### What the first E2E run found (fixed in F-44)
+
+- The frontend CSP still carried `style-src 'unsafe-inline'`, which ADR 0009 / 0016 forbid, because
+  AntD injects its theme variables as `<style>` elements even in zero-runtime mode. The pre-approved
+  contingency (D-14) is now in place: nginx puts a fresh `$request_id` nonce into the CSP header and a
+  `csp-nonce` meta tag of every `index.html` response (served `no-store`); `ConfigProvider csp` stamps it
+  on AntD's styles; a narrow shim stamps the two `@rc-component/util` styles that ignore the provider
+  (Modal scroll lock, scrollbar probe). Any other inline style is still blocked.
+- `Typography` secondary text used AntD's 45 % black (about 3.4:1); `colorTextDescription` is now 65 %.
+- Booking links in "My bookings" had an `aria-label` that did not contain their visible text (WCAG
+  2.5.3); the link name is now the visible text.
+
+## Running
+
+| Suite | Command |
+|-------|---------|
+| API integration | `dotnet test tests/Booking.IntegrationTests` (Docker) |
+| E2E | `docker compose up -d --build --wait`, then `cd frontend && npx playwright install chromium && npm run e2e` |
+
+`E2E_BASE_URL` points the journeys at another URL. In CI the journeys run in the `compose-smoke` job
+after the smoke script; on failure the Playwright report and traces are uploaded as `playwright-report`.

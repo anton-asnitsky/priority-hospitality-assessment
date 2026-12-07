@@ -115,6 +115,15 @@ CSPRNG, e.g. nginx `$request_id`, fresh per response, `style-src` only -
 `script-src 'self'` unchanged, `index.html` served `no-store` and fetched
 network-first by the F-67 service worker so a precached shell never freezes the
 nonce). `'unsafe-inline'` stays rejected.
+
+**Contingency applied (F-44, 2026-12-07).** The Playwright journeys showed AntD 6 still injecting its
+theme CSS variables as `<style>` elements under `zeroRuntime`, and the F-40 nginx header had fallen back to
+`'unsafe-inline'`. D-14 is now in place as specified: `location /` sets `'nonce-$request_id'` (128 random
+bits per response) in `style-src` and renders the same value into `<meta name="csp-nonce">`; `index.html`
+is `no-store`; the SPA passes it to `ConfigProvider csp`; a shim stamps it on the two `@rc-component/util`
+styles that bypass the provider (Modal scroll lock, scrollbar probe) and nothing else. Other locations send
+`style-src 'self'` without a nonce. `scripts/compose-smoke.sh` and the E2E fixture fail on `'unsafe-inline'`,
+a missing or mismatched nonce, any violation event, or a nonce-less `<style>`.
 SignalR uses same-origin `wss:` / `ws:` which `connect-src 'self'` covers.
 **Observability (2026-12-06, after Anton's decision D-07):** no CSP change. The SPA
 loads no third-party telemetry script; the optional browser telemetry posts to

@@ -82,7 +82,7 @@ describe('/guest/:id', () => {
     serveHistory(history);
     const { user, router } = await openAs('guest1');
 
-    await user.click(await screen.findByRole('link', { name: /Open booking for room 102/ }));
+    await user.click(await screen.findByRole('link', { name: /^Room 102 · / }));
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/booking/${history[1]?.id ?? ''}`);
