@@ -22,11 +22,16 @@ public sealed class GatewayFactory(FakeUpstream upstream, IReadOnlyDictionary<st
         builder.UseEnvironment("Production");
         builder.UseSetting("ReverseProxy:Clusters:booking:Destinations:booking-api:Address", upstream.Address);
         builder.UseSetting("ReverseProxy:Clusters:frontend:Destinations:frontend:Address", upstream.Address);
+        builder.UseSetting("ReverseProxy:Clusters:pricing:Destinations:pricing-api:Address", upstream.Address);
+        // The fake upstream has no /health/ready for the active probe.
+        builder.UseSetting("ReverseProxy:Clusters:pricing:HealthCheck:Active:Enabled", "false");
         builder.UseSetting("Jwt:JwksUrl", $"{upstream.Address}/.well-known/jwks.json");
         builder.UseSetting("Jwt:KeyRefreshSeconds", "1");
         builder.UseSetting("RateLimiting:AuthToken:PermitLimit", "1000");
         builder.UseSetting("RateLimiting:AvailabilitySearch:AnonymousPermitLimit", "1000");
         builder.UseSetting("RateLimiting:AvailabilitySearch:UserPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:PricingQuote:AnonymousPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:PricingQuote:UserPermitLimit", "1000");
         builder.UseSetting("RateLimiting:Global:PermitLimit", "10000");
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {

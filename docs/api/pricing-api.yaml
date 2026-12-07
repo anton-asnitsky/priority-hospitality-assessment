@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: Grand Hotel - Pricing Service API
+  version: 1.0.0
+  summary: Nightly rate quotes of pricing-api (F-53, B-06).
+  description: |
+    Provider-owned contract of pricing-api (ADR 0008, D-15). booking-api generates its Kiota client from this file;
+    an integration test fails when a mapped route and this file disagree.
+
+    - Every night starts at the base rate, **$100 (A-02)**. Opt-in rules add percentages that are summed, never
+      compounded: a **season** (yearly date range, e.g. summer +25 %) and **occupancy** (more than 80 % of the
+      sellable rooms of the type booked that night: +20 %). With no rule enabled every night is $100, so switching the
+      service on changes nothing.
+    - Rates are rounded to cents per night and `total` is the sum of the nights.
+    - Callers: booking-api directly on the internal network, and the SPA through the gateway (`GET /api/prices/quote`
+      only, anonymous, 60 per minute per client, ADR 0016 `pricing-quote`). A quote is indicative public data; the
+      price of a booking is decided by booking-api at booking time.
+    - Errors are RFC 9457 problem details with a stable `code`, as in the booking API.
+  contact:
+    name: Architecture team (arch-software-architect)
+  license:
+    name: Proprietary - assessment use
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://pricing-api:8080
+    description: Internal Docker network (booking-api); the gateway forwards the SPA's calls here.
+tags:
+  - name: Prices
+    description: Rate quotes
+security: []
+
+paths:
+  /api/prices/quote:
+    get:
+      tags: [Prices]
+      operationId: getPriceQuote
+      summary: Quote a stay per night
+      parameters:
+        - name: hotelId
+          in: query
+          required: false
+          description: Hotel id; 1 (the Grand Hotel) when omitted.
+          schema: { type: integer, format: int32, minimum: 1, default: 1 }
+        - name: roomType
+          in: query
+          required: true
+          description: Room type (case-insensitive).
+          schema: { type: string, enum: [Standard, Deluxe, Suite] }
+        - name: checkin
+          in: query
+          required: true
+          description: First night (ISO 8601 date).
+          schema: { type: string, format: date }
+        - name: checkout
+          in: query
+          required: true
+          description: Departure day, after `checkin`; at most 30 nights later.
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: 'The quote (`Cache-Control: no-store`: occupancy changes with every booking)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceQuote'
+              examples:
+                summerNights:
+                  value:
+                    hotelId: 1
+                    roomType: Deluxe
+                    checkIn: '2027-06-30'
+                    checkOut: '2027-07-02'
+                    currency: USD
+                    nights:
+                      - { date: '2027-06-30', rate: 100.00, appliedRules: [] }
+                      - { date: '2027-07-01', rate: 125.00, appliedRules: ['season:summer'] }
+                    total: 225.00
+                    source: PricingService
+        '400':
+          description: '`validation_failed`: missing or malformed parameter, check-out not after check-in, stay too long'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+        '429':
+          description: '`rate_limited`'
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+components:
+  schemas:
+    PriceQuote:
+      type: object
+      required: [hotelId, roomType, checkIn, checkOut, currency, nights, total, source]
+      additionalProperties: false
+      properties:
+        hotelId: { type: integer, format: int32, minimum: 1 }
+        roomType: { type: string, enum: [Standard, Deluxe, Suite] }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        currency: { type: string, pattern: '^[A-Z]{3}$', description: ISO 4217 }
+        nights:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/NightlyRate'
+        total: { type: number, format: double, minimum: 0, description: Sum of the nightly rates }
+        source:
+          type: string
+          const: PricingService
+          description: ADR 0008 `PriceSource`; booking-api records `Fallback` when it could not get a quote.
+    NightlyRate:
+      type: object
+      required: [date, rate, appliedRules]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        rate: { type: number, format: double, minimum: 0 }
+        appliedRules:
+          type: array
+          description: '`season:{name}` and/or `occupancy`; empty = base rate.'
+          items: { type: string }
+    ProblemDetails:
+      type: object
+      description: RFC 9457 problem details, as in the booking API.
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        code: { type: string, description: 'Stable code: validation_failed, rate_limited' }
+        traceId: { type: string }
+      additionalProperties: true
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors, errorCodes]
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+            errorCodes:
+              type: object
+              description: 'Per parameter: required, invalid_format, invalid_value, checkout_after_checkin, max_stay_exceeded'
+              additionalProperties:
+                type: array
+                items: { type: string }

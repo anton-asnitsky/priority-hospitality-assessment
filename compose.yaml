@@ -23,6 +23,9 @@ services:
       # Read by db/init/02-create-notification-database.sh (F-52) on a new volume.
       NOTIFICATION_MIGRATOR_PASSWORD: ${NOTIFICATION_MIGRATOR_PASSWORD:-dev-only-notification-migrator}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-dev-only-notification}
+      # Read by db/init/03-create-pricing-database.sh (F-53) on a new volume.
+      PRICING_MIGRATOR_PASSWORD: ${PRICING_MIGRATOR_PASSWORD:-dev-only-pricing-migrator}
+      PRICING_DB_PASSWORD: ${PRICING_DB_PASSWORD:-dev-only-pricing}
     ports:
       # Loopback only: reachable from this machine (psql, IDE, tests), never from the network.
       - "127.0.0.1:${DB_PORT:-5432}:5432"
@@ -110,8 +113,12 @@ services:
       # `dev-only-notification-client` (.env.example shows how to compute a new pair).
       ServiceAuth__Clients__notification__SecretSha256: ${NOTIFICATION_CLIENT_SECRET_SHA256:-b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629}
       ServiceAuth__Clients__notification__Scopes__0: guests.contact
-      # booking-api refuses that published hash outside Development unless this is true (accepted residual RR-19).
-      # Set NOTIFICATION_CLIENT_SECRET(_SHA256) in .env and ALLOW_DEMO_CLIENT_SECRET=false for anything but a local demo.
+      # F-53: pricing-api reads the room inventory; default = hash of `dev-only-pricing-client`.
+      ServiceAuth__Clients__pricing__SecretSha256: ${PRICING_CLIENT_SECRET_SHA256:-3a01c6c84f3d92a127baacd693168df063cb4174dc175486ceb13bbbc24f8586}
+      ServiceAuth__Clients__pricing__Scopes__0: rooms.read
+      # booking-api refuses those published hashes outside Development unless this is true (accepted residual RR-19).
+      # Set NOTIFICATION_CLIENT_SECRET(_SHA256), PRICING_CLIENT_SECRET(_SHA256) in .env and ALLOW_DEMO_CLIENT_SECRET=false
+      # for anything but a local demo.
       ServiceAuth__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
@@ -195,6 +202,8 @@ services:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     depends_on:
       booking-api: { condition: service_healthy }
+      # Optional (P5): without pricing-api the gateway answers /api/prices/* with 503 and booking falls back to $100.
+      pricing-api: { condition: service_healthy, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
       interval: 10s
@@ -278,6 +287,7 @@ services:
       RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:-dev-only-rabbitmq-admin}
       RABBITMQ_BOOKING_PASSWORD: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
       RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}
+      RABBITMQ_PRICING_PASSWORD: ${RABBITMQ_PRICING_PASSWORD:-dev-only-rabbitmq-pricing}
     ports:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
@@ -418,6 +428,108 @@ services:
       retries: 5
       start_period: 20s
     networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: unless-stopped
+
+  pricing-db-init:
+    # F-53: one-shot, like notification-db-init: creates database `pricing` and its roles if they are missing (also on a
+    # volume created before F-53) and re-applies their passwords.
+    profiles: [pricing, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/03-create-pricing-database.sh"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      PRICING_MIGRATOR_PASSWORD: ${PRICING_MIGRATOR_PASSWORD:-dev-only-pricing-migrator}
+      PRICING_DB_PASSWORD: ${PRICING_DB_PASSWORD:-dev-only-pricing}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+    restart: "no"
+
+  pricing-migrate:
+    # F-53: one-shot: applies db/scripts/pricing.sql as the DDL owner; pricing-api never migrates.
+    profiles: [pricing, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    command:
+      - psql
+      - --host=db
+      - --username=pricing_migrator
+      - --dbname=pricing
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --file=/scripts/pricing.sql
+    environment:
+      PGPASSWORD: ${PRICING_MIGRATOR_PASSWORD:-dev-only-pricing-migrator}
+    volumes:
+      - ./db/scripts:/scripts:ro
+    depends_on:
+      pricing-db-init: { condition: service_completed_successfully }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: "no"
+
+  pricing-api:
+    # F-53 (B-06, services.md 6.2, ADR 0008): GET /api/prices/quote. Callers: booking-api directly on `internal`, the
+    # SPA through the gateway (`edge`). $100/night until a rule is enabled (PRICING_* below). No published port.
+    profiles: [pricing, full]
+    build:
+      context: .
+      dockerfile: src/Pricing.Api/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/pricing-api:${TAG:-dev}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__PricingDb: Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${PRICING_DB_PASSWORD:-dev-only-pricing};GSS Encryption Mode=Disable
+      # Occupancy projection from booking events: only with the broker (profiles messaging / full).
+      RabbitMq__Host: ${RABBITMQ_HOST:-}
+      RabbitMq__Username: pricing
+      RabbitMq__Password: ${RABBITMQ_PRICING_PASSWORD:-dev-only-rabbitmq-pricing}
+      # Room inventory for the occupancy rule (booking-api GET /internal/rooms, scope rooms.read).
+      BookingApi__BaseUrl: http://booking-api:8080
+      BookingApi__ClientId: pricing
+      BookingApi__ClientSecret: ${PRICING_CLIENT_SECRET:-dev-only-pricing-client}
+      # Refused outside Development unless allowed, like booking-api's hash of it (accepted residual RR-19).
+      BookingApi__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
+      # Opt-in rules (ADR 0008: off by default, so prices stay $100/night). The occupancy rule needs the broker.
+      Pricing__Seasons__0__Enabled: ${PRICING_SUMMER_SEASON:-false}
+      Pricing__Seasons__1__Enabled: ${PRICING_HOLIDAY_SEASON:-false}
+      Pricing__Occupancy__Enabled: ${PRICING_OCCUPANCY_RULE:-false}
+    depends_on:
+      pricing-migrate: { condition: service_completed_successfully }
+      booking-api: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy, required: false }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    # edge: the gateway's upstream; internal: booking-api's east-west calls, the database and the broker.
+    networks: [edge, internal]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]

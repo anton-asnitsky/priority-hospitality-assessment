@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F-53 (ADR 0014 section 6, D-15): what every caller of booking-api's /internal/* shares: its service-client settings
+       and the client-credentials token provider for the Kiota clients (moved here from notification-worker, F-52).
+       Infrastructure only: no domain code. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Kiota.Bundle" />
+  </ItemGroup>
+</Project>

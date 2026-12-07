@@ -27,6 +27,7 @@ public sealed class RabbitMqFixture : IAsyncLifetime
         .WithEnvironment("RABBITMQ_ADMIN_PASSWORD", AdminPassword)
         .WithEnvironment("RABBITMQ_BOOKING_PASSWORD", BookingPassword)
         .WithEnvironment("RABBITMQ_NOTIFICATION_PASSWORD", "test-only-notification")
+        .WithEnvironment("RABBITMQ_PRICING_PASSWORD", "test-only-pricing")
         .WithResourceMapping(Deploy("start.sh"), FilePath.Of("/opt/grand-hotel/start.sh"), 0, 0, Unix.FileMode644)
         .WithResourceMapping(Deploy("rabbitmq.conf"), FilePath.Of("/etc/rabbitmq/rabbitmq.conf"), 0, 0, Unix.FileMode644)
         .WithTmpfsMount("/run/rabbitmq")

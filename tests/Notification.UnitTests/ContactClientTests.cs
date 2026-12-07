@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using BuildingBlocks.ServiceClients;
 using Microsoft.Extensions.Options;
 using Notification.Worker.Infrastructure.Contacts;
 
@@ -96,7 +97,7 @@ public class ContactClientTests
     private static (BookingContactClient Client, ServiceTokenProvider Tokens) Create(Stub stub, TimeProvider? time = null)
     {
 #pragma warning disable CA2000 // The clients own the stub for the test's lifetime.
-        var tokens = new ServiceTokenProvider(new HttpClient(stub, disposeHandler: false), Options, time ?? TimeProvider.System);
+        var tokens = new ServiceTokenProvider(new HttpClient(stub, disposeHandler: false), Options.Value, BookingApiOptions.Scope, time ?? TimeProvider.System);
         return (new BookingContactClient(new HttpClient(stub, disposeHandler: false), tokens, Options), tokens);
 #pragma warning restore CA2000
     }

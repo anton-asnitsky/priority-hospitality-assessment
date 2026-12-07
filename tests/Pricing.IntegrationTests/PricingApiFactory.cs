@@ -1,0 +1,73 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Pricing.Api.Application;
+using Pricing.Api.Domain;
+
+namespace Pricing.IntegrationTests;
+
+/// <summary>
+/// pricing-api on the fixture's database. <paramref name="occupancy"/> also switches on the occupancy rule, the
+/// RabbitMQ consumer and the inventory sync, with booking-api replaced by <see cref="FakeInventory"/>.
+/// </summary>
+public sealed class PricingApiFactory(PricingFixture fixture, bool occupancy = false, IReadOnlyDictionary<string, string>? settings = null)
+    : WebApplicationFactory<Program>
+{
+    public FakeInventory Inventory { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseEnvironment("Production");
+        builder.UseSetting("ConnectionStrings:PricingDb", fixture.AppConnectionString);
+        if (occupancy)
+        {
+            builder.UseSetting("Pricing:Occupancy:Enabled", "true");
+            builder.UseSetting("RabbitMq:Host", fixture.BrokerHost);
+            builder.UseSetting("RabbitMq:Port", fixture.BrokerPort.ToString(CultureInfo.InvariantCulture));
+            builder.UseSetting("RabbitMq:Username", "pricing");
+            builder.UseSetting("RabbitMq:Password", PricingFixture.PricingBrokerPassword);
+            builder.UseSetting("BookingApi:ClientSecret", "test-only-secret");
+            builder.UseSetting("BookingApi:InventoryRetry", "00:00:01");
+            builder.ConfigureTestServices(services => services.AddScoped<IRoomInventorySource>(_ => Inventory));
+        }
+
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
+    }
+}
+
+/// <summary>booking-api's /internal/rooms: the Grand Hotel's seed (4 rooms of each type) unless changed.</summary>
+public sealed class FakeInventory : IRoomInventorySource
+{
+    private volatile IReadOnlyList<InventoryRoom> _rooms =
+    [
+        .. Enumerable.Range(1, 4).Select(id => new InventoryRoom(id, 1, "Standard", "Active")),
+        .. Enumerable.Range(5, 4).Select(id => new InventoryRoom(id, 1, "Deluxe", "Active")),
+        .. Enumerable.Range(9, 4).Select(id => new InventoryRoom(id, 1, "Suite", "Active")),
+    ];
+
+    private int _failuresLeft;
+
+    public int Calls { get; private set; }
+
+    public void Set(IReadOnlyList<InventoryRoom> rooms) => _rooms = rooms;
+
+    public void FailNext(int times) => _failuresLeft = times;
+
+    public Task<IReadOnlyList<InventoryRoom>> ListAsync(CancellationToken cancellationToken)
+    {
+        Calls++;
+        if (_failuresLeft > 0)
+        {
+            _failuresLeft--;
+            throw new HttpRequestException("booking-api unavailable (test)");
+        }
+
+        return Task.FromResult(_rooms);
+    }
+}

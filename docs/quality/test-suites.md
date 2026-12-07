@@ -60,6 +60,22 @@ publish booking events or declare other services' queues; the database role has 
 `db/scripts/notification.sql` builds the same schema twice; the inbox clean-up keeps recent rows. In CI,
 `scripts/messaging-smoke.sh` checks the same path on the full compose stack, including a broker outage.
 
+**Pricing service** (F-53): `tests/Pricing.UnitTests` covers the rate rules ($100 base, seasons inclusive and wrapping
+the new year, occupancy strictly above the threshold or not at all without inventory, percentages summed not
+compounded, cent rounding per night with a total that adds up, a 10 % floor for stacked discounts), rate-card
+validation, booking-event reading (each event type, malformed, foreign producer or version, stream version 0, unknown
+room type, empty stay), the projection's stream-version rule, the queues against `asyncapi.yaml`, and the layering rule.
+`tests/Pricing.IntegrationTests` runs pricing-api with `WebApplicationFactory` against real PostgreSQL 18 and RabbitMQ
+4.4: default and seasonal quotes with the response shape, every validation code, the per-caller limit (429),
+correlation ids, health, invalid settings stopping start-up (incl. the demo secret outside Development); with the
+occupancy rule, booking events over the broker raise and lower the surcharge, a late or repeated event never
+overwrites newer state, a date change moves the occupied nights, a malformed event reaches `pricing.dead-letter`, and
+the inventory reload inserts, updates and deletes rooms; the mapped routes equal `pricing-api.yaml`; the database role
+has exactly its grants and no DDL; `db/scripts/pricing.sql` builds the same schema twice; past stays are purged; the
+broker user cannot publish booking events or declare other services' queues. The gateway suite checks the anonymous
+`GET /api/prices/quote` route and its 429. In CI, `scripts/pricing-smoke.sh` books all Suites on the full compose stack
+and checks the occupancy surcharge through the gateway.
+
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
 
@@ -104,6 +120,7 @@ journeys run serially because the token endpoint allows five sign-ins a minute p
 |-------|---------|
 | API integration | `dotnet test tests/Booking.IntegrationTests` (Docker) |
 | Notification worker | `dotnet test tests/Notification.UnitTests` and `dotnet test tests/Notification.IntegrationTests` (Docker) |
+| Pricing service | `dotnet test tests/Pricing.UnitTests` and `dotnet test tests/Pricing.IntegrationTests` (Docker) |
 | E2E | `docker compose up -d --build --wait`, then `cd frontend && npx playwright install chromium && npm run e2e` |
 
 `E2E_BASE_URL` points the journeys at another URL. In CI the journeys run in the `compose-smoke` job

@@ -125,6 +125,16 @@ sequenceDiagram
   publish its OpenAPI document; in exchange client models cannot drift from the
   provider contract.
 
+## Implementation notes (F-53)
+
+- Part 1 (PR #96): booking-api `GET /internal/rooms` (scope `rooms.read`) for pricing's inventory.
+- Part 2: pricing-api serves `GET /api/prices/quote` from `docs/api/pricing-api.yaml` (the provider-owned contract
+  booking-api will generate its Kiota client from). Rule details and projections: [`../services.md`](../services.md)
+  section 6.2. The gateway routes `GET /api/prices/quote` only (anonymous, `pricing-quote`). The service-token client
+  code (`ServiceTokenProvider`) moved to `src/BuildingBlocks.ServiceClients`, shared by notification-worker and
+  pricing-api.
+- Part 3 (booking-api side, `PricingServiceClient`, fallback, `PriceSource`) follows.
+
 ## Links
 
 - [`../services.md`](../services.md) sections 6.2, 7.1; [ADR 0004](0004-service-decomposition-and-evolution.md)
