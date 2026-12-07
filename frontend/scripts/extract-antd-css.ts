@@ -24,6 +24,7 @@ const usedComponents = [
   'Col',
   'Input',
   'Layout',
+  'Modal',
   'message',
   'notification',
   'Result',
@@ -31,6 +32,7 @@ const usedComponents = [
   'Space',
   'Flex',
   'Spin',
+  'Tag',
   'Typography',
 ];
 

@@ -1,0 +1,55 @@
+{
+  "title": "Booking for room {{number}}",
+  "back": "Back to my bookings",
+  "backToSearch": "Back to search",
+  "loading": "Loading the booking...",
+  "status": {
+    "Confirmed": "Confirmed",
+    "Cancelled": "Cancelled",
+    "CheckedIn": "Checked in",
+    "CheckedOut": "Checked out",
+    "other": "Unknown status"
+  },
+  "details": {
+    "heading": "Details",
+    "room": "Room",
+    "stay": "Stay",
+    "stayValue": "{{from}} to {{to}}",
+    "nights_one": "{{count}} night",
+    "nights_other": "{{count}} nights",
+    "total": "Total",
+    "created": "Booked on",
+    "updated": "Last changed"
+  },
+  "readOnly": {
+    "cancelled": "This booking is cancelled and can no longer be changed.",
+    "closed": "Changes and cancellation close the day before check-in, so this booking is now read-only."
+  },
+  "edit": {
+    "heading": "Edit dates",
+    "intro": "Pick new dates for the same room. The total is recalculated.",
+    "submit": "Save changes",
+    "saved": "Booking updated."
+  },
+  "cancel": {
+    "heading": "Cancel booking",
+    "intro": "Cancelling frees the room for these nights. This cannot be undone.",
+    "button": "Cancel booking",
+    "confirmTitle": "Cancel this booking?",
+    "confirmBody": "Room {{number}}, {{from}} to {{to}}. This cannot be undone.",
+    "confirm": "Yes, cancel booking",
+    "keep": "Keep booking",
+    "done": "Booking cancelled."
+  },
+  "notFound": {
+    "title": "Booking not found",
+    "body": "This booking does not exist, or the link is wrong."
+  },
+  "forbidden": {
+    "title": "Not your booking",
+    "body": "You can only see your own bookings."
+  },
+  "loadFailed": "We could not load this booking.",
+  "retry": "Retry",
+  "searchRooms": "Search for a room"
+}

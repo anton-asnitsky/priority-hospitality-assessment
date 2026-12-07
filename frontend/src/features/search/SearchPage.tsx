@@ -9,8 +9,8 @@ import { queryKeys } from '../../api/queryKeys.ts';
 import { stayDatesSchema, type StayDates } from '../../shared/forms/stayDates.ts';
 import { errorMessage } from '../../shared/lib/errors.ts';
 import { hotelToday } from '../../shared/lib/hotelTime.ts';
+import { StayDatesForm } from '../../shared/ui/StayDatesForm.tsx';
 import { RoomResults } from './RoomResults.tsx';
-import { SearchForm } from './SearchForm.tsx';
 import styles from './SearchPage.module.css';
 import { useBookRoom } from './useBookRoom.ts';
 
@@ -60,14 +60,18 @@ export function SearchPage() {
     <div className={styles.page}>
       <h1 className={styles.title}>{t('title')}</h1>
       <p className={styles.intro}>{t('intro')}</p>
-      <SearchForm
+      <StayDatesForm
         // A new URL (back/forward, a shared link) starts the form from that stay.
         key={`${checkIn}|${checkOut}`}
+        idPrefix="search"
+        ariaLabel={t('title')}
         today={today}
         initial={stay}
+        validateInitial={stay !== null}
         serverErrors={serverErrors}
-        searching={availability.isFetching}
-        onSearch={onSearch}
+        pending={availability.isFetching}
+        submitLabel={t('submit')}
+        onSubmit={onSearch}
       />
 
       {stayValid && (

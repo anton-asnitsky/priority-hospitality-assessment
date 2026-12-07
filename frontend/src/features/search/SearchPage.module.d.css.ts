@@ -2,8 +2,6 @@ declare const styles: {
   readonly page: string;
   readonly title: string;
   readonly intro: string;
-  readonly form: string;
-  readonly submit: string;
   readonly results: string;
   readonly resultsHeading: string;
   readonly summary: string;

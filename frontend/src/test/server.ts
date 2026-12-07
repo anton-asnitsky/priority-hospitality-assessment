@@ -3,8 +3,33 @@ import { setupServer } from 'msw/node';
 
 export const GUEST1_ID = '0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3';
 
+/** A guest1 booking for 10 to 13 Jan 2099, served for any booking id unless a test overrides it. */
+export function demoBooking(id: string) {
+  return {
+    id,
+    guestId: GUEST1_ID,
+    roomId: 6,
+    roomNumber: '204',
+    roomType: 'Deluxe',
+    checkIn: '2099-01-10',
+    checkOut: '2099-01-13',
+    nights: 3,
+    status: 'Confirmed',
+    totalAmount: 300,
+    currency: 'USD',
+    createdAt: '2026-12-01T09:15:22Z',
+    updatedAt: '2026-12-01T09:15:22Z',
+  };
+}
+
 /** Demo users as the Booking API knows them (F-11); the password is `<user>-demo`. */
 export const handlers = [
+  // Like the API: no bearer token, no booking.
+  http.get('*/api/bookings/:id', ({ params, request }) =>
+    request.headers.get('Authorization')?.startsWith('Bearer ')
+      ? HttpResponse.json(demoBooking(String(params.id)))
+      : HttpResponse.json({ status: 401, code: 'unauthorized' }, { status: 401 }),
+  ),
   http.post('*/api/auth/token', async ({ request }) => {
     const body = (await request.json()) as { username: string; password: string };
     if (body.password !== `${body.username}-demo`) {

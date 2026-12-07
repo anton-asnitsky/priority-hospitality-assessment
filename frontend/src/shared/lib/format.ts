@@ -1,5 +1,6 @@
 import { i18n } from '../../i18n/index.ts';
 import type common from '../../i18n/locales/en/common.json';
+import { hotelTimeZone } from './hotelTime.ts';
 
 /** Money as the API sends it (decimal amount + ISO 4217 currency), in the UI language. */
 export function formatMoney(amount: number, currency: string): string {
@@ -22,4 +23,29 @@ export function roomTypeLabel(type: string): string {
   return i18n.exists(`roomTypes.${type}`, { ns: 'common' })
     ? i18n.t(`roomTypes.${type as keyof typeof common.roomTypes}`, { ns: 'common' })
     : type;
+}
+
+/** A hotel calendar date (`YYYY-MM-DD`) for display; formatted in UTC so no zone can shift the day. */
+export function formatStayDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  if (!y || !m || !d) return date;
+  // A malformed or out-of-range value from the server must not take the page down: show it as sent.
+  try {
+    return new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(y, m - 1, d)),
+    );
+  } catch {
+    return date;
+  }
+}
+
+/** A UTC instant from the API (`createdAt`), shown in the hotel's time zone (D-09). */
+export function formatInstant(instant: string, timeZone: string = hotelTimeZone()): string {
+  const value = new Date(instant);
+  if (Number.isNaN(value.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(value);
+  } catch {
+    return '';
+  }
 }

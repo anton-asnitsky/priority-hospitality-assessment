@@ -1,0 +1,26 @@
+/* One column at 360 px; one row (check-in, check-out, button) from 768 px (R-23). */
+.form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.submit {
+  inline-size: 100%;
+}
+
+@media (min-width: 768px) {
+  .form {
+    grid-template-columns: 1fr 1fr auto;
+    align-items: start;
+  }
+
+  /* Lines the button up with the inputs, below the labels. */
+  .submit {
+    inline-size: auto;
+    margin-block-start: 1.5em;
+  }
+}

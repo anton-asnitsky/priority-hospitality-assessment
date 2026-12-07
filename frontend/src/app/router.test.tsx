@@ -34,7 +34,7 @@ describe('routing and session', () => {
 
     await signIn(user, 'guest1');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Booking' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Booking for room 204' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/booking/0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d');
     expect(screen.getByText('Signed in as guest1')).toBeInTheDocument();
   });
@@ -120,7 +120,7 @@ describe('global error handling', () => {
   it('ends the session when the API rejects the token and asks to sign in again', async () => {
     const { router, user } = renderApp('/login?returnTo=/booking/0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d');
     await signIn(user, 'guest1');
-    await screen.findByRole('heading', { level: 1, name: 'Booking' });
+    await screen.findByRole('heading', { level: 1, name: 'Booking for room 204' });
 
     act(() => {
       notifyUnauthorized();
