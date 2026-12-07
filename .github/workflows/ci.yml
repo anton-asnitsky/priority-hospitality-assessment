@@ -258,6 +258,17 @@ jobs:
           docker compose down
           docker compose up -d --wait --wait-timeout 180
           sh scripts/compose-smoke.sh
+      - name: Readiness follows the database, liveness does not (F-41)
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:5080$1"; }
+          docker compose stop db
+          for i in $(seq 1 15); do [ "$(code /health/ready)" = 503 ] && break; sleep 1; done
+          [ "$(code /health/ready)" = 503 ] || { echo "::error::/health/ready did not turn 503 with the database stopped"; exit 1; }
+          [ "$(code /health/live)" = 200 ] || { echo "::error::/health/live failed with the database stopped"; exit 1; }
+          docker compose start db
+          docker compose up -d --wait --wait-timeout 120
+          [ "$(code /health/ready)" = 200 ] || { echo "::error::/health/ready did not recover"; exit 1; }
+          echo "ready 503 while db was down, live stayed 200, ready recovered"
       - name: Containers run as non-root
         run: |
           for service in booking-api frontend; do
