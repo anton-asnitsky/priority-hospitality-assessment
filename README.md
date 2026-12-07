@@ -149,7 +149,7 @@ shows a loading state. Dates follow the hotel's time zone (D-09).
 xUnit + Testcontainers · Vitest + Playwright · Docker Compose · GitHub Actions.
 
 ## Continuous integration
-Every pull request to `main` and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+Every pull request to `main`, every push to `main` and a weekly scheduled run (Mondays, for advisories published after a merge) run [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 | Job | What it does |
 |-----|--------------|
@@ -157,13 +157,34 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
-| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, a restart, and a non-root check |
+| `compose-smoke` | Builds both images, `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
+| `security-scan` | gitleaks over the full git history (`.gitleaks.toml`; reviewed findings in `.gitleaksignore`), Trivy misconfiguration scan of the Dockerfiles, Trivy vulnerability scan of the NuGet and npm lock files (HIGH/CRITICAL with a fix fails). Scanner binaries are pinned and checksum-verified in `scripts/ci/install-scanners.sh` |
+| `codeql (csharp, javascript-typescript, actions)` | CodeQL `security-extended`; results under the repository's Security tab |
+| `dependency-review` | Pull requests only: fails when a change adds a dependency with a HIGH/CRITICAL advisory |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
 
 A stack job is skipped (and counts as passed) until that stack exists, so the
 required check always reports. Run the contract lint locally with
 `cd tools/contracts && npm ci && npm run lint`.
+
+### Releases
+
+Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): the full CI
+above, then both images for `linux/amd64` and `linux/arm64` after a Trivy gate, pushed to
+`ghcr.io/<owner>/booking-api` and `ghcr.io/<owner>/frontend` (tags `X.Y.Z`, `X.Y`, `sha-<short>`, never
+`latest`) with an SBOM, provenance and a signed build attestation, and finally a GitHub Release with the
+backend and frontend coverage reports and the image digests. Pull requests that touch the release path
+run the same build and scan without pushing.
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0                                  # release
+GHCR_OWNER=anton-asnitsky TAG=1.0.0 docker compose up -d --no-build --wait   # run the released images
+gh attestation verify oci://ghcr.io/anton-asnitsky/booking-api:1.0.0 --owner anton-asnitsky
+```
+
+GHCR creates new packages as private; make `booking-api` and `frontend` public once (package settings)
+so a reviewer can pull them without signing in.
 
 ## Development details
 

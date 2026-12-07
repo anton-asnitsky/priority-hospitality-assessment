@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1
 # booking-api image (F-40). Build context: the repository root (docker compose build booking-api).
+# Base images are pinned by digest; Dependabot (docker) proposes updates (F-43, T-48).
 # Multi-stage: the SDK restores in locked mode and publishes; the runtime is aspnet alpine as non-root.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+# Build on the runner's own platform: the output is framework-dependent IL (no apphost), so one build serves
+# every target platform and only the short runtime stage runs under emulation for arm64 (F-43).
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7 AS build
 WORKDIR /src
 # Restore first, from project and lock files only, so source edits keep the restore layer cached.
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
@@ -20,7 +23,10 @@ RUN dotnet publish src/Booking.Api/Booking.Api.csproj -c Release --no-restore -o
 
 # The -extra variant ships tzdata (and ICU): the hotel time zone (Hotel__TimeZone, D-09) is an IANA id
 # resolved at start-up, and plain alpine has no /usr/share/zoneinfo.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra@sha256:637d05adda7e5bd9e5ee940e75ac14da9e3970518de22af748a515a1512b3c77 AS runtime
+# Alpine fixes reach the package index before a new base image is published; the Trivy gate (F-43)
+# fails on any HIGH/CRITICAL that has a fix, so take them at build time.
+RUN apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080

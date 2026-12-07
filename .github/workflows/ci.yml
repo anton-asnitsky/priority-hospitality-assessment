@@ -15,8 +15,13 @@ name: CI
 # Coverage (F-33): ReportGenerator HTML + job summary, gate Domain/Application >= 80 % lines
 # (scripts/coverage.sh); Vitest thresholds in frontend/vite.config.ts.
 #
-# Deferred: CodeQL, dependency
-# review, gitleaks, Trivy, GHCR (F-43); Playwright/k6
+# Security (F-43): `security-scan` (gitleaks over the full history, Trivy misconfiguration and
+# lock-file vulnerability scans), `codeql` (C#, TypeScript, Actions), `dependency-review` (PRs),
+# and a Trivy gate on both images in `compose-smoke`. Scanners are pinned with checksums in
+# scripts/ci/install-scanners.sh. A weekly scheduled run catches advisories published after merge.
+# Publishing to GHCR and the GitHub Release live in release.yml, which calls this workflow first.
+#
+# Deferred: Playwright/k6
 # (F-44); iac-lint/k8s-smoke (F-47); generated OpenAPI == docs/api/openapi.yaml
 # + oasdiff (M1); Orval regenerate-and-diff (F-01/M2).
 
@@ -25,6 +30,9 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC: new CVEs and CodeQL queries against main
+  workflow_call: # release.yml runs the full CI before it publishes anything
   workflow_dispatch:
 
 permissions:
@@ -249,6 +257,13 @@ jobs:
           persist-credentials: false
       - name: Build images
         run: docker compose build
+      - name: Install scanners (pinned, checksum-verified)
+        run: sh scripts/ci/install-scanners.sh
+      - name: Trivy image scan (HIGH/CRITICAL with a fix available fails, F-43)
+        run: |
+          for image in booking-api frontend; do
+            trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "ghcr.io/local/$image:dev"
+          done
       - name: Start the stack
         run: docker compose up -d --wait --wait-timeout 180
       - name: Smoke test through the frontend
@@ -283,11 +298,72 @@ jobs:
         if: ${{ always() }}
         run: docker compose down -v
 
+  security-scan:
+    name: security-scan
+    # F-43 (T-46, T-48, T-49): secrets in any commit, misconfigured Dockerfiles, and known
+    # vulnerabilities (HIGH/CRITICAL with a fix available) in the NuGet and npm lock files.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # gitleaks scans every commit, not only the tip
+      - name: Install scanners (pinned, checksum-verified)
+        run: sh scripts/ci/install-scanners.sh
+      - name: gitleaks (full history, .gitleaks.toml)
+        run: gitleaks git --redact --verbose --no-banner --exit-code 1 .
+      - name: Trivy misconfiguration scan (Dockerfiles and other IaC)
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 .
+      - name: Trivy vulnerability scan of lock files
+        run: trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+
+  codeql:
+    name: codeql (${{ matrix.language }})
+    # F-43: CodeQL with the security-extended suite; results appear under Security > Code scanning.
+    # build-mode none: no build needed, so the job stays independent of the backend job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  dependency-review:
+    name: dependency-review
+    # F-43 (T-46): a PR may not add a dependency with a HIGH/CRITICAL advisory.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+
   ci-gate:
     name: ci-gate
     # The single required status check. Skipped jobs count as success
     # (stack not present yet); failure or cancellation fails the gate.
-    needs: [changes, backend, frontend, contracts-lint, db, compose-smoke]
+    needs: [changes, backend, frontend, contracts-lint, db, compose-smoke, security-scan, codeql, dependency-review]
     if: ${{ always() }}
     permissions: {}
     runs-on: ubuntu-24.04

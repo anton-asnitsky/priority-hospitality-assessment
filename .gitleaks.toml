@@ -1,0 +1,18 @@
+# F-43: gitleaks configuration (CI job `security-scan`, full git history).
+# The default rule set applies. The allowlists only cover values that are public by design and
+# documented as such (README, .env.example), each anchored to the whole finding and, where possible,
+# to the files that hold it. Reviewed one-off findings are listed by fingerprint in .gitleaksignore.
+# Never add a real secret here: rotate it instead.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented dev-only local passwords and the development JWT key (refused outside Development)"
+regexes = ['''^dev-only-[A-Za-z0-9!-]+$''']
+
+[[allowlists]]
+description = "PBKDF2 hashes of the documented demo users (A-05) in the API settings"
+condition = "AND"
+paths = ['''^src/Booking\.Api/appsettings\.json$''']
+regexes = ['''^AQAAAAIAAYagAAAAE[A-Za-z0-9+/]{60,}={0,2}$''']
