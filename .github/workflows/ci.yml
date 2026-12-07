@@ -337,7 +337,8 @@ jobs:
         run: docker compose --profile full logs --no-color
       - name: Stop the stack
         if: ${{ always() }}
-        run: docker compose --profile full down -v
+        # Every profile: a plain `down` leaves profiled services and their networks behind.
+        run: docker compose --profile "*" down -v
 
   security-scan:
     name: security-scan

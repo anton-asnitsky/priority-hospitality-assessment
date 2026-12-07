@@ -129,7 +129,7 @@ In the cloud the same split is enforced by subnets and security groups (section 
 
 | Volume | Service | Content | Lifecycle |
 |--------|---------|---------|-----------|
-| `pgdata` | db | PostgreSQL data | Persistent; `docker compose down -v` resets the demo |
+| `pgdata` | db | PostgreSQL data | Persistent; `docker compose --profile "*" down -v` resets the demo |
 | `rabbitmq-data` | rabbitmq | Durable queues | Persistent |
 | bind `./observability/data` (rw) | otel-collector | `traces.jsonl`, `metrics.jsonl`, `logs.jsonl` (OTLP JSON lines) and their rotated backups | Git-ignored; rotated by the file exporter (20 MB, 14 files, **14 days** per signal); deleted with `rm -rf observability/data/*`. Directory mode 0700; on Linux the collector runs as the host user (`OTELCOL_USER=$(id -u):$(id -g)` in `.env`) so the bind mount is writable |
 | bind `./db/init` (ro) | db | `01-create-databases.sh`: per-service databases + least-privilege users from env | Read-only |

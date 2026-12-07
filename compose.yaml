@@ -2,7 +2,8 @@
 # Core stack (F-40): db -> migrate (db/scripts/booking.sql, F-34) -> booking-api -> frontend.
 #
 #   docker compose up -d --build --wait     # then open http://localhost:3000 (guest1 / guest1-demo)
-#   docker compose down -v                  # stop and reset the demo data
+#   docker compose --profile "*" down -v       # stop every mode and reset the demo data
+#   (a plain `docker compose down` skips services of inactive profiles: gateway, redis, ...)
 #
 # Every variable has a DEV-ONLY default (see .env.example; copy it to .env to change them). All ports
 # are bound to 127.0.0.1, so the demo credentials never face the network. No signing key is committed.
@@ -258,5 +259,5 @@ networks:
   internal: {}
 
 volumes:
-  # `docker compose down -v` resets the demo data.
+  # `docker compose --profile "*" down -v` resets the demo data.
   pgdata: {}

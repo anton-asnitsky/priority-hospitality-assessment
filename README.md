@@ -36,8 +36,10 @@ change or cancel the booking. `staff` / `staff-demo` and `admin` / `admin-demo` 
 | `redis` | Full mode (or `--profile cache` with `REDIS_HOST=redis`): availability cache, internal only | - |
 
 Every port is bound to `127.0.0.1`, and every credential is a dev-only default from
-[`.env.example`](.env.example): copy it to `.env` to change them. `docker compose down -v` stops the stack and
-deletes the data; `sh scripts/compose-smoke.sh` checks a running stack end to end (CI runs it on every PR).
+[`.env.example`](.env.example): copy it to `.env` to change them. `docker compose --profile "*" down -v` stops every
+service of every mode (core, full, optional profiles), removes the networks and deletes the data; a plain
+`docker compose down` stops only the services of the active profiles and leaves e.g. `gateway` and `redis`
+running, so their networks stay too; `sh scripts/compose-smoke.sh` checks a running stack end to end (CI runs it on every PR).
 The containers run with Production settings. To try the API in Swagger UI, start the stack with
 `SWAGGER_UI=true docker compose up -d --build --wait` (or set `SWAGGER_UI=true` in `.env`) and open
 <http://localhost:5080/swagger>: **Authorize** with a token from `POST /api/auth/token`.
@@ -53,7 +55,7 @@ requests/min per IP and 100 concurrent overall), strips client-sent identity and
 headers where the upstream did not, and passes one `X-Correlation-ID` through to booking-api's logs. Port 3000
 still works and sends its `/api` calls through the gateway too. `GATEWAY_CORS_ORIGIN` opens CORS for one
 development origin (e.g. Vite at `http://localhost:5173`); otherwise there is none. Stop it with
-`docker compose --profile full down -v`; `sh scripts/gateway-smoke.sh` checks it (CI runs both modes).
+`docker compose --profile "*" down -v`; `sh scripts/gateway-smoke.sh` checks it (CI runs both modes).
 
 **Availability cache (F-51, ADR 0013).** Full mode also starts `redis` and sets `REDIS_HOST=redis`: availability
 results are cached for 60 s in Redis (10 s in each booking-api's memory), and a booking, change or cancellation
@@ -88,7 +90,7 @@ npm run dev
 Open <http://localhost:3000>, search for dates, and sign in as **`guest1` / `guest1-demo`** to book.
 The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): **Authorize** with a token from
 `POST /api/auth/token` to try the protected endpoints.
-`docker compose down -v` stops the database and deletes its data.
+`docker compose --profile "*" down -v` stops everything and deletes the data.
 
 ## Running the tests
 
@@ -217,7 +219,7 @@ so a reviewer can pull them without signing in.
 cp .env.example .env              # optional, every variable has a dev-only default
 docker compose up -d --wait db
 sh db/tests/smoke.sh              # checks the database and roles
-docker compose down -v            # stop and reset the data
+docker compose --profile "*" down -v   # stop everything and reset the data
 ```
 
 The init script `db/init/01-create-databases.sh` creates database `booking` and two
