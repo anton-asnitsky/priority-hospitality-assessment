@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Booking.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Options;
@@ -29,5 +33,50 @@ public class StartupGuardTests
 
         using var client = factory.CreateClient();
         client.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Ephemeral_key_starts_in_production_and_its_tokens_validate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new EphemeralKeyFactory();
+        using var client = factory.CreateClient();
+
+        using var tokenResponse = await client.PostAsJsonAsync("/api/auth/token", new { username = "guest1", password = AuthApiFactory.GuestPassword }, ct);
+        tokenResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var token = await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>(AuthApiFactory.JsonOptions, ct);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token!.AccessToken);
+
+        using var me = await client.GetAsync(new Uri("/test/auth/me", UriKind.Relative), ct);
+        me.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Ephemeral_keys_differ_between_processes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var issuer = new EphemeralKeyFactory();
+        await using var other = new EphemeralKeyFactory();
+        using var issuerClient = issuer.CreateClient();
+        using var otherClient = other.CreateClient();
+
+        using var tokenResponse = await issuerClient.PostAsJsonAsync("/api/auth/token", new { username = "guest1", password = AuthApiFactory.GuestPassword }, ct);
+        var token = await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>(AuthApiFactory.JsonOptions, ct);
+        otherClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token!.AccessToken);
+
+        using var me = await otherClient.GetAsync(new Uri("/test/auth/me", UriKind.Relative), ct);
+        me.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>Production, no signing key, GenerateEphemeralKey on: the compose configuration (F-40).</summary>
+    private sealed class EphemeralKeyFactory : AuthApiFactory
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseEnvironment("Production")
+                .UseSetting("Jwt:SigningKey", string.Empty)
+                .UseSetting("Jwt:GenerateEphemeralKey", "true");
+        }
     }
 }

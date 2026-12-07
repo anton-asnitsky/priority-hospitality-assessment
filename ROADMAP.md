@@ -57,13 +57,13 @@ GitHub: [project board](https://github.com/users/anton-asnitsky/projects/3), [mi
 | F-31 | OpenAPI / Swagger documentation | Must | 0.15 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#18](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/18) | ✅ |
 | F-32 | Architecture overview, diagram, ADRs | Must | 0.25 | 2026-12-06 | 2026-12-06 | 2.25 | Architecture | [#19](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/19) | ✅ |
 | F-33 | Test coverage report | Must | 0.1 | 2026-12-07 | 2026-12-07 | 0.25 | Dev | [#20](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/20) | ✅ |
-| F-34 | Idempotent SQL migration scripts | Must | 0.05 | 2026-12-07 | | | DBA | [#21](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/21) | 🟨 |
+| F-34 | Idempotent SQL migration scripts | Must | 0.05 | 2026-12-07 | 2026-12-07 | 0.25 | DBA | [#21](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/21) | ✅ |
 
 ## M4 Platform & quality
 
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
-| F-40 | Full-stack Docker containerisation | Should | 1 | | | | DevOps | [#22](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/22) | ⬜ |
+| F-40 | Full-stack Docker containerisation | Should | 1 | 2026-12-07 | | | DevOps | [#22](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/22) | 🟨 |
 | F-41 | Health check endpoints (live / ready) | Should | 0.5 | | | | DevOps | [#23](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/23) | ⬜ |
 | F-42 | Structured logging with correlation IDs | Should | 1 | | | | DevOps | [#24](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/24) | ⬜ |
 | F-43 | CI/CD: security scans, images to GHCR, release | Should | 1 | | | | DevOps | [#25](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/25) | ⬜ |
@@ -137,3 +137,4 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | 2026-12-07 | F-30 README merged (PR #77): verified quick start, test, API and page tables, docs links; dev-only `ConnectionStrings:BookingDb` so `dotnet run` works out of the box |
 | 2026-12-07 | F-31 Swagger merged (PR #78): Swagger UI at `/swagger` in Development only, serving the approved `docs/api/openapi.yaml` unchanged; a test fails if the API's routes and the contract differ, another proves Production serves nothing there |
 | 2026-12-07 | F-33 coverage merged (PR #79): ReportGenerator HTML + job summaries for backend and frontend; CI fails if Domain or Application drops under 80 % lines or the frontend under its floors; baseline in `docs/quality/coverage.md` (backend 97.3 %, frontend 95.7 % lines) |
+| 2026-12-07 | F-34 SQL script merged (PR #80): tests prove a database built from `db/scripts/booking.sql` equals the migrated one and re-applying changes nothing; `/health/ready` checks the database (503 when down or unmigrated). **M3 complete: all mandatory scope delivered** |

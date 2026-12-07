@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Threading.RateLimiting;
 using Booking.Application.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -20,8 +21,17 @@ public static class AuthSetup
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
 
+        // One key per process, shared by every options instance (IOptions and the start-up validator).
+        var ephemeralKey = new Lazy<string>(() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .PostConfigure(jwt =>
+            {
+                if (jwt.GenerateEphemeralKey && string.IsNullOrEmpty(jwt.SigningKey))
+                {
+                    jwt.SigningKey = ephemeralKey.Value;
+                }
+            })
             .ValidateDataAnnotations()
             .Validate(jwt => jwt.SigningKeyBytes.Length >= JwtOptions.MinimumKeyBytes,
                 $"Jwt:SigningKey must be at least {JwtOptions.MinimumKeyBytes} bytes (HS256).")

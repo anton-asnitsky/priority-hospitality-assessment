@@ -1,10 +1,11 @@
 # Grand Hotel booking platform - local stack (deployment option A, docs/architecture/deployment.md).
-# F-03 adds the database; migrate, booking-api and frontend join with F-10 / F-34 / F-40.
+# Core stack (F-40): db -> migrate (db/scripts/booking.sql, F-34) -> booking-api -> frontend.
 #
-#   cp .env.example .env      # optional: every variable has a dev-only default
-#   docker compose up -d --wait db
+#   docker compose up -d --build --wait     # then open http://localhost:3000 (guest1 / guest1-demo)
+#   docker compose down -v                  # stop and reset the demo data
 #
-# Credentials below are DEV-ONLY defaults, never used outside a local machine.
+# Every variable has a DEV-ONLY default (see .env.example; copy it to .env to change them). All ports
+# are bound to 127.0.0.1, so the demo credentials never face the network. No signing key is committed.
 name: grand-hotel
 
 services:
@@ -37,7 +38,106 @@ services:
         limits: { cpus: "1.0", memory: 1G }
     restart: unless-stopped
 
+  migrate:
+    # One-shot: applies the idempotent script generated from the EF Core migrations (F-34) as the DDL
+    # owner, then exits. Re-running it on every `up` is safe: applied migrations are skipped.
+    # booking-api itself never migrates (ADR 0018 rule 8).
+    image: postgres:18.7-alpine
+    user: "70:70"  # the image's postgres user; psql needs no root
+    command:
+      - psql
+      - --host=db
+      - --username=booking_migrator
+      - --dbname=booking
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --file=/scripts/booking.sql
+    environment:
+      PGPASSWORD: ${BOOKING_MIGRATOR_PASSWORD:-dev-only-booking-migrator}
+    volumes:
+      - ./db/scripts:/scripts:ro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: "no"
+
+  booking-api:
+    build:
+      context: .
+      dockerfile: src/Booking.Api/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/booking-api:${TAG:-dev}
+    environment:
+      # Production settings: no Swagger UI (F-31; the contract is docs/api/openapi.yaml), and the
+      # documented development signing key is refused (F-11).
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking}
+      # No key is committed: without JWT_SIGNING_KEY the API generates a random one per start, so
+      # demo tokens end with the container (the SPA keeps them in memory anyway).
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
+      Jwt__GenerateEphemeralKey: "true"
+      Hotel__TimeZone: ${HOTEL_TIME_ZONE:-Asia/Jerusalem}
+    ports:
+      # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # Ready = the migrated schema is readable as booking_app (F-34).
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    networks: [edge, internal]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    image: ghcr.io/${GHCR_OWNER:-local}/frontend:${TAG:-dev}
+    environment:
+      # Rendered into index.html so the SPA's "today" matches booking-api's (D-09).
+      HOTEL_TIME_ZONE: ${HOTEL_TIME_ZONE:-Asia/Jerusalem}
+      API_UPSTREAM: http://booking-api:8080
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      booking-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks: [edge]
+    read_only: true
+    # Writable only where nginx needs it: its pid/cache in /tmp and the config rendered from the template.
+    tmpfs: ["/tmp:uid=101,gid=101", "/etc/nginx/conf.d:uid=101,gid=101"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+    restart: unless-stopped
+
 networks:
+  # The only network the browser-facing tier joins (frontend; gateway later).
+  edge: {}
   # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
   internal: {}
 

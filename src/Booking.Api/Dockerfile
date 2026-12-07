@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+# booking-api image (F-40). Build context: the repository root (docker compose build booking-api).
+# Multi-stage: the SDK restores in locked mode and publishes; the runtime is aspnet alpine as non-root.
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+WORKDIR /src
+# Restore first, from project and lock files only, so source edits keep the restore layer cached.
+COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
+COPY src/Booking.Domain/Booking.Domain.csproj src/Booking.Domain/packages.lock.json src/Booking.Domain/
+COPY src/Booking.Application/Booking.Application.csproj src/Booking.Application/packages.lock.json src/Booking.Application/
+COPY src/Booking.Infrastructure/Booking.Infrastructure.csproj src/Booking.Infrastructure/packages.lock.json src/Booking.Infrastructure/
+COPY src/Booking.Api/Booking.Api.csproj src/Booking.Api/packages.lock.json src/Booking.Api/
+RUN dotnet restore src/Booking.Api/Booking.Api.csproj --locked-mode
+COPY src/ src/
+# The approved contract is embedded for Swagger (F-31).
+COPY docs/api/openapi.yaml docs/api/openapi.yaml
+RUN dotnet publish src/Booking.Api/Booking.Api.csproj -c Release --no-restore -o /app /p:UseAppHost=false \
+    # Development settings (documented dev key, localhost connection string) never ship in the image.
+    && rm -f /app/appsettings.Development.json
+
+# The -extra variant ships tzdata (and ICU): the hotel time zone (Hotel__TimeZone, D-09) is an IANA id
+# resolved at start-up, and plain alpine has no /usr/share/zoneinfo.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra AS runtime
+WORKDIR /app
+COPY --from=build /app ./
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+# Non-root user shipped by the .NET images (uid 1654).
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Booking.Api.dll"]
