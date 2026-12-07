@@ -194,7 +194,7 @@ erDiagram
     string EventType
     int EventVersion
     jsonb Data
-    jsonb Metadata "userId, correlationId, causationId"
+    jsonb Metadata "userId, role, correlationId, traceId"
     timestamptz OccurredAt
   }
   IdempotencyKeys {
@@ -215,7 +215,7 @@ erDiagram
 | Valid stay | `CHECK ("CheckOut" > "CheckIn")` |
 | Unique room number / guest e-mail | unique indexes (room number unique per hotel from M7) |
 | Lost-update protection on `PUT` / `DELETE` | `xmin` concurrency token |
-| Audit is append-only | `booking_app` has `INSERT, SELECT` only on `AuditLog` and `BookingEvents` (no `UPDATE`/`DELETE` grants) plus a trigger rejecting `UPDATE`/`DELETE` (T-32) |
+| Audit is append-only | `booking_app` has `INSERT, SELECT` only on `AuditLog` and `BookingEvents` (no `UPDATE`/`DELETE` grants) plus triggers rejecting `UPDATE`, `DELETE` and `TRUNCATE` even for the owner (T-32) |
 | Schema changes | Only `booking_migrator` (DDL owner) via the one-shot `migrate` container; `booking_app` has DML only (T-31) |
 | Runtime least privilege | Per-table grants for `booking_app` (no `DELETE` on `Bookings`/`Guests`, `SELECT` only on `Rooms`), `EXECUTE` only on named routines, `SECURITY INVOKER` by default; grant matrix asserted by an integration test ([ADR 0018](adr/0018-database-access-via-routines.md)) |
 | Availability query | `available_rooms(hotelId, checkIn, checkOut)` SQL function, `NOT EXISTS` with `daterange &&`, served by the exclusion constraint's GiST index; plan verified by the DBA (F-12, ADR 0018) |

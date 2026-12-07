@@ -25,6 +25,12 @@ public class GrantMatrixTests(PostgresFixture database)
         { "AuditLog", "INSERT", true },
         { "AuditLog", "UPDATE", false },
         { "AuditLog", "DELETE", false },
+        // F-54: the event store is append-only like the audit log (T-32).
+        { "BookingEvents", "SELECT", true },
+        { "BookingEvents", "INSERT", true },
+        { "BookingEvents", "UPDATE", false },
+        { "BookingEvents", "DELETE", false },
+        { "BookingEvents", "TRUNCATE", false },
         // F-52: the relay claims (UPDATE), marks published (UPDATE) and deletes published rows after retention.
         { "OutboxMessages", "SELECT", true },
         { "OutboxMessages", "INSERT", true },
@@ -155,5 +161,47 @@ public class GrantMatrixTests(PostgresFixture database)
 
         error.SqlState.ShouldBe(PostgresErrorCodes.InsufficientPrivilege);
         error.MessageText.ShouldContain("append-only");
+    }
+
+    [Theory]
+    [InlineData("UPDATE")]
+    [InlineData("DELETE")]
+    [InlineData("TRUNCATE")]
+    public async Task Event_store_is_append_only_even_for_the_table_owner(string operation)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var context = database.CreateMigratorContext();
+        // Rolled back at the end: the row could never be deleted from the shared database otherwise.
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        var streamId = $"owner-test-{Guid.CreateVersion7()}";
+        await context.Database.ExecuteSqlAsync($$"""
+            INSERT INTO "BookingEvents" ("StreamId", "StreamVersion", "EventId", "EventType", "EventVersion", "Data", "Metadata", "OccurredAt")
+            VALUES ({{streamId}}, 1, gen_random_uuid(), 'BookingCancelled', 1, '{}'::jsonb, '{}'::jsonb, now())
+            """, ct);
+        FormattableString statement = operation switch
+        {
+            "UPDATE" => $"""UPDATE "BookingEvents" SET "EventType" = 'Tampered' WHERE "StreamId" = {streamId}""",
+            "DELETE" => $"""DELETE FROM "BookingEvents" WHERE "StreamId" = {streamId}""",
+            _ => $"""TRUNCATE "BookingEvents" """,
+        };
+
+        var error = await Should.ThrowAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(statement, ct));
+
+        error.SqlState.ShouldBe(PostgresErrorCodes.InsufficientPrivilege);
+        error.MessageText.ShouldContain("append-only");
+        await transaction.RollbackAsync(ct);
+    }
+
+    [Fact]
+    public async Task Booking_app_may_only_use_the_event_store_sequence()
+    {
+        await using var context = database.CreateMigratorContext();
+
+        var privileges = await context.Database.SqlQuery<string>($"""
+            SELECT p AS "Value" FROM unnest(ARRAY['USAGE', 'SELECT', 'UPDATE']) AS p
+            WHERE has_sequence_privilege('booking_app', '"BookingEvents_GlobalPosition_seq"', p)
+            """).ToListAsync(TestContext.Current.CancellationToken);
+
+        privileges.ShouldBe(["USAGE"]);
     }
 }

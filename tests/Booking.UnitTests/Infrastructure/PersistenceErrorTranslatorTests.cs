@@ -46,4 +46,13 @@ public class PersistenceErrorTranslatorTests
         _translator.Translate(new InvalidOperationException("boom")).ShouldBeNull();
         _translator.Translate(new PostgresException("disk full", "ERROR", "ERROR", PostgresErrorCodes.DiskFull)).ShouldBeNull();
     }
+
+    [Fact]
+    public void A_taken_stream_version_is_a_concurrency_conflict()
+    {
+        var taken = new PostgresException(
+            "duplicate key", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: BookingConstraints.StreamVersion);
+
+        _translator.Translate(new DbUpdateException("save failed", taken)).ShouldBe(PersistenceErrors.ConcurrencyConflict);
+    }
 }

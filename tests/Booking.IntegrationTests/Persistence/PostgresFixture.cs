@@ -90,6 +90,26 @@ public class PostgresFixture : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(AppConnectionString) { Database = name }.ConnectionString;
     }
 
+    /// <summary>
+    /// A new database set up like <c>booking</c> by <c>db/init</c> (owned by <c>booking_migrator</c>, which owns its
+    /// <c>public</c> schema) but with no migration applied. Returns its <c>booking_migrator</c> connection string.
+    /// </summary>
+    public async Task<string> CreateUnmigratedDatabaseAsync(string name, CancellationToken cancellationToken)
+    {
+        var identifier = new NpgsqlCommandBuilder().QuoteIdentifier(name);
+        await ExecuteAsSuperuserAsync("postgres", cancellationToken,
+            $"DROP DATABASE IF EXISTS {identifier}",
+            $"CREATE DATABASE {identifier} OWNER booking_migrator ENCODING 'UTF8' TEMPLATE template0",
+            $"REVOKE ALL ON DATABASE {identifier} FROM PUBLIC",
+            $"GRANT CONNECT ON DATABASE {identifier} TO booking_app",
+            $"ALTER DATABASE {identifier} SET timezone TO 'UTC'");
+        await ExecuteAsSuperuserAsync(name, cancellationToken,
+            "ALTER SCHEMA public OWNER TO booking_migrator",
+            "REVOKE ALL ON SCHEMA public FROM PUBLIC",
+            "GRANT USAGE ON SCHEMA public TO booking_app");
+        return new NpgsqlConnectionStringBuilder(MigratorConnectionString) { Database = name }.ConnectionString;
+    }
+
     /// <summary>Runs <c>db/scripts/booking.sql</c> as <c>booking_migrator</c>, as the CI <c>db</c> job does with psql.</summary>
     public async Task ApplySqlScriptAsync(CancellationToken cancellationToken)
     {
@@ -108,6 +128,19 @@ public class PostgresFixture : IAsyncLifetime
 
     private static BookingDbContext CreateContext(string connectionString) =>
         new(new DbContextOptionsBuilder<BookingDbContext>().UseNpgsql(connectionString).Options);
+
+    private async Task ExecuteAsSuperuserAsync(string database, CancellationToken cancellationToken, params string[] statements)
+    {
+        var superuser = new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database }.ConnectionString;
+        await using var connection = new NpgsqlConnection(superuser);
+        await connection.OpenAsync(cancellationToken);
+        // One statement per command: CREATE DATABASE cannot run inside the implicit transaction of a batch.
+        foreach (var sql in statements)
+        {
+            await using var command = new NpgsqlCommand(sql, connection);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
 
     private string ConnectionString(string username, string password) =>
         new NpgsqlConnectionStringBuilder(_container.GetConnectionString())

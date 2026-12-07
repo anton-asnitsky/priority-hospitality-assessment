@@ -39,6 +39,17 @@ protected operation. Staff and Admin view, edit and cancel any guest's booking, 
 and read any history; a guest gets 403 `forbidden` on another guest's booking, history or `guestId`, and
 the booking is left unchanged; only Admin reads the audit log.
 
+**Event store** (F-54, ADR 0007): `Persistence/EventStoreTests` books, changes and cancels through the API and checks
+that `BookingEvents` holds `BookingCreated`, `BookingDatesChanged`, `BookingCancelled` at stream versions 1-2-3 with the
+acting user, role and correlation id in the metadata; that each event has exactly one `AuditLog` row with its `EventId`;
+and that `BookingReplayer` rebuilds the `Bookings` row from the stream after every step. A fresh database migrated to
+`AddPriceSource`, given a booking with two audit rows, then migrated to the latest version gets a `BookingImported`
+baseline at version 2 that replays to the row, and the next change is version 3. Two writers that load the same booking and both save append one event; the loser fails with a concurrency conflict (409) whether the `Bookings` row version or the unique stream version stops it. The outbox test checks that each
+published `eventId` is the stored event's. `GrantMatrixTests` give `booking_app` only `SELECT, INSERT` on
+`BookingEvents` (and `USAGE` only on its sequence) and show that `UPDATE`, `DELETE` and `TRUNCATE` fail with "append-only" even for the table owner (T-32).
+`Booking.UnitTests/Infrastructure/BookingReplayerTests` cover the fold (imported baseline, gaps, a wrong first event,
+another booking's event, an empty stream), the payload round trip and the unknown type or version errors.
+
 **Gateway** (F-50): `tests/Gateway.IntegrationTests` hosts the YARP gateway with `WebApplicationFactory`
 in front of a fake booking-api and SPA on a real loopback port (JWKS, readiness, an `/api` echo and an HTML
 page with its own CSP). It covers routing and the never-routed paths, the token pre-check (valid, wrong key,

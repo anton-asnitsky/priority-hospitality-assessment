@@ -21,6 +21,9 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
 
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
 
+    /// <summary>F-54: the append-only event store of bookings (ADR 0007).</summary>
+    public DbSet<EventStore.StoredEvent> BookingEvents => Set<EventStore.StoredEvent>();
+
     /// <summary>F-52: integration events waiting for the relay (ADR 0006).</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

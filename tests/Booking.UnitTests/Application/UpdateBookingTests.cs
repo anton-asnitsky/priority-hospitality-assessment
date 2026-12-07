@@ -29,7 +29,7 @@ public class UpdateBookingTests
         store.Saves.ShouldBe(1);
         var updated = booking.DomainEvents.OfType<BookingUpdated>().ShouldHaveSingleItem();
         updated.Previous.ShouldBe(new BookingStay(6, new(2027, 1, 10), new(2027, 1, 13), 300m));
-        updated.Current.ShouldBe(new BookingStay(7, new(2027, 1, 11), new(2027, 1, 15), 400m));
+        updated.Current.ShouldBe(new BookingStay(7, new(2027, 1, 11), new(2027, 1, 15), 400m, PriceSource: PriceSource.PricingService));
     }
 
     [Theory]

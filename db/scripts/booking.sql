@@ -453,3 +453,114 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    ALTER TABLE "AuditLog" ADD "EventId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    CREATE TABLE "BookingEvents" (
+        "GlobalPosition" bigint GENERATED ALWAYS AS IDENTITY,
+        "StreamId" character varying(64) NOT NULL,
+        "StreamVersion" integer NOT NULL,
+        "EventId" uuid NOT NULL,
+        "EventType" character varying(64) NOT NULL,
+        "EventVersion" integer NOT NULL,
+        "Data" jsonb NOT NULL,
+        "Metadata" jsonb NOT NULL,
+        "OccurredAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_BookingEvents" PRIMARY KEY ("GlobalPosition"),
+        CONSTRAINT "CK_BookingEvents_EventVersion" CHECK ("EventVersion" >= 1),
+        CONSTRAINT "CK_BookingEvents_StreamVersion" CHECK ("StreamVersion" >= 1)
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    CREATE UNIQUE INDEX "IX_AuditLog_EventId" ON "AuditLog" ("EventId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    CREATE UNIQUE INDEX "IX_BookingEvents_EventId" ON "BookingEvents" ("EventId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    CREATE UNIQUE INDEX "IX_BookingEvents_StreamId_StreamVersion" ON "BookingEvents" ("StreamId", "StreamVersion");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    CREATE FUNCTION public.booking_events_reject_change() RETURNS trigger
+      LANGUAGE plpgsql
+      SECURITY INVOKER
+      SET search_path = pg_catalog, pg_temp
+    AS $fn$
+    BEGIN
+      RAISE EXCEPTION 'BookingEvents is append-only (% rejected)', TG_OP
+        USING ERRCODE = 'insufficient_privilege';
+    END;
+    $fn$;
+    REVOKE ALL ON FUNCTION public.booking_events_reject_change() FROM PUBLIC;
+
+    CREATE TRIGGER "TR_BookingEvents_AppendOnly"
+      BEFORE UPDATE OR DELETE ON "BookingEvents"
+      FOR EACH ROW EXECUTE FUNCTION public.booking_events_reject_change();
+    CREATE TRIGGER "TR_BookingEvents_NoTruncate"
+      BEFORE TRUNCATE ON "BookingEvents"
+      FOR EACH STATEMENT EXECUTE FUNCTION public.booking_events_reject_change();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    INSERT INTO "BookingEvents" ("StreamId", "StreamVersion", "EventId", "EventType", "EventVersion", "Data", "Metadata", "OccurredAt")
+    SELECT 'booking-' || b."Id",
+           GREATEST((SELECT count(*) FROM "AuditLog" a WHERE a."EntityType" = 'Booking' AND a."EntityId" = b."Id"::text), 1),
+           gen_random_uuid(),
+           'BookingImported',
+           1,
+           jsonb_build_object(
+             'bookingId', b."Id", 'guestId', b."GuestId", 'roomId', b."RoomId", 'hotelId', b."HotelId",
+             'checkIn', b."CheckIn", 'checkOut', b."CheckOut", 'status', b."Status", 'totalAmount', b."TotalAmount",
+             'priceSource', b."PriceSource", 'createdAt', b."CreatedAt", 'updatedAt', b."UpdatedAt"),
+           jsonb_build_object('importedBy', 'AddEventStore', 'importedAt', now()),
+           b."UpdatedAt"
+    FROM "Bookings" b
+    ORDER BY b."CreatedAt", b."Id";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    GRANT SELECT, INSERT ON "BookingEvents" TO booking_app;
+    GRANT USAGE ON SEQUENCE "BookingEvents_GlobalPosition_seq" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207214908_AddEventStore') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261207214908_AddEventStore', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

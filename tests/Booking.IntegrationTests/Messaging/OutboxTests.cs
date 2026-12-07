@@ -90,6 +90,15 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
             .ToList();
         rows.Count.ShouldBe(3);
         rows.ShouldAllBe(row => row.PublishedAt != null && row.LastError == null && row.AttemptCount == 1);
+
+        // F-54: each message carries the id and version of its event in the event store.
+        var stored = await context.BookingEvents.AsNoTracking()
+            .Where(e => e.StreamId == BookingEvents.StreamId(id))
+            .OrderBy(e => e.StreamVersion)
+            .ToListAsync(Ct);
+        messages.Select(m => JsonNode.Parse(m.Body)!["eventId"]!.GetValue<string>())
+            .ShouldBe(stored.Select(e => e.EventId.ToString()));
+        stored.Select(e => e.StreamVersion).ShouldBe([1, 2, 3]);
     }
 
     [Fact]

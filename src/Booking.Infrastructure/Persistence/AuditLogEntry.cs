@@ -26,4 +26,10 @@ public sealed class AuditLogEntry
     public string? Changes { get; set; }
 
     public string? CorrelationId { get; set; }
+
+    /// <summary>
+    /// F-54: the <c>BookingEvents</c> row this entry projects (unique, so the projection is idempotent); null for rows
+    /// written before the event store existed (ADR 0007: legacy rows are not rewritten).
+    /// </summary>
+    public Guid? EventId { get; set; }
 }
