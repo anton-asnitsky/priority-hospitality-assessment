@@ -32,11 +32,6 @@
   font-weight: inherit;
 }
 
-.status {
-  font-size: var(--ant-font-size);
-  padding-block: 2px;
-}
-
 .notice {
   margin: 0;
 }

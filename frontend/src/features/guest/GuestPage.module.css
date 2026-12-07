@@ -1,0 +1,96 @@
+/* Mobile-first (R-23): full-width rows at 360 px; logical properties for RTL (F-60). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 48rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.problemTitle {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 12px 16px;
+  color: var(--ant-color-text);
+  text-decoration: none;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+a.item:hover {
+  border-color: var(--ant-color-primary);
+}
+
+.itemHead,
+.itemBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.itemBody {
+  color: var(--ant-color-text-secondary);
+}
+
+.itemBody strong {
+  color: var(--ant-color-text);
+}
+
+.empty {
+  padding-block: 24px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.emptyTab {
+  margin: 0;
+  padding: 16px;
+  color: var(--ant-color-text-secondary);
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.more p {
+  margin: 0;
+}

@@ -1,0 +1,40 @@
+{
+  "titleOwn": "Hello, {{username}}",
+  "titleStaff": "Guest bookings",
+  "subtitle": "Your stays at the Grand Hotel.",
+  "subtitleStaff": "Bookings of guest {{id}}.",
+  "loading": "Loading bookings...",
+  "tabs": {
+    "upcoming": "Upcoming ({{count}})",
+    "past": "Past ({{count}})",
+    "cancelled": "Cancelled ({{count}})",
+    "label": "Bookings by status"
+  },
+  "emptyAll": "No bookings yet",
+  "emptyAllHint": "Find a room and your bookings will show up here.",
+  "emptyTab": {
+    "upcoming": "No upcoming bookings.",
+    "past": "No past stays yet.",
+    "cancelled": "No cancelled bookings."
+  },
+  "searchCta": "Find a room",
+  "item": {
+    "title": "Room {{number}} · {{type}}",
+    "stay": "{{from}} to {{to}}",
+    "nights_one": "{{count}} night",
+    "nights_other": "{{count}} nights",
+    "open": "Open booking for room {{number}}, {{from}} to {{to}}"
+  },
+  "loadMore": "Show more bookings",
+  "shown": "Showing {{shown}} of {{total}} bookings.",
+  "loadFailed": "We could not load the bookings.",
+  "retry": "Retry",
+  "notFound": {
+    "title": "Guest not found",
+    "body": "There is no guest with this id."
+  },
+  "forbidden": {
+    "title": "Not your bookings",
+    "body": "You can only see your own bookings."
+  }
+}

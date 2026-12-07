@@ -1,0 +1,15 @@
+declare const styles: {
+  readonly page: string;
+  readonly header: string;
+  readonly title: string;
+  readonly problemTitle: string;
+  readonly subtitle: string;
+  readonly list: string;
+  readonly item: string;
+  readonly itemHead: string;
+  readonly itemBody: string;
+  readonly empty: string;
+  readonly emptyTab: string;
+  readonly more: string;
+};
+export default styles;

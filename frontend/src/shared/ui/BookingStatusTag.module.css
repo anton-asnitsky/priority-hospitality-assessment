@@ -1,0 +1,9 @@
+.tag {
+  margin: 0;
+}
+
+.large {
+  margin: 0;
+  font-size: var(--ant-font-size);
+  padding-block: 2px;
+}
