@@ -102,6 +102,14 @@ services:
       RabbitMq__Host: ${RABBITMQ_HOST:-}
       RabbitMq__Username: booking
       RabbitMq__Password: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
+      # Service clients of /internal/* (F-52, ADR 0014 section 6): booking-api keeps only the SHA-256 of each client
+      # secret; the secret itself goes to the calling service. The default is the hash of the dev-only secret
+      # `dev-only-notification-client` (.env.example shows how to compute a new pair).
+      ServiceAuth__Clients__notification__SecretSha256: ${NOTIFICATION_CLIENT_SECRET_SHA256:-b7c04a97cd820547bd6c771c97c969dcec9eef53498817f9c1dc52666cb00629}
+      ServiceAuth__Clients__notification__Scopes__0: guests.contact
+      # booking-api refuses that published hash outside Development unless this is true (proposed residual RR-19).
+      # Set NOTIFICATION_CLIENT_SECRET(_SHA256) in .env and ALLOW_DEMO_CLIENT_SECRET=false for anything but a local demo.
+      ServiceAuth__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
     ports:
       # Direct API access for curl and tests; the browser goes through the frontend's /api proxy.
       - "127.0.0.1:${API_PORT:-5080}:8080"

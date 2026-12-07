@@ -205,7 +205,7 @@ jobs:
           cache-dependency-path: tools/contracts/package-lock.json
       # --ignore-scripts: no install-time scripts (e.g. telemetry postinstall) run in CI.
       - run: npm ci --ignore-scripts --no-fund --no-audit
-      - name: Lint OpenAPI (docs/api/openapi.yaml)
+      - name: Lint OpenAPI (docs/api/openapi.yaml, docs/api/booking-internal.yaml)
         run: npm run lint:openapi
       - name: Validate AsyncAPI (docs/api/asyncapi.yaml)
         run: |

@@ -1,12 +1,14 @@
 using Booking.Application.Abstractions;
 using Booking.Application.Audit;
 using Booking.Application.Bookings;
+using Booking.Application.Guests;
 using Booking.Application.Pricing;
 using Booking.Application.Rooms;
 using Booking.Application.Security;
 using Booking.Infrastructure.Auditing;
 using Booking.Infrastructure.Bookings;
 using Booking.Infrastructure.Caching;
+using Booking.Infrastructure.Guests;
 using Booking.Infrastructure.Idempotency;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
@@ -64,6 +66,7 @@ public static class DependencyInjection
         services.AddAvailabilityCache(configuration);
         services.AddOutboxMessaging(configuration);
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
+        services.AddScoped<IGuestContactQuery, GuestContactQuery>();
         services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();
 

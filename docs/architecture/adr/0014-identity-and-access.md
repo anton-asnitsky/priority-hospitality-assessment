@@ -119,6 +119,15 @@ Services **never** derive identity from headers set by the gateway.
 | Local (compose) | Internal Docker network only (direct call, never via the gateway); pricing quote is public data; booking validates quote bounds and falls back to $100 | Internal network **and** a client-credentials token from the mock issuer (`aud=booking-internal`, scopes `guests.contact`, `events.read`, `rooms.read`), because the contact endpoint returns PII; calls audited, rate limited | Per-service broker users with least-privilege permissions |
 | Cloud (option) | Client-credentials token from the issuer (`aud=pricing-api`, scope `pricing.quote`) **or** mTLS via platform/service mesh | Same token, plus mTLS if a mesh is used | Same + HMAC-signed message envelope with per-producer key |
 
+Implementation (F-52 part 2): `POST /internal/auth/token` is an RFC 6749 client-credentials grant on booking-api's
+mock issuer (same ES256 key and `iss`; `aud=booking-internal`, `sub=client:{id}`, `client_id`, space-separated
+`scope`, 5-minute lifetime, no refresh). Clients are configured as `ServiceAuth:Clients:{id}:SecretSha256` (hex
+SHA-256 of the secret, compared in constant time; unknown clients cost the same) plus the `Scopes` each may
+request. A second JWT bearer scheme `ServiceToken` validates only `aud=booking-internal`, and each `/internal/*`
+endpoint has its own policy (`Internal.GuestsContact` = scheme + `client_id` + scope `guests.contact`), so user
+tokens get 401 there and service tokens get 401 on `/api/*` (deny-by-default fallback on the user scheme). The
+contract is `docs/api/booking-internal.yaml`, checked against the mapped routes by `ApiDocsTests`.
+
 Signing timeline (resolves the cloud architect's deployment-view Q5): **HS256 in M1-M4**,
 while booking-api is the only validator; **ES256 + JWKS from M5**, the milestone
 in which the gateway and the service tokens appear. Validators only know the

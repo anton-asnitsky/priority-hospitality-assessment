@@ -31,7 +31,7 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.ShouldBe("application/yaml");
         var served = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var contract = (await File.ReadAllTextAsync(ContractPath(), TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
+        var contract = (await File.ReadAllTextAsync(ContractPath("openapi.yaml"), TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
         served.ShouldContain("servers:\n  - url: /\n");
         served.Replace("  - url: /\n    description: This API (the origin serving Swagger UI)\n", string.Empty, StringComparison.Ordinal)
             .ShouldBe(contract);
@@ -75,21 +75,42 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public void Every_mapped_route_is_in_the_contract_and_every_contract_operation_is_mapped()
     {
+        var mapped = MappedOperations()
+            .Where(operation => !operation.Contains(" /health/", StringComparison.Ordinal) && !operation.Contains(" /swagger/", StringComparison.Ordinal)
+                // Internal key document for token validators (F-50); never routed publicly, so not in the public contract.
+                && !operation.Contains(" /.well-known/", StringComparison.Ordinal)
+                // Service-to-service routes (F-52) are described only in booking-internal.yaml (next test).
+                && !operation.Contains(" /internal/", StringComparison.Ordinal))
+            .ToHashSet();
+
+        var documented = ContractOperations(File.ReadAllText(ContractPath("openapi.yaml")));
+
+        mapped.Except(documented).ShouldBeEmpty("routes the API maps but the contract does not document");
+        documented.Except(mapped).ShouldBeEmpty("operations in the contract the API does not map");
+    }
+
+    [Fact]
+    public void Internal_routes_match_the_internal_contract_and_stay_out_of_the_public_one()
+    {
+        var mapped = MappedOperations().Where(operation => operation.Contains(" /internal/", StringComparison.Ordinal)).ToHashSet();
+
+        var documented = ContractOperations(File.ReadAllText(ContractPath("booking-internal.yaml")));
+
+        mapped.ShouldNotBeEmpty();
+        mapped.ShouldBe(documented, ignoreOrder: true);
+        ContractOperations(File.ReadAllText(ContractPath("openapi.yaml")))
+            .ShouldNotContain(operation => operation.Contains(" /internal/", StringComparison.Ordinal));
+    }
+
+    private HashSet<string> MappedOperations()
+    {
         using var client = factory.CreateClient();
-        var mapped = factory.Services.GetServices<EndpointDataSource>()
+        return factory.Services.GetServices<EndpointDataSource>()
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
                 .Select(method => $"{method.ToUpperInvariant()} /{Normalise(endpoint.RoutePattern.RawText ?? string.Empty)}"))
-            .Where(operation => !operation.Contains(" /health/", StringComparison.Ordinal) && !operation.Contains(" /swagger/", StringComparison.Ordinal)
-                // Internal key document for token validators (F-50); never routed publicly, so not in the public contract.
-                && !operation.Contains(" /.well-known/", StringComparison.Ordinal))
             .ToHashSet();
-
-        var documented = ContractOperations(File.ReadAllText(ContractPath()));
-
-        mapped.Except(documented).ShouldBeEmpty("routes the API maps but the contract does not document");
-        documented.Except(mapped).ShouldBeEmpty("operations in the contract the API does not map");
     }
 
     /// <summary><c>api/bookings/{id:guid}</c> -> <c>api/bookings/{id}</c>.</summary>
@@ -123,7 +144,7 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
         return operations;
     }
 
-    private static string ContractPath()
+    private static string ContractPath(string file)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "docs", "api", "openapi.yaml")))
@@ -131,7 +152,7 @@ public partial class ApiDocsTests(WebApplicationFactory<Program> factory) : ICla
             directory = directory.Parent;
         }
 
-        return Path.Combine(directory?.FullName ?? throw new InvalidOperationException("Repository root not found."), "docs", "api", "openapi.yaml");
+        return Path.Combine(directory?.FullName ?? throw new InvalidOperationException("Repository root not found."), "docs", "api", file);
     }
 
     [GeneratedRegex(@"\{([A-Za-z]+)(:[^}]*)?\}")]

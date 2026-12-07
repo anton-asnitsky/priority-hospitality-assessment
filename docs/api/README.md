@@ -5,18 +5,19 @@
 | Artifact | Scope |
 |----------|-------|
 | [`openapi.yaml`](openapi.yaml) | OpenAPI 3.1 **draft** of the Booking service mandatory API (R-05..R-10 + `POST /api/auth/token`). Contract-first: the API serves this file with Swagger UI at `/swagger` in Development (F-31) and, opt-in, in the compose stack with `SWAGGER_UI=true` (F-40), and `ApiDocsTests` fails when a mapped route and the file disagree. |
+| [`booking-internal.yaml`](booking-internal.yaml) | OpenAPI 3.1 contract of booking-api's service-to-service endpoints (`/internal/*`, F-52): client-credentials token and guest contact. Never in `openapi.yaml`, never routed by the gateway; `ApiDocsTests` checks it against the mapped `/internal/*` routes; consumers generate Kiota C# clients from it (D-15). |
 | [`asyncapi.yaml`](asyncapi.yaml) | AsyncAPI 3.0 **draft** of the integration events (M5+): RabbitMQ server, topic exchanges and routing keys, consumer quorum queues, retry and dead-letter queues, `send` / `receive` operations per service, AMQP bindings, headers (`X-Correlation-ID`, `traceparent`, `x-event-version`, ...) and `correlationId`. Payloads are `$ref`s to the JSON Schemas below ([ADR 0019](../architecture/adr/0019-asyncapi-event-contracts.md)). |
 | [`../architecture/events/`](../architecture/events/README.md) | Integration event JSON Schemas (M5+) - single source of payload truth; catalogue, envelope, versioning |
 
 ## Tooling (CI)
-- `contracts-lint` job: OpenAPI lint of `openapi.yaml` and `asyncapi validate asyncapi.yaml`
+- `contracts-lint` job: OpenAPI lint of `openapi.yaml` and `booking-internal.yaml` (F-52), and `asyncapi validate asyncapi.yaml`
   (pinned `@asyncapi/cli`); fails the PR. From M5, contract tests validate producer
   samples against the schemas and a topology test compares RabbitMQ with `asyncapi.yaml`.
 - HTTP client generation: Orval for the React SPA ([ADR 0009](../architecture/adr/0009-frontend-architecture.md));
   **Kiota C#** for typed .NET service-to-service clients from M5 (**D-15**, approved by Anton
   at G2 2026-12-06, [ADR 0008](../architecture/adr/0008-pricing-integration.md)). Each provider
   publishes its own OpenAPI document that consumers generate from: `pricing-api.yaml`
-  (pricing-api, F-53) and `booking-internal.yaml` (booking `/internal/*`, F-52), added next
+  (pricing-api, F-53) and [`booking-internal.yaml`](booking-internal.yaml) (booking `/internal/*`, F-52, present), added next
   to this file when those features land and linted by the same `contracts-lint` job;
   `/internal/*` paths never go into the public `openapi.yaml`.
 - Time (D-09): timestamps are UTC; "today" in date rules is the hotel's time zone

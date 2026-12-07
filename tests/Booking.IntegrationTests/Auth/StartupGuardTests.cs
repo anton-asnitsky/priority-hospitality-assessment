@@ -47,6 +47,49 @@ public class StartupGuardTests
         Should.Throw<OptionsValidationException>(() => factory.CreateClient()).Message.ShouldContain(named);
     }
 
+    public static TheoryData<string, string, string> InvalidServiceAuthSettings => new()
+    {
+        { "ServiceAuth:Audience", "priority-hospitality-api", "Audience" },
+        { "ServiceAuth:Audience", "", "Audience" },
+        { "ServiceAuth:TokenLifetimeMinutes", "0", "TokenLifetimeMinutes" },
+        { "ServiceAuth:ClientPermitLimit", "0", "permit limits" },
+        { "ServiceAuth:Clients:notification:SecretSha256", "not-a-hash", "SecretSha256" },
+        { "ServiceAuth:Clients:notification:Scopes:0", "admin", "Scopes" },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidServiceAuthSettings))]
+    public void Invalid_service_auth_settings_stop_startup(string key, string value, string named)
+    {
+        // F-52 (ADR 0014 section 6): a service audience equal to the user audience would open the public API.
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseSetting(key, value));
+
+        Should.Throw<OptionsValidationException>(() => factory.CreateClient()).Message.ShouldContain(named);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Published_demo_client_secret_needs_an_explicit_opt_in_outside_development(bool allow, bool refused)
+    {
+        // RR-19 (proposed): the hash of dev-only-notification-client is in the repo.
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
+            .UseEnvironment("Production")
+            .UseSetting("Jwt:SigningKey", TestKeys.NewPem(ECCurve.NamedCurves.nistP256))
+            .UseSetting("ServiceAuth:Clients:notification:SecretSha256", Booking.Api.Internal.ServiceAuthSetup.DemoSecretSha256)
+            .UseSetting("ServiceAuth:AllowDemoClientSecret", allow ? "true" : "false"));
+
+        if (refused)
+        {
+            Should.Throw<OptionsValidationException>(() => factory.CreateClient()).Message.ShouldContain("demo secret");
+        }
+        else
+        {
+            using var client = factory.CreateClient();
+            client.ShouldNotBeNull();
+        }
+    }
+
     [Fact]
     public void P256_key_starts_in_production()
     {
