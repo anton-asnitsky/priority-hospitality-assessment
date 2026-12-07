@@ -99,7 +99,8 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
 
     /// <summary>
     /// Every mapped endpoint declares its access explicitly and matches the ADR 0014 matrix, so a new endpoint
-    /// fails here until its policy is chosen (ADR 0014 consequences: "a route x role matrix test").
+    /// fails here until its policy is chosen (ADR 0014 consequences: "a route x role matrix test"). Middleware
+    /// branches (<c>app.Map</c>) are not endpoints and are out of scope.
     /// </summary>
     [Fact]
     public void Every_endpoint_has_the_policy_of_the_access_matrix()
@@ -116,11 +117,13 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
             ["GET /api/audit-log"] = AuthPolicies.AdminOnly,
             ["* /health/live"] = Anonymous,
             ["* /health/ready"] = Anonymous,
+
+            // Development only (tests run as Development); production answers /swagger like any unknown path.
+            ["GET /swagger/v1/openapi.yaml"] = Anonymous,
         };
 
         var actual = _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(e => e.RoutePattern.RawText?.StartsWith("/swagger", StringComparison.Ordinal) != true)
             .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"])
                 .Select(method => (Key: $"{method} {Route(e)}", Access: Access(e))))
             .ToDictionary(e => e.Key, e => e.Access, StringComparer.Ordinal);

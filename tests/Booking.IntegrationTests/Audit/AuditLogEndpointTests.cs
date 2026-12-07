@@ -80,6 +80,7 @@ public sealed class AuditLogEndpointTests(PostgresFixture database) : IDisposabl
         body.ShouldNotContain("@");
         body.ShouldNotContain("Demo");
         response.Headers.Contains("X-Correlation-ID").ShouldBeTrue();
+        response.Headers.CacheControl?.NoStore.ShouldBeTrue();
     }
 
     [Theory]
@@ -111,6 +112,8 @@ public sealed class AuditLogEndpointTests(PostgresFixture database) : IDisposabl
     [InlineData("?entityType=Booking&entityType=Guest", "entityType", "invalid_format")]
     [InlineData("?from=2027-01-01T00:00:00", "from", "invalid_format")]
     [InlineData("?from=yesterday", "from", "invalid_format")]
+    [InlineData("?from=2027-01-01", "from", "invalid_format")]
+    [InlineData("?to=01/02/2027%20%2B01:00", "to", "invalid_format")]
     [InlineData("?from=2027-01-02T00:00:00Z&to=2027-01-01T00:00:00Z", "to", "invalid_value")]
     [InlineData("?from=2027-01-01T00:00:00Z&to=2027-01-01T00:00:00Z", "to", "invalid_value")]
     [InlineData("?page=0", "page", "invalid_value")]

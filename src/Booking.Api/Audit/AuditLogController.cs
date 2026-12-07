@@ -3,6 +3,7 @@ using Booking.Api.Auth;
 using Booking.Api.Errors;
 using Booking.Application.Abstractions;
 using Booking.Application.Audit;
+using Booking.Application.Security;
 using Booking.Application.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,8 +17,10 @@ namespace Booking.Api.Audit;
 [ApiController]
 [Route("api/audit-log")]
 [Authorize(Policy = AuthPolicies.AdminOnly)]
-public sealed class AuditLogController : ControllerBase
+public sealed partial class AuditLogController(ILogger<AuditLogController> logger) : ControllerBase
 {
+    private static readonly string[] InstantFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
+
     /// <summary>
     /// Newest first. Query values arrive as strings and are parsed here, so a malformed value is a field error
     /// (<c>invalid_format</c>) like every other input. <c>from</c> and <c>to</c> are RFC 3339 instants with an offset.
@@ -34,9 +37,11 @@ public sealed class AuditLogController : ControllerBase
         [FromQuery(Name = "page")] string[]? page,
         [FromQuery(Name = "pageSize")] string[]? pageSize,
         [FromServices] IQueryHandler<GetAuditLog, AuditLogPage> getAuditLog,
+        [FromServices] ICurrentUser currentUser,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(getAuditLog);
+        ArgumentNullException.ThrowIfNull(currentUser);
 
         var errors = new List<FieldError>();
         var query = new GetAuditLog(
@@ -51,7 +56,16 @@ public sealed class AuditLogController : ControllerBase
             return this.Problem(new ValidationError(errors));
         }
 
+        // The trail is sensitive: never cached by the browser or a proxy.
+        Response.Headers.CacheControl = "no-store";
         var result = await getAuditLog.HandleAsync(query, cancellationToken);
+        if (result.IsSuccess)
+        {
+            // Reading the audit log is itself a security event (ASVS V16): the caller's sub and the filters, no
+            // personal data; the correlation id comes from the request log scope.
+            LogAuditLogRead(logger, currentUser.UserId, query.EntityType, query.EntityId, query.From, query.To, query.Page, query.PageSize);
+        }
+
         return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
     }
 
@@ -74,9 +88,9 @@ public sealed class AuditLogController : ControllerBase
             return null;
         }
 
-        // An explicit offset or Z is required: a bare local time would be ambiguous (D-09: instants are UTC).
-        var hasOffset = value.EndsWith('Z') || value.EndsWith('z') || (value.Length > 6 && (value[^6] == '+' || value[^6] == '-'));
-        if (hasOffset && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant))
+        // RFC 3339 with an explicit offset or Z only: a date or a bare local time would be read in the server's
+        // zone (D-09: instants are UTC).
+        if (DateTimeOffset.TryParseExact(value, InstantFormats, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var instant))
         {
             return instant;
         }
@@ -101,4 +115,7 @@ public sealed class AuditLogController : ControllerBase
         errors.Add(new FieldError(field, "invalid_format", "Use a whole number."));
         return defaultValue;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Audit log read by {UserId}: entityType {EntityType}, entityId {EntityId}, from {From}, to {To}, page {Page}, pageSize {PageSize}")]
+    private static partial void LogAuditLogRead(ILogger logger, Guid? userId, string? entityType, string? entityId, DateTimeOffset? from, DateTimeOffset? to, int page, int pageSize);
 }
