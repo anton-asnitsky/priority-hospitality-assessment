@@ -1,6 +1,7 @@
 using Booking.Application.Abstractions;
 using Booking.Application.Pricing;
 using Booking.Application.Rooms;
+using Booking.Infrastructure.Bookings;
 using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.Pricing;
 using Booking.Infrastructure.Rooms;
@@ -51,7 +52,10 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityQuery, AvailabilityQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();
 
-        // Repositories land here with F-13.
+        services.AddScoped<BookingStore>();
+        services.AddScoped<IBookingRepository>(provider => provider.GetRequiredService<BookingStore>());
+        services.AddScoped<IReferenceData>(provider => provider.GetRequiredService<BookingStore>());
+        services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<BookingStore>());
         return services;
     }
 }

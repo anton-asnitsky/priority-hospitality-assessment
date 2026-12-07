@@ -120,6 +120,13 @@ Active rooms that are free for every night, priced at $100 per night (A-02). Che
 18 months ahead and a stay at most 30 nights. It is backed by the
 database function `available_rooms` (plan and rules in `docs/architecture/data-model.md`).
 
+### Booking a room
+
+`POST /api/bookings {roomId, checkIn, checkOut}` with a Guest token books for the guest in the token
+and answers 201 with a `Location` header. Staff and Admin pass `guestId`. An overlapping booking is a
+409 `room_unavailable`, decided by the database's exclusion constraint, so two simultaneous requests
+for the same room and dates never both succeed.
+
 ### Errors and validation
 
 Every error is an RFC 9457 `application/problem+json` response with a stable `code` and the `traceId`
