@@ -6,17 +6,27 @@ name: Add issues and PRs to the roadmap project
 #   - repository variable  PROJECT_URL        = https://github.com/users/anton-asnitsky/projects/3
 #   - repository secret    ADD_TO_PROJECT_PAT (classic PAT with the `project` scope; fine-grained
 #                                             PATs cannot write to user-owned projects)
+#
+# PRs use `pull_request`, not `pull_request_target`: GitHub now blocks
+# `pull_request_target` on public repositories by default (startup failure,
+# https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target).
+# Secrets are only available to PRs from branches of this repository, so fork
+# and Dependabot PRs are skipped; add those to the board by hand if needed.
 on:
   issues:
     types: [opened, reopened, transferred]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 permissions: {}
 
 jobs:
   add-to-project:
-    if: ${{ vars.PROJECT_URL != '' }}
+    if: >-
+      ${{ vars.PROJECT_URL != '' &&
+          (github.event_name == 'issues' ||
+           (github.event.pull_request.head.repo.full_name == github.repository &&
+            github.actor != 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/add-to-project@f2c1f1fa649a891be84948ea89b5dfba1526ef05 # v2.0.1
