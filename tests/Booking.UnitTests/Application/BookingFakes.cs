@@ -29,6 +29,7 @@ internal static class BookingHarness
             .AddSingleton<IBookingRepository>(store)
             .AddSingleton<IReferenceData>(store)
             .AddSingleton<IUnitOfWork>(store)
+            .AddSingleton<IGuestBookingsQuery>(store)
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -53,7 +54,7 @@ internal sealed class FlatPricing : IPricingProvider
 }
 
 /// <summary>Rooms 6 (Deluxe, "202"), 7 (Deluxe, "203") and 12 (Suite, in maintenance); the given guests exist.</summary>
-internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepository, IReferenceData, IUnitOfWork
+internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepository, IReferenceData, IUnitOfWork, IGuestBookingsQuery
 {
     private readonly Dictionary<int, Room> _rooms = new()
     {
@@ -76,6 +77,19 @@ internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepositor
 
     public Task<bool> GuestExistsAsync(Guid guestId, CancellationToken cancellationToken) =>
         Task.FromResult(guests.Contains(guestId));
+
+    /// <summary>The last list query, to check the paging arithmetic.</summary>
+    public (Guid GuestId, BookingStatus? Status, int Skip, int Take)? LastQuery { get; private set; }
+
+    public Task<(IReadOnlyList<(BookingEntity Booking, Room Room)> Items, int TotalCount)> FindAsync(
+        Guid guestId, BookingStatus? status, int skip, int take, CancellationToken cancellationToken)
+    {
+        LastQuery = (guestId, status, skip, take);
+        var matching = Added.Where(b => b.GuestId == guestId && (status is null || b.Status == status))
+            .OrderByDescending(b => b.CheckIn).ThenByDescending(b => b.Id).ToList();
+        IReadOnlyList<(BookingEntity, Room)> page = [.. matching.Skip(skip).Take(take).Select(b => (b, _rooms[b.RoomId]))];
+        return Task.FromResult((page, matching.Count));
+    }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {

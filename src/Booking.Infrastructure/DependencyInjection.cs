@@ -1,4 +1,5 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Bookings;
 using Booking.Application.Pricing;
 using Booking.Application.Rooms;
 using Booking.Application.Security;
@@ -54,6 +55,7 @@ public static class DependencyInjection
         services.AddSingleton<IPersistenceErrorTranslator, PersistenceErrorTranslator>();
 
         services.AddScoped<IAvailabilityQuery, AvailabilityQuery>();
+        services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
         services.AddSingleton<IPricingProvider, StaticPricingProvider>();
 
         services.AddScoped<BookingStore>();
