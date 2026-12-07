@@ -25,10 +25,13 @@ export default defineConfig({
     css: false,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html', 'lcov', 'cobertura'],
+      // json-summary feeds the CI job summary; cobertura matches the backend report format (F-33).
+      reporter: ['text', 'html', 'lcov', 'cobertura', 'json-summary'],
       reportsDirectory: './coverage',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.d.ts', 'src/api/generated/**'],
+      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.d.ts', 'src/**/*.d.css.ts', 'src/api/generated/**'],
+      // Regression floor a few points under the F-33 baseline (docs/quality/coverage.md).
+      thresholds: { lines: 90, statements: 90, functions: 85, branches: 80 },
     },
   },
 });

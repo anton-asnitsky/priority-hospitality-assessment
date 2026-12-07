@@ -53,12 +53,15 @@ The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): *
 | Backend unit tests | `dotnet test tests/Booking.UnitTests` | .NET SDK |
 | Backend integration tests | `dotnet test tests/Booking.IntegrationTests` | Docker (Testcontainers starts its own PostgreSQL 18) |
 | All backend tests | `dotnet test` | Docker |
+| Backend coverage report and gate | `dotnet tool restore && sh scripts/coverage.sh` (HTML in `coverage-report/index.html`) | Docker, `jq` |
 | Frontend unit and component tests | `cd frontend && npm test` (`npm run test:coverage` for coverage) | Node.js |
 | Frontend lint, types, bundle budget | `cd frontend && npm run lint && npm run typecheck && npm run build` | Node.js |
 | Database smoke test | `docker compose up -d --wait db && sh db/tests/smoke.sh` | Docker |
 | API contract lint | `cd tools/contracts && npm ci && npm run lint` | Node.js |
 
 CI runs all of them on every pull request (see [Continuous integration](#continuous-integration)).
+Coverage baseline and gates: [docs/quality/coverage.md](docs/quality/coverage.md) (Domain 97.1 %, Application 96.8 %,
+frontend 95.7 % lines).
 
 ## API at a glance
 
@@ -100,6 +103,7 @@ shows a loading state. Dates follow the hotel's time zone (D-09).
 | Data model, double-booking prevention, migrations | [docs/architecture/data-model.md](docs/architecture/data-model.md) |
 | Frontend architecture and budgets | [docs/architecture/frontend.md](docs/architecture/frontend.md) |
 | API contract and later endpoints | [docs/api/openapi.yaml](docs/api/openapi.yaml), [docs/api/README.md](docs/api/README.md) |
+| Test coverage: baseline, gates, report locations | [docs/quality/coverage.md](docs/quality/coverage.md) |
 | Threat model and OWASP ASVS mapping | [docs/security/threat-model.md](docs/security/threat-model.md), [docs/security/asvs-mapping.md](docs/security/asvs-mapping.md) |
 | Decision log | [aidlc/spaces/default/memory/project.md](aidlc/spaces/default/memory/project.md) |
 
@@ -127,8 +131,8 @@ Every pull request to `main` and every push to `main` runs [`.github/workflows/c
 | Job | What it does |
 |-----|--------------|
 | `changes` | Detects which stacks exist (a .NET solution at the root, `frontend/package-lock.json`) |
-| `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet; uploads `coverage-backend` |
-| `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage`, `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
+| `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
+| `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
