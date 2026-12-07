@@ -12,7 +12,7 @@ namespace Booking.IntegrationTests.Persistence;
 /// same db/init script create the roles, migrations run as <c>booking_migrator</c>, and tests act as
 /// the runtime role <c>booking_app</c> so a missing grant fails the build (ADR 0018 rule 8).
 /// </summary>
-public sealed class PostgresFixture : IAsyncLifetime
+public class PostgresFixture : IAsyncLifetime
 {
     private const string MigratorPassword = "test-only-migrator";
     private const string AppPassword = "test-only-app";
@@ -31,6 +31,19 @@ public sealed class PostgresFixture : IAsyncLifetime
             Unix.FileMode755)
         .Build();
 
+    private readonly bool _useSqlScript;
+
+    public PostgresFixture()
+        : this(useSqlScript: false)
+    {
+    }
+
+    /// <param name="useSqlScript">Create the schema with <c>db/scripts/booking.sql</c> instead of EF Core's migrator (F-34).</param>
+    protected PostgresFixture(bool useSqlScript) => _useSqlScript = useSqlScript;
+
+    /// <summary>The committed idempotent script generated from the migrations (<c>db/generate-script.sh</c>).</summary>
+    public static string SqlScriptPath => Path.Combine(RepositoryRoot(), "db", "scripts", "booking.sql");
+
     public string MigratorConnectionString => ConnectionString("booking_migrator", MigratorPassword);
 
     public string AppConnectionString => ConnectionString("booking_app", AppPassword);
@@ -38,11 +51,54 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
+        if (_useSqlScript)
+        {
+            await ApplySqlScriptAsync(CancellationToken.None);
+            return;
+        }
+
         await using var context = CreateMigratorContext();
         await context.Database.MigrateAsync();
     }
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _container.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// A new database without any schema that <c>booking_app</c> may connect to, created as the superuser.
+    /// Returns its <c>booking_app</c> connection string.
+    /// </summary>
+    public async Task<string> CreateEmptyDatabaseAsync(string name, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(_container.GetConnectionString());
+        await connection.OpenAsync(cancellationToken);
+        var identifier = new NpgsqlCommandBuilder().QuoteIdentifier(name);
+        // One statement per command: CREATE DATABASE cannot run inside the implicit transaction of a batch.
+        foreach (var sql in new[]
+        {
+            $"DROP DATABASE IF EXISTS {identifier}",
+            $"CREATE DATABASE {identifier}",
+            $"GRANT CONNECT ON DATABASE {identifier} TO booking_app",
+        })
+        {
+            await using var command = new NpgsqlCommand(sql, connection);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        return new NpgsqlConnectionStringBuilder(AppConnectionString) { Database = name }.ConnectionString;
+    }
+
+    /// <summary>Runs <c>db/scripts/booking.sql</c> as <c>booking_migrator</c>, as the CI <c>db</c> job does with psql.</summary>
+    public async Task ApplySqlScriptAsync(CancellationToken cancellationToken)
+    {
+        var script = await File.ReadAllTextAsync(SqlScriptPath, cancellationToken);
+        await using var connection = new NpgsqlConnection(MigratorConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(script, connection);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     /// <summary>Context as the runtime role, as booking-api connects.</summary>
     public BookingDbContext CreateAppContext() => CreateContext(AppConnectionString);

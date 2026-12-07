@@ -2,7 +2,8 @@
 
 The schema itself is described in [services.md](services.md) section 5 and lives in the EF Core
 migrations under `src/Booking.Infrastructure/Persistence/Migrations`. This page records the
-database routines and their verified plans ([ADR 0018](adr/0018-database-access-via-routines.md) rule 2).
+database routines and their verified plans ([ADR 0018](adr/0018-database-access-via-routines.md) rule 2),
+and the idempotent SQL script generated from the migrations (F-34).
 
 ## `public.available_rooms(p_hotel_id integer, p_check_in date, p_check_out date)` (F-12)
 
@@ -40,3 +41,41 @@ Execution Time: 0.192 ms (shared hit=14)
 No `Function Scan` node: the function is inlined. Bookings are found through the exclusion
 constraint's GiST index; `Rooms` (12 rows) is a sequential scan, which is the right choice at
 this size. Re-check the plan when M7 adds hotels or rooms reach the thousands.
+
+## Idempotent SQL script `db/scripts/booking.sql` (F-34)
+
+`db/scripts/booking.sql` holds every Booking migration as plain SQL, so a DBA can review and apply
+the schema without the .NET SDK. It is generated, never edited by hand:
+
+```bash
+dotnet build -c Release && dotnet tool restore
+sh db/generate-script.sh            # regenerate after adding a migration, and commit the result
+```
+
+The script is `dotnet ef migrations script --idempotent` with the UTF-8 BOM and CRs removed.
+Each migration's statements run inside a `DO` block, guarded by its `__EFMigrationsHistory` row,
+so the script applies only what a database is missing. Apply it as the DDL owner, never as
+`booking_app`:
+
+```bash
+docker compose up -d --wait db
+docker compose exec -T -e PGPASSWORD=dev-only-booking-migrator db \
+  psql -h 127.0.0.1 -U booking_migrator -d booking -v ON_ERROR_STOP=1 --no-psqlrc -q < db/scripts/booking.sql
+```
+
+The script is checked in four ways:
+
+| Check | Where |
+|-------|-------|
+| The committed script matches the migrations (a new migration without a regenerated script fails) | CI `backend`: `sh db/generate-script.sh --check` |
+| Applying it twice to the compose database succeeds, and the seed has 12 rooms | CI `db` job |
+| It builds the same database as EF Core's migrator: columns, constraints, indexes, routines, triggers, extensions, the ACLs of schemas, tables, sequences and routines, and the history rows | `SqlScriptTests.Script_builds_the_same_schema_as_the_migrations` |
+| Applying it again changes nothing, EF Core then has no pending migration, and `booking_app` can read the seed | `SqlScriptTests` (the other three tests) |
+
+One difference is expected. The script indents every statement in a `DO` block by four spaces,
+including dollar-quoted routine bodies, so `pg_get_functiondef` shows that extra indentation.
+The routines behave the same, and the schema test compares routine bodies without leading
+whitespace.
+
+Never edit a merged migration. A change is a new migration plus a regenerated script, and it
+needs DBA review (project rule).

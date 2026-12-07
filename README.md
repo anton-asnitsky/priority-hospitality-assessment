@@ -78,7 +78,7 @@ RFC 9457 Problem Details with a stable `code` and a `traceId`.
 | `PUT /api/bookings/{id}` | owner, Staff, Admin | Change room and dates; closes the day before check-in |
 | `DELETE /api/bookings/{id}` | owner, Staff, Admin | Cancel (soft delete, idempotent 204); closes the day before check-in |
 | `GET /api/guests/{id}/bookings?status=&page=&pageSize=` | owner, Staff, Admin | Booking history, newest check-in first |
-| `GET /health/live`, `GET /health/ready` | anyone | Liveness and readiness (the database check joins readiness with F-34) |
+| `GET /health/live`, `GET /health/ready` | anyone | Liveness (process up) and readiness (the migrated database is readable; 503 otherwise) |
 
 Every create, change and cancel writes an audit row in the same transaction (F-18).
 
@@ -100,7 +100,7 @@ shows a loading state. Dates follow the hotel's time zone (D-09).
 |-------|-------|
 | Architecture overview, C4 diagrams, request flow | [docs/architecture/README.md](docs/architecture/README.md) |
 | Architecture decisions (ADRs) | [docs/architecture/adr/](docs/architecture/adr) |
-| Data model, double-booking prevention, migrations | [docs/architecture/data-model.md](docs/architecture/data-model.md) |
+| Data model, double-booking prevention, migrations, idempotent SQL script | [docs/architecture/data-model.md](docs/architecture/data-model.md) |
 | Frontend architecture and budgets | [docs/architecture/frontend.md](docs/architecture/frontend.md) |
 | API contract and later endpoints | [docs/api/openapi.yaml](docs/api/openapi.yaml), [docs/api/README.md](docs/api/README.md) |
 | Test coverage: baseline, gates, report locations | [docs/quality/coverage.md](docs/quality/coverage.md) |

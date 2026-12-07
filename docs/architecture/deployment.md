@@ -142,7 +142,7 @@ Redis has no volume on purpose. It is a cache, and starting cold is a valid stat
 |---------|------------------------|--------------------|
 | db | `pg_isready -U $POSTGRES_USER -d booking` | - |
 | migrate | exit code 0 | Applies the EF Core bundle idempotently, then exits |
-| booking-api | `wget -qO- http://localhost:8080/health/ready` | `/health/live` = process up; `/health/ready` = DB reachable and no pending migrations. Redis, RabbitMQ and Pricing are reported as **Degraded**, never Unhealthy, so an optional dependency cannot take the API out of rotation. |
+| booking-api | `wget -qO- http://localhost:8080/health/ready` | `/health/live` = process up; `/health/ready` = the migrated schema is readable as `booking_app` (F-34: one call of `available_rooms`, so a database that is up but not migrated is not ready; one probe at a time, result reused for 2 s, so the anonymous endpoint cannot flood the pool). Pending migrations are not compared there, because `booking_app` may not read `__EFMigrationsHistory` (ADR 0018); in compose (F-40) booking-api starts only after `migrate` completed. Redis, RabbitMQ and Pricing are reported as **Degraded**, never Unhealthy, so an optional dependency cannot take the API out of rotation. |
 | pricing-api | same pattern | ready = own DB |
 | notification-worker | same pattern (minimal Kestrel host for health) | ready = broker connection; SMTP failure = Degraded |
 | gateway | `wget -qO- http://localhost:8080/health/live` | Gateway health does not include downstreams, to avoid cascading restarts. YARP active health checks probe each upstream's `/health/ready` instead. |
