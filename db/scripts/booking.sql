@@ -1,0 +1,217 @@
+CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+    "MigrationId" character varying(150) NOT NULL,
+    "ProductVersion" character varying(32) NOT NULL,
+    CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY ("MigrationId")
+);
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE TABLE "AuditLog" (
+        "Id" bigint GENERATED ALWAYS AS IDENTITY,
+        "Action" character varying(32) NOT NULL,
+        "EntityType" character varying(64) NOT NULL,
+        "EntityId" character varying(64) NOT NULL,
+        "UserId" character varying(64),
+        "Timestamp" timestamp with time zone NOT NULL,
+        "Changes" jsonb,
+        "CorrelationId" character varying(64),
+        CONSTRAINT "PK_AuditLog" PRIMARY KEY ("Id")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE TABLE "Guests" (
+        "Id" uuid NOT NULL,
+        "FirstName" character varying(100) NOT NULL,
+        "LastName" character varying(100) NOT NULL,
+        "Email" character varying(254) NOT NULL,
+        "Phone" character varying(32) NOT NULL,
+        CONSTRAINT "PK_Guests" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Guests_Email_Lowercase" CHECK ("Email" = lower("Email"))
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE TABLE "Rooms" (
+        "Id" integer NOT NULL,
+        "RoomNumber" character varying(10) NOT NULL,
+        "RoomType" character varying(20) NOT NULL,
+        "Status" character varying(20) NOT NULL,
+        "HotelId" integer NOT NULL DEFAULT 1,
+        CONSTRAINT "PK_Rooms" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Rooms_RoomType" CHECK ("RoomType" IN ('Standard', 'Deluxe', 'Suite')),
+        CONSTRAINT "CK_Rooms_Status" CHECK ("Status" IN ('Active', 'Maintenance', 'OutOfService'))
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE TABLE "Bookings" (
+        "Id" uuid NOT NULL,
+        "GuestId" uuid NOT NULL,
+        "RoomId" integer NOT NULL,
+        "CheckIn" date NOT NULL,
+        "CheckOut" date NOT NULL,
+        "Status" character varying(20) NOT NULL,
+        "TotalAmount" numeric(10,2) NOT NULL,
+        "HotelId" integer NOT NULL DEFAULT 1,
+        "CreatedAt" timestamp with time zone NOT NULL,
+        "UpdatedAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_Bookings" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Bookings_Dates" CHECK ("CheckOut" > "CheckIn"),
+        CONSTRAINT "CK_Bookings_Status" CHECK ("Status" IN ('Confirmed', 'Cancelled', 'CheckedIn', 'CheckedOut')),
+        CONSTRAINT "CK_Bookings_TotalAmount" CHECK ("TotalAmount" >= 0),
+        CONSTRAINT "FK_Bookings_Guests_GuestId" FOREIGN KEY ("GuestId") REFERENCES "Guests" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_Bookings_Rooms_RoomId" FOREIGN KEY ("RoomId") REFERENCES "Rooms" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    INSERT INTO "Guests" ("Id", "Email", "FirstName", "LastName", "Phone")
+    VALUES ('0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3', 'guest1@grandhotel.example', 'Avery', 'Demo', '+1-202-555-0101');
+    INSERT INTO "Guests" ("Id", "Email", "FirstName", "LastName", "Phone")
+    VALUES ('0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f', 'guest2@grandhotel.example', 'Jordan', 'Demo', '+1-202-555-0102');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (1, 1, '101', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (2, 1, '102', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (3, 1, '103', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (4, 1, '104', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (5, 1, '201', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (6, 1, '202', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (7, 1, '203', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (8, 1, '204', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (9, 1, '301', 'Suite', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (10, 1, '302', 'Suite', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (11, 1, '303', 'Suite', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (12, 1, '304', 'Suite', 'Active');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE INDEX "IX_AuditLog_EntityType_EntityId_Timestamp" ON "AuditLog" ("EntityType", "EntityId", "Timestamp");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE INDEX "IX_Bookings_GuestId_CheckIn" ON "Bookings" ("GuestId", "CheckIn");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE INDEX "IX_Bookings_RoomId" ON "Bookings" ("RoomId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE UNIQUE INDEX "IX_Guests_Email" ON "Guests" ("Email");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE UNIQUE INDEX "IX_Rooms_HotelId_RoomNumber" ON "Rooms" ("HotelId", "RoomNumber");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE SCHEMA extensions;
+    CREATE EXTENSION btree_gist WITH SCHEMA extensions;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    ALTER TABLE "Bookings" ADD CONSTRAINT "EX_Bookings_Room_NoOverlap"
+      EXCLUDE USING gist ("RoomId" WITH =, daterange("CheckIn", "CheckOut", '[)') WITH &&)
+      WHERE ("Status" <> 'Cancelled');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    CREATE FUNCTION public.audit_log_reject_change() RETURNS trigger
+      LANGUAGE plpgsql
+      SECURITY INVOKER
+      SET search_path = pg_catalog, pg_temp
+    AS $fn$
+    BEGIN
+      RAISE EXCEPTION 'AuditLog is append-only (% rejected)', TG_OP
+        USING ERRCODE = 'insufficient_privilege';
+    END;
+    $fn$;
+    REVOKE ALL ON FUNCTION public.audit_log_reject_change() FROM PUBLIC;
+
+    CREATE TRIGGER "TR_AuditLog_AppendOnly"
+      BEFORE UPDATE OR DELETE ON "AuditLog"
+      FOR EACH ROW EXECUTE FUNCTION public.audit_log_reject_change();
+    CREATE TRIGGER "TR_AuditLog_NoTruncate"
+      BEFORE TRUNCATE ON "AuditLog"
+      FOR EACH STATEMENT EXECUTE FUNCTION public.audit_log_reject_change();
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    GRANT USAGE ON SCHEMA extensions TO booking_app;
+    GRANT SELECT ON "Rooms" TO booking_app;
+    GRANT SELECT, INSERT, UPDATE ON "Guests" TO booking_app;
+    GRANT SELECT, INSERT, UPDATE ON "Bookings" TO booking_app;
+    GRANT SELECT, INSERT ON "AuditLog" TO booking_app;
+    GRANT USAGE ON SEQUENCE "AuditLog_Id_seq" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207063619_InitialSchema') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261207063619_InitialSchema', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

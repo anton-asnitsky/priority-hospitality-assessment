@@ -1,5 +1,6 @@
 using Booking.Application;
 using Booking.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Booking.UnitTests.Composition;
@@ -11,7 +12,7 @@ public class DependencyInjectionTests
     {
         var services = new ServiceCollection();
 
-        var returned = services.AddApplication().AddInfrastructure();
+        var returned = services.AddApplication().AddInfrastructure(new ConfigurationBuilder().Build());
 
         returned.ShouldBeSameAs(services);
     }
@@ -20,6 +21,6 @@ public class DependencyInjectionTests
     public void Registration_requires_a_service_collection()
     {
         Should.Throw<ArgumentNullException>(() => Booking.Application.DependencyInjection.AddApplication(null!));
-        Should.Throw<ArgumentNullException>(() => Booking.Infrastructure.DependencyInjection.AddInfrastructure(null!));
+        Should.Throw<ArgumentNullException>(() => Booking.Infrastructure.DependencyInjection.AddInfrastructure(null!, new ConfigurationBuilder().Build()));
     }
 }

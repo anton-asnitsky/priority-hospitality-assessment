@@ -60,6 +60,20 @@ roles (ADR 0018): `booking_migrator` (owns the schema, runs migrations) and
 `booking_app` (the API's runtime role; table grants come from EF Core migrations).
 
 ```bash
+# Schema + seed (EF Core migrations in src/Booking.Infrastructure/Persistence/Migrations),
+# applied as booking_migrator (ConnectionStrings__BookingMigrator, dev-only default)
+dotnet tool restore
+dotnet ef database update --project src/Booking.Infrastructure
+# After changing the model: add a migration and regenerate the idempotent script (CI checks both)
+dotnet ef migrations add <Name> --project src/Booking.Infrastructure --output-dir Persistence/Migrations
+dotnet build -c Release && sh db/generate-script.sh   # Git Bash on Windows
+```
+
+The seed holds the Grand Hotel's 12 rooms (101-104 Standard, 201-204 Deluxe, 301-304 Suite)
+and the demo guests of `guest1` / `guest2` (fixed UUIDv7 ids). Integration tests start their own
+PostgreSQL 18 with Testcontainers, run the same init script and migrations, and act as `booking_app`.
+
+```bash
 # Backend: Booking service (Clean Architecture, ADR 0003)
 dotnet build                      # warnings are errors
 dotnet test                       # unit + integration tests

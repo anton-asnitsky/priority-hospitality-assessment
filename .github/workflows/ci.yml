@@ -91,6 +91,13 @@ jobs:
         run: dotnet format --verify-no-changes --no-restore
       - name: Build (warnings as errors)
         run: dotnet build --no-restore -c Release -warnaserror
+      - name: Verify migrations match the model and db/scripts/booking.sql is current
+        # F-10: a model change without a migration, or a migration without the regenerated
+        # idempotent script, fails the build (project rule: regenerate db/scripts/booking.sql).
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Booking.Infrastructure --startup-project src/Booking.Infrastructure --configuration Release --no-build
+          sh db/generate-script.sh --check
       - name: Test with coverage
         # Integration tests use Testcontainers; the hosted runner provides Docker.
         run: >-
@@ -185,6 +192,14 @@ jobs:
         run: docker compose up -d --wait --wait-timeout 120 db
       - name: Smoke test roles and database
         run: sh db/tests/smoke.sh
+      - name: Apply db/scripts/booking.sql twice as booking_migrator (idempotent, ADR 0018 rule 7)
+        run: |
+          for run in 1 2; do
+            docker compose exec -T -e PGPASSWORD=dev-only-booking-migrator db \
+              psql -h 127.0.0.1 -U booking_migrator -d booking -v ON_ERROR_STOP=1 --no-psqlrc -q < db/scripts/booking.sql
+          done
+          docker compose exec -T -e PGPASSWORD=dev-only-booking db \
+            psql -h 127.0.0.1 -U booking_app -d booking -Atc 'SELECT count(*) FROM "Rooms"' | grep -qx 12
       - name: Database logs
         if: ${{ failure() }}
         run: docker compose logs db
