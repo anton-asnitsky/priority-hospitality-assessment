@@ -34,7 +34,7 @@
  */
 
 /**
- * Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change
+ * Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change; Erased (entity Guest): the anonymised field names and the role
  * @nullable
  */
 export type AuditLogEntryChanges = { [key: string]: unknown } | null;

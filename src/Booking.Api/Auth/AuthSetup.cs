@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Threading.RateLimiting;
+using Booking.Application.Guests;
 using Booking.Application.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -17,6 +18,7 @@ public static class AuthSetup
 {
     public const string TokenRateLimitPolicy = "auth-token";
     public const string AvailabilitySearchRateLimitPolicy = "availability-search";
+    public const string GuestExportRateLimitPolicy = "guest-export";
 
     /// <summary>The partition a request was counted in, kept so a rejection logs the same client.</summary>
     internal const string PartitionItem = "rate-limit-partition";
@@ -51,6 +53,11 @@ public static class AuthSetup
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<GuestExportRateLimitOptions>()
+            .Bind(configuration.GetSection(GuestExportRateLimitOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<TokenIssuer>();
         services.AddSingleton<UsernameRateLimiter>();
@@ -81,6 +88,17 @@ public static class AuthSetup
                 };
                 bearer.Events = new JwtBearerEvents
                 {
+                    // F-62 (ADR 0015 step 4): the token of an erased guest is refused until it expires.
+                    OnTokenValidated = async context =>
+                    {
+                        if (context.Principal?.FindFirst(AuthClaims.GuestId)?.Value is { } claim
+                            && Guid.TryParse(claim, out var guestId)
+                            && await context.HttpContext.RequestServices.GetRequiredService<IErasedGuests>()
+                                .IsErasedAsync(guestId, context.HttpContext.RequestAborted))
+                        {
+                            context.Fail("The guest was erased.");
+                        }
+                    },
                     OnChallenge = async context =>
                     {
                         // Keep the WWW-Authenticate header, answer with ProblemDetails instead of an empty body.
@@ -133,6 +151,20 @@ public static class AuthSetup
                     PermitLimit = permits,
                     Window = TimeSpan.FromSeconds(limits.WindowSeconds),
                     SegmentsPerWindow = limits.SegmentsPerWindow,
+                    QueueLimit = 0,
+                });
+            });
+            // F-62: per user; the endpoint needs a token, so there is always a sub.
+            limiter.AddPolicy(GuestExportRateLimitPolicy, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<IOptions<GuestExportRateLimitOptions>>().Value;
+                var userId = context.RequestServices.GetRequiredService<ICurrentUser>().UserId;
+                var key = userId is { } id ? $"user:{id}" : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+                context.Items[PartitionItem] = key;
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = limits.PermitLimit,
+                    Window = TimeSpan.FromSeconds(limits.WindowSeconds),
                     QueueLimit = 0,
                 });
             });

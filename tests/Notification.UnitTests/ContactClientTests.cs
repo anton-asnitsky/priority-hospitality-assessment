@@ -44,6 +44,15 @@ public class ContactClientTests
         (await client.FindAsync(Samples.GuestId, Ct)).ShouldBeNull();
     }
 
+    [Fact]
+    public async Task Erased_guest_is_null_so_the_email_is_skipped()
+    {
+        var stub = new Stub { ContactStatus = HttpStatusCode.Gone, Contact = """{"type":"about:blank","title":"Guest erased","status":410,"traceId":"x","code":"guest_erased"}""" };
+        var (client, _) = Create(stub);
+
+        (await client.FindAsync(Samples.GuestId, Ct)).ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.Unauthorized)]

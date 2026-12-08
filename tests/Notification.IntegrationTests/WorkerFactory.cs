@@ -72,10 +72,10 @@ public sealed class WorkerFactory(NotificationFixture fixture) : WebApplicationF
         await channel.BasicPublishAsync(BookingEvents.Exchange, routingKey, mandatory: true, properties, body, cancellationToken);
     }
 
-    public static byte[] Envelope(string eventType, object data, Guid eventId) =>
+    public static byte[] Envelope(string eventType, object data, Guid eventId, string? streamId = null) =>
         Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
             new EventEnvelope(eventId, eventType, 1, DateTimeOffset.UtcNow, "it-correlation", null, BookingEvents.Producer,
-                $"booking-{Guid.CreateVersion7()}", 1, JsonSerializer.SerializeToElement(data, data.GetType(), JsonSerializerOptions.Web)),
+                streamId ?? $"booking-{Guid.CreateVersion7()}", 1, JsonSerializer.SerializeToElement(data, data.GetType(), JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web));
 }
 

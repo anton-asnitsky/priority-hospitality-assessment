@@ -32,25 +32,32 @@
  *
  * OpenAPI spec version: 1.0.0-draft
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
   BookingPage,
+  EraseGuestRequest,
   ForbiddenResponse,
   GetGuestBookingsParams,
+  GuestExport,
+  GuestNotFoundResponse,
   ProblemDetails,
   ServerErrorResponse,
+  TooManyRequestsResponse,
   UnauthorizedResponse,
   ValidationErrorResponse,
 } from '../model';
@@ -59,6 +66,32 @@ import { apiFetch } from '../../http.ts';
 import type { ErrorType } from '../../http.ts';
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (
+  ...sources: (
+    RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -253,3 +286,283 @@ export function useGetGuestBookings<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getExportGuestDataUrl = (id: string) => {
+  return `/api/guests/${id}/export`;
+};
+
+/**
+ * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
+ * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
+ * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * store with the actor as a role only (staff identities are third-party data). After erasure the export
+ * returns the anonymised record.
+ * @summary Download everything the service holds about a guest (GDPR, F-62)
+ */
+export const exportGuestData = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<GuestExport> => {
+  return apiFetch<GuestExport>(getExportGuestDataUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getExportGuestDataQueryKey = (id: string) => {
+  return [`/api/guests/${id}/export`] as const;
+};
+
+export const getExportGuestDataQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportGuestData>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof exportGuestData>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getExportGuestDataQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof exportGuestData>>> = ({ signal }) =>
+    exportGuestData(id, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportGuestData>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ExportGuestDataQueryResult = NonNullable<Awaited<ReturnType<typeof exportGuestData>>>;
+export type ExportGuestDataQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+>;
+
+/**
+ * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
+ * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
+ * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * store with the actor as a role only (staff identities are third-party data). After erasure the export
+ * returns the anonymised record.
+ * @summary Download everything the service holds about a guest (GDPR, F-62)
+ */
+export function useExportGuestData<
+  TData = Awaited<ReturnType<typeof exportGuestData>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
+>(
+  id: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof exportGuestData>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportGuestData>>,
+          TError,
+          Awaited<ReturnType<typeof exportGuestData>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
+ * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
+ * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * store with the actor as a role only (staff identities are third-party data). After erasure the export
+ * returns the anonymised record.
+ * @summary Download everything the service holds about a guest (GDPR, F-62)
+ */
+export function useExportGuestData<
+  TData = Awaited<ReturnType<typeof exportGuestData>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof exportGuestData>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportGuestData>>,
+          TError,
+          Awaited<ReturnType<typeof exportGuestData>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
+ * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
+ * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * store with the actor as a role only (staff identities are third-party data). After erasure the export
+ * returns the anonymised record.
+ * @summary Download everything the service holds about a guest (GDPR, F-62)
+ */
+export function useExportGuestData<
+  TData = Awaited<ReturnType<typeof exportGuestData>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof exportGuestData>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
+ * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
+ * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * store with the actor as a role only (staff identities are third-party data). After erasure the export
+ * returns the anonymised record.
+ * @summary Download everything the service holds about a guest (GDPR, F-62)
+ */
+export function useExportGuestData<
+  TData = Awaited<ReturnType<typeof exportGuestData>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof exportGuestData>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getExportGuestDataQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getEraseGuestUrl = (id: string) => {
+  return `/api/guests/${id}`;
+};
+
+/**
+ * GDPR Art. 17 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * The body must be `{"confirm":"ERASE"}` (400 `invalid_value` otherwise). Every current or upcoming booking
+ * must be cancelled first (409 `guest_has_active_bookings`). In one transaction the name, e-mail and phone
+ * are anonymised, a `GuestErased` event (ids only) is stored, audited and published, and a tombstone is kept.
+ * Bookings, amounts, the event store and the audit log keep the guest id (legal obligation). The guest's
+ * tokens stop working and their demo sign-in is disabled. Idempotent: an already erased guest answers 204.
+ * @summary Erase a guest's personal data (GDPR, F-62)
+ */
+export const eraseGuest = async (
+  id: string,
+  eraseGuestRequest: EraseGuestRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<void> => {
+  return apiFetch<void>(getEraseGuestUrl(id), {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(eraseGuestRequest),
+  });
+};
+
+export const getEraseGuestMutationKey = () => ['eraseGuest'] as const;
+
+export const getEraseGuestMutationOptions = <
+  TError = ErrorType<
+    | ValidationErrorResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | GuestNotFoundResponse
+    | ProblemDetails
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof eraseGuest>>, TError, EraseGuestMutationVariables, TContext>;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof eraseGuest>>, TError, EraseGuestMutationVariables, TContext> => {
+  const mutationKey = getEraseGuestMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof eraseGuest>>, EraseGuestMutationVariables> = (props) => {
+    const { id, data } = props ?? {};
+
+    return eraseGuest(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EraseGuestMutationResult = NonNullable<Awaited<ReturnType<typeof eraseGuest>>>;
+export type EraseGuestMutationBody = EraseGuestRequest;
+export type EraseGuestMutationError = ErrorType<
+  | ValidationErrorResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | GuestNotFoundResponse
+  | ProblemDetails
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+>;
+export type EraseGuestMutationVariables = { id: string; data: EraseGuestRequest };
+
+/**
+ * GDPR Art. 17 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+ * The body must be `{"confirm":"ERASE"}` (400 `invalid_value` otherwise). Every current or upcoming booking
+ * must be cancelled first (409 `guest_has_active_bookings`). In one transaction the name, e-mail and phone
+ * are anonymised, a `GuestErased` event (ids only) is stored, audited and published, and a tombstone is kept.
+ * Bookings, amounts, the event store and the audit log keep the guest id (legal obligation). The guest's
+ * tokens stop working and their demo sign-in is disabled. Idempotent: an already erased guest answers 204.
+ * @summary Erase a guest's personal data (GDPR, F-62)
+ */
+export const useEraseGuest = <
+  TError = ErrorType<
+    | ValidationErrorResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | GuestNotFoundResponse
+    | ProblemDetails
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof eraseGuest>>,
+      TError,
+      EraseGuestMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof eraseGuest>>, TError, EraseGuestMutationVariables, TContext> => {
+  return useMutation(getEraseGuestMutationOptions(options), queryClient);
+};

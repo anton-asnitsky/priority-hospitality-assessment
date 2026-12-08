@@ -45,6 +45,7 @@ public static class ApiProblems
             ErrorType.Forbidden => StatusCodes.Status403Forbidden,
             ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
             ErrorType.Unprocessable => StatusCodes.Status422UnprocessableEntity,
+            ErrorType.Gone => StatusCodes.Status410Gone,
             _ => StatusCodes.Status500InternalServerError,
         };
     }

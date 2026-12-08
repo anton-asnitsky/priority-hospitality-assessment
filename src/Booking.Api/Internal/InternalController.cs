@@ -66,12 +66,16 @@ public sealed partial class InternalController(ILogger<InternalController> logge
         return Ok(new ServiceTokenResponse(token.AccessToken, "Bearer", token.ExpiresIn, token.Scope));
     }
 
-    /// <summary><c>GET /internal/guests/{id}/contact</c>: e-mail and first name for a notification (scope <c>guests.contact</c>).</summary>
+    /// <summary>
+    /// <c>GET /internal/guests/{id}/contact</c>: e-mail and first name for a notification (scope <c>guests.contact</c>).
+    /// 410 <c>guest_erased</c> for an erased guest (F-62): the worker skips the e-mail.
+    /// </summary>
     [HttpGet("guests/{id:guid}/contact")]
     [Authorize(Policy = ServiceAuthSetup.GuestsContactPolicy)]
     [EnableRateLimiting(ServiceAuthSetup.ClientRateLimitPolicy)]
     [ProducesResponseType<GuestContactDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status410Gone)]
     public async Task<IActionResult> GuestContact(
         Guid id,
         [FromServices] IQueryHandler<GetGuestContact, GuestContactDto> getContact,

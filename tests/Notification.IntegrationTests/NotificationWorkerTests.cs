@@ -86,6 +86,38 @@ public sealed class NotificationWorkerTests(NotificationFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task An_erased_guests_send_log_is_deleted_and_other_guests_rows_stay()
+    {
+        var erased = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
+        var erasedLog = await PublishAsync(BookingEvents.CreatedRoutingKey, BookingEvents.Created, Created(erased));
+        var otherLog = await PublishAsync(BookingEvents.CreatedRoutingKey, BookingEvents.Created, Created(other));
+        await WaitForLogAsync(erasedLog);
+        await WaitForLogAsync(otherLog);
+        var eventId = Guid.CreateVersion7();
+        var body = WorkerFactory.Envelope(
+            BookingEvents.GuestErased, new GuestErasedV1(erased, DateTimeOffset.UtcNow, "Guest", ["Bookings", "AuditLog"]), eventId, $"guest-{erased}");
+
+        await _worker.PublishAsync(BookingEvents.GuestErasedRoutingKey, body, eventId, Ct);
+
+        for (var i = 0; i < 150; i++)
+        {
+            await using var poll = fixture.CreateAppContext();
+            if (await poll.ProcessedMessages.AnyAsync(m => m.EventId == eventId, Ct))
+            {
+                break;
+            }
+
+            await Task.Delay(100, Ct);
+        }
+
+        await using var db = fixture.CreateAppContext();
+        (await db.ProcessedMessages.CountAsync(m => m.EventId == eventId, Ct)).ShouldBe(1);
+        (await db.Notifications.CountAsync(n => n.GuestId == erased, Ct)).ShouldBe(0);
+        (await db.Notifications.CountAsync(n => n.GuestId == other, Ct)).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_failing_contact_lookup_is_retried_through_a_delay_tier_and_then_succeeds()
     {
         var (guestId, email) = Guest(out var contact);
