@@ -573,10 +573,13 @@ export const getGetGuestPreferencesUrl = (id: string) => {
 };
 
 /**
- * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
- * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
- * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
- * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
+ * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
+ * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
+ * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
+ * restrictions are special-category data (T-20). Staff and Admin reads are written to the security log (who and
+ * which guest, never the values). 60 requests per minute per user (GET and PUT together), then 429.
  * @summary Read a guest's room and dietary preferences (F-70)
  */
 export const getGuestPreferences = async (
@@ -595,7 +598,9 @@ export const getGetGuestPreferencesQueryKey = (id: string) => {
 
 export const getGetGuestPreferencesQueryOptions = <
   TData = Awaited<ReturnType<typeof getGuestPreferences>>,
-  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
 >(
   id: string,
   options?: {
@@ -619,19 +624,24 @@ export const getGetGuestPreferencesQueryOptions = <
 
 export type GetGuestPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getGuestPreferences>>>;
 export type GetGuestPreferencesQueryError = ErrorType<
-  UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse
+  UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
 >;
 
 /**
- * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
- * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
- * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
- * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
+ * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
+ * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
+ * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
+ * restrictions are special-category data (T-20). Staff and Admin reads are written to the security log (who and
+ * which guest, never the values). 60 requests per minute per user (GET and PUT together), then 429.
  * @summary Read a guest's room and dietary preferences (F-70)
  */
 export function useGetGuestPreferences<
   TData = Awaited<ReturnType<typeof getGuestPreferences>>,
-  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
 >(
   id: string,
   options: {
@@ -649,15 +659,20 @@ export function useGetGuestPreferences<
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
- * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
- * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
- * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
+ * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
+ * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
+ * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
+ * restrictions are special-category data (T-20). Staff and Admin reads are written to the security log (who and
+ * which guest, never the values). 60 requests per minute per user (GET and PUT together), then 429.
  * @summary Read a guest's room and dietary preferences (F-70)
  */
 export function useGetGuestPreferences<
   TData = Awaited<ReturnType<typeof getGuestPreferences>>,
-  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
 >(
   id: string,
   options?: {
@@ -675,15 +690,20 @@ export function useGetGuestPreferences<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
- * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
- * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
- * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
+ * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
+ * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
+ * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
+ * restrictions are special-category data (T-20). Staff and Admin reads are written to the security log (who and
+ * which guest, never the values). 60 requests per minute per user (GET and PUT together), then 429.
  * @summary Read a guest's room and dietary preferences (F-70)
  */
 export function useGetGuestPreferences<
   TData = Awaited<ReturnType<typeof getGuestPreferences>>,
-  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
 >(
   id: string,
   options?: {
@@ -693,15 +713,20 @@ export function useGetGuestPreferences<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
- * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
- * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
- * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
+ * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
+ * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
+ * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
+ * restrictions are special-category data (T-20). Staff and Admin reads are written to the security log (who and
+ * which guest, never the values). 60 requests per minute per user (GET and PUT together), then 429.
  * @summary Read a guest's room and dietary preferences (F-70)
  */
 export function useGetGuestPreferences<
   TData = Awaited<ReturnType<typeof getGuestPreferences>>,
-  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | TooManyRequestsResponse | ServerErrorResponse
+  >,
 >(
   id: string,
   options?: {
@@ -728,7 +753,7 @@ export const getUpdateGuestPreferencesUrl = (id: string) => {
  * or null field clears it, and saving nothing removes the stored row. Values are codes only (no free text,
  * RR-14 condition): an unknown code or a repeated dietary code is 400 `invalid_value`. Dietary restrictions
  * are kept only with `dietaryConsent: true` (400 `consent_required` on `dietaryConsent` otherwise); the first
- * save records `dietaryConsentAt`, and clearing the restrictions clears it. Preferences are not published in
+ * save records `dietaryConsentAt`, and clearing the restrictions clears it. More than 8 codes is 400. Preferences are not published in
  * events, logged or cached; they are in the GDPR export and deleted on erasure (ADR 0015).
  * @summary Replace a guest's room and dietary preferences (F-70)
  */
@@ -754,6 +779,7 @@ export const getUpdateGuestPreferencesMutationOptions = <
     | ForbiddenResponse
     | GuestNotFoundResponse
     | ProblemDetails
+    | TooManyRequestsResponse
     | ServerErrorResponse
   >,
   TContext = unknown,
@@ -798,6 +824,7 @@ export type UpdateGuestPreferencesMutationError = ErrorType<
   | ForbiddenResponse
   | GuestNotFoundResponse
   | ProblemDetails
+  | TooManyRequestsResponse
   | ServerErrorResponse
 >;
 export type UpdateGuestPreferencesMutationVariables = { id: string; data: UpdateGuestPreferencesRequest };
@@ -807,7 +834,7 @@ export type UpdateGuestPreferencesMutationVariables = { id: string; data: Update
  * or null field clears it, and saving nothing removes the stored row. Values are codes only (no free text,
  * RR-14 condition): an unknown code or a repeated dietary code is 400 `invalid_value`. Dietary restrictions
  * are kept only with `dietaryConsent: true` (400 `consent_required` on `dietaryConsent` otherwise); the first
- * save records `dietaryConsentAt`, and clearing the restrictions clears it. Preferences are not published in
+ * save records `dietaryConsentAt`, and clearing the restrictions clears it. More than 8 codes is 400. Preferences are not published in
  * events, logged or cached; they are in the GDPR export and deleted on erasure (ADR 0015).
  * @summary Replace a guest's room and dietary preferences (F-70)
  */
@@ -818,6 +845,7 @@ export const useUpdateGuestPreferences = <
     | ForbiddenResponse
     | GuestNotFoundResponse
     | ProblemDetails
+    | TooManyRequestsResponse
     | ServerErrorResponse
   >,
   TContext = unknown,

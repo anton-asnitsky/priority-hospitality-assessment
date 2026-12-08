@@ -1,4 +1,5 @@
 using Booking.Application.Preferences;
+using Booking.Domain.Bookings;
 using Booking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,7 @@ internal sealed class GuestPreferencesQuery(BookingDbContext db) : IGuestPrefere
         return row is null ? null : GuestPreferencesDto.From(row);
     }
 
-    public Task<bool> GuestHasBookingsAsync(Guid guestId, CancellationToken cancellationToken) =>
-        db.Bookings.AsNoTracking().AnyAsync(b => b.GuestId == guestId, cancellationToken);
+    public Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, CancellationToken cancellationToken) =>
+        db.Bookings.AsNoTracking().AnyAsync(
+            b => b.GuestId == guestId && b.Status != BookingStatus.Cancelled && b.CheckOut >= checkOutFrom, cancellationToken);
 }

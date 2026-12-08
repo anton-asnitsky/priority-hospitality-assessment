@@ -60,10 +60,24 @@ public sealed class GuestPreferencesEndpointTests(PostgresFixture database)
             body.GetProperty("dietaryConsentAt").ValueKind.ShouldBe(JsonValueKind.String);
         }
 
-        // Staff see special-category data only for a guest of the hotel (ADR 0014: "read (own hotel bookings)").
+        // Staff see special-category data only for a guest with a current or recent stay (ADR 0014: "own hotel
+        // bookings"); a cancelled booking does not count.
         using (var beforeBooking = await staff.GetAsync(Url(guestId), Ct))
         {
             await ShouldBeProblemAsync(beforeBooking, HttpStatusCode.Forbidden, "forbidden");
+        }
+
+        using (var cancelledBooking = await guest.PostAsJsonAsync("/api/bookings", new { roomId = RoomId, checkIn = D(445), checkOut = D(446) }, Ct))
+        {
+            cancelledBooking.StatusCode.ShouldBe(HttpStatusCode.Created);
+            var cancelledId = (await cancelledBooking.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+            using var cancel = await guest.DeleteAsync(new Uri($"/api/bookings/{cancelledId}", UriKind.Relative), Ct);
+            cancel.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        using (var onlyCancelled = await staff.GetAsync(Url(guestId), Ct))
+        {
+            await ShouldBeProblemAsync(onlyCancelled, HttpStatusCode.Forbidden, "forbidden");
         }
 
         using (var booked = await guest.PostAsJsonAsync("/api/bookings", new { roomId = RoomId, checkIn = D(440), checkOut = D(441) }, Ct))
@@ -76,7 +90,10 @@ public sealed class GuestPreferencesEndpointTests(PostgresFixture database)
             using var read = await reader.GetAsync(Url(guestId), Ct);
             read.StatusCode.ShouldBe(HttpStatusCode.OK);
             read.Headers.CacheControl!.NoStore.ShouldBeTrue();
-            Codes(await read.Content.ReadFromJsonAsync<JsonElement>(Ct)).ShouldBe(["Vegetarian", "NutAllergy"]);
+            var body = await read.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            Codes(body).ShouldBe(["Vegetarian", "NutAllergy"]);
+            // API3: only the guest sees when they consented.
+            body.GetProperty("dietaryConsentAt").ValueKind.ShouldBe(reader == guest ? JsonValueKind.String : JsonValueKind.Null);
         }
 
         // The GDPR export carries them (ADR 0015).
@@ -125,6 +142,7 @@ public sealed class GuestPreferencesEndpointTests(PostgresFixture database)
     [InlineData("""{"roomType":"Penthouse"}""", "roomType", "invalid_value")]
     [InlineData("""{"floor":"7"}""", "floor", "invalid_value")]
     [InlineData("""{"bedType":"Water"}""", "bedType", "invalid_value")]
+    [InlineData("""{"dietaryRestrictions":["Vegan","Vegan","Vegan","Vegan","Vegan","Vegan","Vegan","Vegan","Vegan"],"dietaryConsent":true}""", "dietaryRestrictions", "invalid_value")]
     public async Task Free_text_unknown_codes_and_dietary_data_without_consent_are_400(string json, string field, string code)
     {
         var guestId = await TestGuests.InsertAsync(database, Ct);
@@ -173,6 +191,12 @@ public sealed class GuestPreferencesEndpointTests(PostgresFixture database)
             await ShouldBeProblemAsync(unknownForAdmin, HttpStatusCode.NotFound, "guest_not_found");
         }
 
+        // Staff get the same 403 for an unknown id as for a guest without a stay.
+        using (var unknownForStaff = await staff.GetAsync(Url(Guid.CreateVersion7()), Ct))
+        {
+            await ShouldBeProblemAsync(unknownForStaff, HttpStatusCode.Forbidden, "forbidden");
+        }
+
         using (var noToken = await anonymous.GetAsync(Url(guestId), Ct))
         {
             noToken.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -213,6 +237,7 @@ public sealed class GuestPreferencesEndpointTests(PostgresFixture database)
     [InlineData("""ARRAY['no pork please']""", "now()", "CK_GuestPreferences_Dietary_Codes")]
     [InlineData("""ARRAY[NULL]::text[]""", "now()", "CK_GuestPreferences_Dietary_Codes")]
     [InlineData("""ARRAY['Vegan']""", "NULL", "CK_GuestPreferences_Dietary_Consent")]
+    [InlineData("""ARRAY[]::text[]""", "now()", "CK_GuestPreferences_Dietary_Consent")]
     public async Task The_database_refuses_free_text_and_dietary_data_without_consent(string dietary, string consentAt, string constraint)
     {
         var guestId = await TestGuests.InsertAsync(database, Ct);

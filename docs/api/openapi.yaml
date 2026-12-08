@@ -623,10 +623,13 @@ paths:
       operationId: getGuestPreferences
       summary: Read a guest's room and dietary preferences (F-70)
       description: |
-        B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
-        hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
-        for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
-        (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+        B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
+        booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+        otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
+        404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
+        nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
+        restrictions are special-category data (T-20). Staff and Admin reads are written to the security log (who and
+        which guest, never the values). 60 requests per minute per user (GET and PUT together), then 429.
       responses:
         '200':
           description: The guest's preferences
@@ -646,6 +649,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/GuestNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
     put:
@@ -657,7 +662,7 @@ paths:
         or null field clears it, and saving nothing removes the stored row. Values are codes only (no free text,
         RR-14 condition): an unknown code or a repeated dietary code is 400 `invalid_value`. Dietary restrictions
         are kept only with `dietaryConsent: true` (400 `consent_required` on `dietaryConsent` otherwise); the first
-        save records `dietaryConsentAt`, and clearing the restrictions clears it. Preferences are not published in
+        save records `dietaryConsentAt`, and clearing the restrictions clears it. More than 8 codes is 400. Preferences are not published in
         events, logged or cached; they are in the GDPR export and deleted on erasure (ADR 0015).
       requestBody:
         required: true
@@ -698,6 +703,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1012,7 +1019,7 @@ components:
         dietaryConsentAt:
           type: [string, 'null']
           format: date-time
-          description: UTC instant of the guest's consent to keep dietary restrictions; null when none are kept
+          description: UTC instant of the guest's consent to keep dietary restrictions; null when none are kept, and always null for Staff and Admins
         updatedAt:
           type: [string, 'null']
           format: date-time

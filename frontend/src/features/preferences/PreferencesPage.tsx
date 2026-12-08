@@ -34,7 +34,12 @@ export function PreferencesPage() {
       </Link>
       <header>
         <h1 className={styles.title}>{isOwner ? t('titleOwn') : t('titleStaff')}</h1>
-        <p className={styles.intro}>{isOwner ? t('intro') : t('introStaff', { id })}</p>
+        <p className={styles.intro}>{isOwner ? t('intro') : t('introStaff')}</p>
+        {!isOwner && (
+          <p className={styles.intro}>
+            {t('guestId')} <bdi dir="ltr">{id}</bdi>
+          </p>
+        )}
       </header>
     </>
   );
@@ -60,7 +65,7 @@ export function PreferencesPage() {
       <div className={styles.page}>
         {header}
         {online ? (
-          <div aria-busy="true" aria-label={t('loading')} className={styles.section}>
+          <div role="status" aria-busy="true" aria-label={t('loading')} className={styles.section}>
             <Skeleton active title={false} paragraph={{ rows: 4 }} />
           </div>
         ) : (

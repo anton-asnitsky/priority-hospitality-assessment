@@ -184,7 +184,7 @@ namespace Booking.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_GuestPreferences_Dietary_Codes", "\"DietaryRestrictions\" <@ ARRAY['Vegetarian', 'Vegan', 'GlutenFree', 'LactoseFree', 'NutAllergy', 'ShellfishAllergy', 'Halal', 'Kosher']::text[] AND array_position(\"DietaryRestrictions\", NULL) IS NULL");
 
-                            t.HasCheckConstraint("CK_GuestPreferences_Dietary_Consent", "cardinality(\"DietaryRestrictions\") = 0 OR \"DietaryConsentAt\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_GuestPreferences_Dietary_Consent", "(cardinality(\"DietaryRestrictions\") = 0) = (\"DietaryConsentAt\" IS NULL)");
 
                             t.HasCheckConstraint("CK_GuestPreferences_Floor", "\"Floor\" IS NULL OR \"Floor\" IN ('Low', 'Middle', 'High')");
 

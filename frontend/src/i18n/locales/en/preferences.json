@@ -3,7 +3,7 @@
   "titleOwn": "Stay preferences",
   "titleStaff": "Guest preferences",
   "intro": "Tell us how you like to stay. Staff see these preferences on your bookings, and search starts with your preferred room type.",
-  "introStaff": "Preferences of guest {{id}}. Only the guest can change them.",
+  "introStaff": "Only the guest can change these preferences.",
   "back": "Back to bookings",
   "loading": "Loading preferences...",
   "loadFailed": "We could not load the preferences.",
@@ -41,7 +41,7 @@
   "form": {
     "roomLegend": "Your room",
     "dietaryLegend": "Dietary restrictions (optional)",
-    "dietaryHint": "Choose from the list. Health and religious details are sensitive, so we only keep them with your consent and never share them outside the hotel.",
+    "dietaryHint": "Choose from the list. Health and religious details are sensitive, so we keep them only with your consent and use them only to prepare your stays.",
     "consent": "I agree that the hotel keeps my dietary restrictions to prepare my stays. I can remove them at any time.",
     "consentRequired": "Tick the box to let us keep your dietary restrictions, or clear them.",
     "save": "Save preferences",
@@ -58,7 +58,8 @@
     "body": "There is no guest with this id."
   },
   "forbidden": {
-    "title": "Not your preferences",
-    "body": "You can only see your own preferences."
-  }
+    "title": "You can't view these preferences",
+    "body": "Only the guest, and staff while the guest has a current or recent stay, can see them."
+  },
+  "guestId": "Guest id:"
 }

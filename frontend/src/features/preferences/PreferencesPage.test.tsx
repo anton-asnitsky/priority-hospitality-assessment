@@ -92,7 +92,7 @@ describe('Stay preferences (F-70)', () => {
     await openAs('staff', `/guest/${GUEST1_ID}/preferences`);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Guest preferences' })).toBeInTheDocument();
-    expect(await screen.findByText('Vegetarian, Nut allergy')).toBeInTheDocument();
+    expect(await screen.findByText('Vegetarian and Nut allergy')).toBeInTheDocument();
     expect(screen.getByText('High floor')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
   });
@@ -101,7 +101,9 @@ describe('Stay preferences (F-70)', () => {
     server.use(http.get(`*/api/guests/${GUEST1_ID}/preferences`, () => problem(403, 'forbidden')));
     await openAs('staff', `/guest/${GUEST1_ID}/preferences`);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not your preferences' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: "You can't view these preferences" }),
+    ).toBeInTheDocument();
   });
 
   it('renders in Hebrew right to left', async () => {
@@ -121,7 +123,7 @@ describe('Guest preferences on a booking (F-70)', () => {
     await openAs('staff', `/booking/${BOOKING_ID}`);
 
     const card = await screen.findByRole('region', { name: 'Guest preferences' });
-    expect(await within(card).findByText('Vegetarian, Nut allergy')).toBeInTheDocument();
+    expect(await within(card).findByText('Vegetarian and Nut allergy')).toBeInTheDocument();
     expect(within(card).getByText('King bed')).toBeInTheDocument();
   });
 

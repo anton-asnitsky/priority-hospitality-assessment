@@ -104,8 +104,14 @@ export function SearchPage() {
         onSubmit={onSearch}
       />
 
-      {stayValid && showPrefilled && (
-        <Alert type="info" showIcon title={t('prefilled', { ns: 'preferences' })} className={styles.alert} />
+      {showPrefilled && (
+        <Alert
+          type="info"
+          showIcon
+          role="status"
+          title={t('prefilled', { ns: 'preferences' })}
+          className={styles.alert}
+        />
       )}
 
       {stayValid && (

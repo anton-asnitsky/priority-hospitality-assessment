@@ -7,9 +7,15 @@ namespace Booking.Application.Preferences;
 
 /// <summary>
 /// F-70 (B-08): <c>GET /api/guests/{id}/preferences</c>. The guest themself and Admins read them; Staff read them
-/// only for a guest who has a booking at the hotel (ADR 0014: "read (own hotel bookings)"; one hotel until F-72).
+/// only for a guest with a current or recent stay at the hotel (ADR 0014: "read (own hotel bookings)"; one hotel until
+/// F-72): a booking that is not cancelled and checks out at most <see cref="StaffWindowDays"/> days before today.
+/// Staff and Admins get the preferences without the consent time (API3: what they need only).
 /// </summary>
-public sealed record GetGuestPreferences(Guid GuestId);
+public sealed record GetGuestPreferences(Guid GuestId)
+{
+    /// <summary>How long after check-out Staff may still read a guest's preferences.</summary>
+    public const int StaffWindowDays = 30;
+}
 
 /// <summary>Read port of the preferences module (ADR 0003: queries bypass the repository).</summary>
 public interface IGuestPreferencesQuery
@@ -17,11 +23,15 @@ public interface IGuestPreferencesQuery
     /// <summary>The guest's preferences; null when the guest has saved none.</summary>
     Task<GuestPreferencesDto?> FindAsync(Guid guestId, CancellationToken cancellationToken);
 
-    /// <summary>True when the guest has at least one booking, in any status (Staff's reason to see the preferences).</summary>
-    Task<bool> GuestHasBookingsAsync(Guid guestId, CancellationToken cancellationToken);
+    /// <summary>
+    /// True when the guest has a booking that is not cancelled and checks out on or after <paramref name="checkOutFrom"/>
+    /// (Staff's reason to see the preferences).
+    /// </summary>
+    Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, CancellationToken cancellationToken);
 }
 
-internal sealed class GetGuestPreferencesHandler(ICurrentUser currentUser, IReferenceData referenceData, IGuestPreferencesQuery preferences)
+internal sealed class GetGuestPreferencesHandler(
+    ICurrentUser currentUser, IReferenceData referenceData, IGuestPreferencesQuery preferences, IHotelClock clock)
     : IQueryHandler<GetGuestPreferences, GuestPreferencesDto>
 {
     public async Task<Result<GuestPreferencesDto>> HandleAsync(GetGuestPreferences query, CancellationToken cancellationToken)
@@ -33,17 +43,22 @@ internal sealed class GetGuestPreferencesHandler(ICurrentUser currentUser, IRefe
             return Result.Failure<GuestPreferencesDto>(GuestErrors.Forbidden);
         }
 
+        // Staff get the same 403 for an unknown guest and for one without a recent stay: no existence oracle.
+        if (role == UserRole.Staff)
+        {
+            var from = clock.Today.AddDays(-GetGuestPreferences.StaffWindowDays);
+            if (!await preferences.GuestHasStaySinceAsync(query.GuestId, from, cancellationToken))
+            {
+                return Result.Failure<GuestPreferencesDto>(GuestErrors.Forbidden);
+            }
+        }
+
         if (!await referenceData.GuestExistsAsync(query.GuestId, cancellationToken))
         {
             return Result.Failure<GuestPreferencesDto>(GuestErrors.GuestNotFound);
         }
 
-        if (role == UserRole.Staff && !await preferences.GuestHasBookingsAsync(query.GuestId, cancellationToken))
-        {
-            return Result.Failure<GuestPreferencesDto>(GuestErrors.Forbidden);
-        }
-
-        var found = await preferences.FindAsync(query.GuestId, cancellationToken);
-        return Result.Success(found ?? GuestPreferencesDto.Empty(query.GuestId));
+        var found = await preferences.FindAsync(query.GuestId, cancellationToken) ?? GuestPreferencesDto.Empty(query.GuestId);
+        return Result.Success(role == UserRole.Guest ? found : found with { DietaryConsentAt = null });
     }
 }

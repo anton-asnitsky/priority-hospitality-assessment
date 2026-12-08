@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { i18n } from '../../i18n/index.ts';
 import type { GuestPreferences } from '../../api/generated/model/index.ts';
 import { formatInstant, roomTypeLabel } from '../../shared/lib/format.ts';
 import { preferenceLabel } from './labels.ts';
@@ -22,7 +23,9 @@ export function PreferencesSummary({ preferences }: { readonly preferences: Gues
       <dt>{t('fields.dietary')}</dt>
       <dd>
         {preferences.dietaryRestrictions.length > 0
-          ? preferences.dietaryRestrictions.map((code) => preferenceLabel('dietaryCodes', code)).join(', ')
+          ? new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+              preferences.dietaryRestrictions.map((code) => preferenceLabel('dietaryCodes', code)),
+            )
           : none}
       </dd>
       {preferences.updatedAt && (

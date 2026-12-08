@@ -1,5 +1,5 @@
-import { Alert, Button, Checkbox, Radio } from 'antd';
-import { useId, useState, type SyntheticEvent } from 'react';
+import { Alert, Button, Checkbox, Radio, type CheckboxRef } from 'antd';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BedType } from '../../api/generated/model/bedType.ts';
 import { DietaryRestriction } from '../../api/generated/model/dietaryRestriction.ts';
@@ -46,16 +46,31 @@ export function PreferencesForm({
   const [consent, setConsent] = useState(preferences.dietaryConsentAt !== null);
   const [consentMissing, setConsentMissing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const consentRef = useRef<CheckboxRef>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
 
   const serverErrors = fieldErrorCodes(save.error);
   const consentError = consentMissing || serverErrors.dietaryConsent === 'consent_required';
   const otherFieldError = Object.entries(serverErrors).find(([field]) => field !== 'dietaryConsent');
+
+  // WCAG 3.3.1: after a failed save, focus goes to what needs fixing (the consent box) or to the error.
+  const failedAt = save.failureCount > 0 ? save.submittedAt : 0;
+  useEffect(() => {
+    if (!failedAt) return;
+    if (consentRef.current && fieldErrorCodes(save.error).dietaryConsent) consentRef.current.focus();
+    else alertRef.current?.focus();
+  }, [failedAt, save.error]);
+
+  const edited = () => {
+    setSaved(false);
+  };
 
   const onSubmit = (event: SyntheticEvent) => {
     event.preventDefault();
     setSaved(false);
     if (dietary.length > 0 && !consent) {
       setConsentMissing(true);
+      consentRef.current?.focus();
       return;
     }
     setConsentMissing(false);
@@ -87,21 +102,30 @@ export function PreferencesForm({
           id={ids.room}
           label={t('fields.roomType')}
           value={roomType}
-          onChange={setRoomType}
+          onChange={(value) => {
+            edited();
+            setRoomType(value);
+          }}
           options={ROOM_TYPES.map((code) => ({ value: code, label: roomTypeLabel(code) }))}
         />
         <ChoiceField
           id={ids.floor}
           label={t('fields.floor')}
           value={floor}
-          onChange={setFloor}
+          onChange={(value) => {
+            edited();
+            setFloor(value);
+          }}
           options={FLOORS.map((code) => ({ value: code, label: preferenceLabel('floors', code) }))}
         />
         <ChoiceField
           id={ids.bed}
           label={t('fields.bedType')}
           value={bedType}
-          onChange={setBedType}
+          onChange={(value) => {
+            edited();
+            setBedType(value);
+          }}
           options={BEDS.map((code) => ({ value: code, label: preferenceLabel('beds', code) }))}
         />
       </fieldset>
@@ -115,6 +139,7 @@ export function PreferencesForm({
           className={styles.options}
           value={dietary}
           onChange={(values) => {
+            edited();
             setDietary(DIETARY.filter((code) => values.includes(code)));
             setConsentMissing(false);
           }}
@@ -123,10 +148,12 @@ export function PreferencesForm({
         {dietary.length > 0 && (
           <div className={styles.field}>
             <Checkbox
+              ref={consentRef}
               checked={consent}
               aria-invalid={consentError}
               aria-describedby={consentError ? ids.consentError : undefined}
               onChange={(event) => {
+                edited();
                 setConsent(event.target.checked);
                 if (event.target.checked) setConsentMissing(false);
               }}
@@ -143,13 +170,15 @@ export function PreferencesForm({
       </fieldset>
 
       {save.error && !consentError && (
-        <Alert
-          type="error"
-          showIcon
-          role="alert"
-          title={`${t('form.saveFailed')} ${otherFieldError ? codeMessage(otherFieldError[1]) : errorMessage(save.error)}`}
-          description={t('supportId', { ns: 'common', id: save.error.correlationId })}
-        />
+        <div ref={alertRef} tabIndex={-1}>
+          <Alert
+            type="error"
+            showIcon
+            role="alert"
+            title={`${t('form.saveFailed')} ${otherFieldError ? codeMessage(otherFieldError[1]) : errorMessage(save.error)}`}
+            description={t('supportId', { ns: 'common', id: save.error.correlationId })}
+          />
+        </div>
       )}
       {!online && <p className={styles.intro}>{t('offline.unavailable', { ns: 'common' })}</p>}
 

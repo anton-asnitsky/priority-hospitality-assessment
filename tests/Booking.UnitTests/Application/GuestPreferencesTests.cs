@@ -79,6 +79,17 @@ public class GuestPreferencesTests
     }
 
     [Fact]
+    public async Task Too_many_codes_are_refused()
+    {
+        var guest = _store.AddGuest();
+        var codes = Enumerable.Repeat(DietaryRestriction.Vegan, GuestPreferences.MaxDietaryRestrictions + 1).ToArray();
+
+        var result = await HandleAsync<UpdateGuestPreferences, GuestPreferencesDto>(Self(guest), Update(guest.Id, codes, consent: true));
+
+        result.Error.ShouldBeOfType<ValidationError>().Errors.ShouldAllBe(e => e.Field == "dietaryRestrictions");
+    }
+
+    [Fact]
     public async Task Unknown_or_repeated_codes_are_refused()
     {
         var guest = _store.AddGuest();
@@ -128,7 +139,7 @@ public class GuestPreferencesTests
     }
 
     [Fact]
-    public async Task Staff_read_only_for_a_guest_with_a_booking_and_admins_always()
+    public async Task Staff_read_only_for_a_guest_with_a_recent_stay_and_admins_always()
     {
         var withBooking = _store.AddGuest();
         var withoutBooking = _store.AddGuest();
@@ -136,9 +147,18 @@ public class GuestPreferencesTests
         var staff = new FakeUser(UserRole.Staff, null);
         var admin = new FakeUser(UserRole.Admin, null);
 
-        (await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(staff, new GetGuestPreferences(withBooking.Id))).IsSuccess.ShouldBeTrue();
+        var saved = GuestPreferences.Create(withBooking.Id);
+        saved.Replace(null, null, null, [DietaryRestriction.Vegan], dietaryConsent: true, DateTimeOffset.UnixEpoch);
+        _store.Add(saved);
+
+        var read = await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(staff, new GetGuestPreferences(withBooking.Id));
+        read.Value.DietaryRestrictions.ShouldBe([DietaryRestriction.Vegan]);
+        // API3: Staff and Admins do not get the consent time.
+        read.Value.DietaryConsentAt.ShouldBeNull();
+        _store.LastCheckOutFrom.ShouldBe(Today.AddDays(-GetGuestPreferences.StaffWindowDays));
         (await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(staff, new GetGuestPreferences(withoutBooking.Id))).Error.ShouldBe(GuestErrors.Forbidden);
-        (await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(staff, new GetGuestPreferences(Guid.CreateVersion7()))).Error.ShouldBe(GuestErrors.GuestNotFound);
+        // Unknown is the same 403 for Staff: no existence oracle.
+        (await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(staff, new GetGuestPreferences(Guid.CreateVersion7()))).Error.ShouldBe(GuestErrors.Forbidden);
         (await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(admin, new GetGuestPreferences(withoutBooking.Id))).IsSuccess.ShouldBeTrue();
         (await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(admin, new GetGuestPreferences(Guid.CreateVersion7()))).Error.ShouldBe(GuestErrors.GuestNotFound);
     }
@@ -230,7 +250,13 @@ internal sealed class FakePreferences : IGuestRepository, IGuestPreferencesRepos
     Task<GuestPreferencesDto?> IGuestPreferencesQuery.FindAsync(Guid guestId, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.GetValueOrDefault(guestId) is { } row ? GuestPreferencesDto.From(row) : null);
 
-    public Task<bool> GuestHasBookingsAsync(Guid guestId, CancellationToken cancellationToken) => Task.FromResult(WithBookings.Contains(guestId));
+    public DateOnly? LastCheckOutFrom { get; private set; }
+
+    public Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, CancellationToken cancellationToken)
+    {
+        LastCheckOutFrom = checkOutFrom;
+        return Task.FromResult(WithBookings.Contains(guestId));
+    }
 
     public Task<Room?> FindRoomAsync(int roomId, CancellationToken cancellationToken) => Task.FromResult<Room?>(null);
 

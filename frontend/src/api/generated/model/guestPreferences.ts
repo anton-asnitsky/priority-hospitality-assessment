@@ -45,7 +45,7 @@ export interface GuestPreferences {
   /** Distinct codes in the order of the enum; empty when none */
   dietaryRestrictions: DietaryRestriction[];
   /**
-   * UTC instant of the guest's consent to keep dietary restrictions; null when none are kept
+   * UTC instant of the guest's consent to keep dietary restrictions; null when none are kept, and always null for Staff and Admins
    * @nullable
    */
   dietaryConsentAt: string | null;

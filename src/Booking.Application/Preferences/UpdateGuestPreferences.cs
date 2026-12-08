@@ -51,6 +51,10 @@ internal sealed class UpdateGuestPreferencesValidator : AbstractValidator<Update
         RuleFor(c => c.Floor).IsInEnum().WithErrorCode("invalid_value").WithMessage("Unknown floor preference.");
         RuleFor(c => c.BedType).IsInEnum().WithErrorCode("invalid_value").WithMessage("Unknown bed type.");
         RuleFor(c => c.DietaryRestrictions).NotNull().WithErrorCode("invalid_value").WithMessage("Give a list of dietary codes.");
+        RuleFor(c => c.DietaryRestrictions.Count).LessThanOrEqualTo(GuestPreferences.MaxDietaryRestrictions)
+            .OverridePropertyName(nameof(UpdateGuestPreferences.DietaryRestrictions))
+            .WithErrorCode("invalid_value").WithMessage("Give each dietary code once.")
+            .When(c => c.DietaryRestrictions is not null);
         RuleForEach(c => c.DietaryRestrictions).IsInEnum().WithErrorCode("invalid_value").WithMessage("Unknown dietary code.");
         RuleFor(c => c.DietaryRestrictions)
             .Must(list => list.Count == list.Distinct().Count()).WithErrorCode("invalid_value").WithMessage("Give each dietary code once.")

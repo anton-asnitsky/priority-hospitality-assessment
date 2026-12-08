@@ -34,10 +34,11 @@ internal sealed class GuestPreferencesConfiguration : IEntityTypeConfiguration<G
             table.HasCheckConstraint(
                 "CK_GuestPreferences_Dietary_Codes",
                 $"\"DietaryRestrictions\" <@ ARRAY[{Codes<DietaryRestriction>()}]::text[] AND array_position(\"DietaryRestrictions\", NULL) IS NULL");
-            // Special-category data is kept only with explicit consent (T-20).
+            // Special-category data is kept only with explicit consent (T-20), and a consent time only with data to
+            // consent to (data minimisation, DBA review). Repeated codes are removed by the domain, not checked here.
             table.HasCheckConstraint(
                 "CK_GuestPreferences_Dietary_Consent",
-                "cardinality(\"DietaryRestrictions\") = 0 OR \"DietaryConsentAt\" IS NOT NULL");
+                "(cardinality(\"DietaryRestrictions\") = 0) = (\"DietaryConsentAt\" IS NULL)");
         });
 
         builder.HasKey(preferences => preferences.GuestId);
