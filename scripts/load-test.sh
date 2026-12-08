@@ -182,8 +182,10 @@ log "report"
 echo "report: $results/report.md (HTML dashboards: $results/*.html)"
 
 # Nothing that looks like a token may reach the results (they are uploaded as a CI artifact; security review S1).
-if grep -rl 'eyJ' "$results" > /dev/null 2>&1; then
-  echo "::error::a JWT-like string was found in $results: $(grep -rl 'eyJ' "$results" | tr '\n' ' ')" >&2
+# header.payload. of a JWT (the k6 HTML dashboards embed base64 data, so a bare 'eyJ' is not enough).
+jwt='eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.'
+if grep -rlE "$jwt" "$results" > /dev/null 2>&1; then
+  echo "::error::a JWT was found in $results: $(grep -rlE "$jwt" "$results" | tr '\n' ' ')" >&2
   exit 1
 fi
 

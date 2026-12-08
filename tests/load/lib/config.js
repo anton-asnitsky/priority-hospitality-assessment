@@ -19,3 +19,14 @@ export const RESULTS_DIR = (__ENV.RESULTS_DIR || '/results').replace(/\/$/, '');
 
 /** A label for this run, e.g. `cache-on`; part of the result file names. */
 export const RUN_LABEL = __ENV.RUN_LABEL || '';
+
+/**
+ * p99 thresholds are gated by default (the recorded run). The CI workflow sets GATE_P99=0: on a shared 4-vCPU runner
+ * that also runs all 13 containers, the slowest 1 % depends on noisy neighbours; p99 is still reported there.
+ */
+export const GATE_P99 = (__ENV.GATE_P99 || '1') !== '0';
+
+/** A latency budget: p95 always, p99 when GATE_P99. */
+export function budget(p95, p99) {
+  return GATE_P99 ? [`p(95)<${p95}`, `p(99)<${p99}`] : [`p(95)<${p95}`];
+}

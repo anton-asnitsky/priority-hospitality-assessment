@@ -37,7 +37,7 @@ The full report, with every k6 table, the peak CPU and memory per container and 
 scenario, is in [load-test-report.md](load-test-report.md). CI reproduces it: the
 [`load-test` workflow](../../.github/workflows/load-test.yml) runs on pull requests that touch the load tests, and on
 demand. It runs on a GitHub-hosted 4-vCPU runner and puts the report in the job summary, with the k6 HTML dashboards
-in the `load-test-results` artifact.
+in the `load-test-results` artifact. In CI the p95 budgets gate and p99 is reported only (`GATE_P99=0`): on the shared runner the slowest 1 % depends on neighbours (one CI run had cache-on p99 335 ms with p95 3.7 ms, while the same commit gave p99 6.7 ms locally).
 
 ## Results against the budget
 

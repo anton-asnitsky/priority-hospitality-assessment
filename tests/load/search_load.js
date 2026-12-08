@@ -6,6 +6,7 @@
 // months, so nearly every search misses and reads the database. The telemetry report shows the real hit ratio.
 //   k6 run -e CACHE=on search_load.js
 import { check, sleep } from 'k6';
+import { budget } from './lib/config.js';
 import { rangePool, zipfTable, zipfIndex } from './lib/dates.js';
 import { searchAvailability } from './lib/api.js';
 import { summarize, TREND_STATS } from './lib/summary.js';
@@ -19,7 +20,7 @@ const POOL = rangePool(parseInt(__ENV.POOL_SIZE || (COLD ? '4000' : '200'), 10),
 const ZIPF = zipfTable(POOL.length, parseFloat(__ENV.ZIPF_S || (COLD ? '0' : '1.1')));
 
 // Budget (deployment view 8.1): warm cache p95 < 50 ms / p99 < 150 ms; cache off p95 < 200 ms / p99 < 500 ms.
-const BUDGET = CACHE === 'off' ? ['p(95)<200', 'p(99)<500'] : ['p(95)<50', 'p(99)<150'];
+const BUDGET = CACHE === 'off' ? budget(200, 500) : budget(50, 150);
 
 export const options = {
   scenarios: {

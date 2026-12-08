@@ -44,6 +44,8 @@ jobs:
       - name: Run the load test (scripts/load-test.sh)
         env:
           SOAK: ${{ inputs.soak && '1' || '0' }}
+          # p95 budgets gate here; p99 is reported only (shared runner, see docs/quality/performance.md).
+          K6_GATE_P99: '0'
         run: bash scripts/load-test.sh
       - name: Report to the job summary
         if: ${{ !cancelled() && hashFiles('tests/load/results/report.md') != '' }}

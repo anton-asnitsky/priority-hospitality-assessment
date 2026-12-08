@@ -828,6 +828,8 @@ services:
     environment:
       BASE_URL: ${K6_BASE_URL:-http://gateway:8080}
       RESULTS_DIR: /results
+      # 0 = p99 reported but not gated (the CI workflow, shared runner); default 1.
+      GATE_P99: ${K6_GATE_P99:-1}
       K6_NO_USAGE_REPORT: "true"
     volumes:
       - ./tests/load:/scripts:ro

@@ -7,7 +7,7 @@
 import { check } from 'k6';
 import exec from 'k6/execution';
 import { Counter, Trend } from 'k6/metrics';
-import { USERS } from './lib/config.js';
+import { USERS, budget } from './lib/config.js';
 import { isoDay, pick } from './lib/dates.js';
 import { warmUp, login, searchAvailability, createBooking, getBooking, updateBooking, cancelBooking, guestBookings } from './lib/api.js';
 import { summarize, TREND_STATS } from './lib/summary.js';
@@ -35,12 +35,12 @@ export const options = {
   setupTimeout: '3m',
   // Budget (deployment view 8.1).
   thresholds: {
-    'http_req_duration{name:availability}': ['p(95)<200', 'p(99)<500'],
-    'http_req_duration{name:create_booking}': ['p(95)<300', 'p(99)<800'],
-    'http_req_duration{name:get_booking}': ['p(95)<150', 'p(99)<300'],
-    'http_req_duration{name:guest_bookings}': ['p(95)<150', 'p(99)<300'],
-    'http_req_duration{name:update_booking}': ['p(95)<300', 'p(99)<800'],
-    'http_req_duration{name:cancel_booking}': ['p(95)<300', 'p(99)<800'],
+    'http_req_duration{name:availability}': budget(200, 500),
+    'http_req_duration{name:create_booking}': budget(300, 800),
+    'http_req_duration{name:get_booking}': budget(150, 300),
+    'http_req_duration{name:guest_bookings}': budget(150, 300),
+    'http_req_duration{name:update_booking}': budget(300, 800),
+    'http_req_duration{name:cancel_booking}': budget(300, 800),
     http_req_failed: ['rate<0.005'],
     checks: ['rate>0.995'],
     dropped_iterations: ['count<1'],
