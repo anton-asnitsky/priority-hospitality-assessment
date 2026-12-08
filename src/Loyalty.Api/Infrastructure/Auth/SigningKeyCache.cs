@@ -29,7 +29,9 @@ internal sealed partial class SigningKeyCache(
     /// <summary>Makes sure the keys are fresh enough to validate a token that names <paramref name="kid"/>.</summary>
     public async Task EnsureAsync(string? kid, CancellationToken cancellationToken)
     {
-        if (!NeedsFetch(kid))
+        // An unknown kid waits for a fetch already in flight instead of failing with the old keys (F-63 finding P-4,
+        // same fix as the gateway's SigningKeyCache).
+        if (!NeedsFetch(kid) && !IsUnknown(kid))
         {
             return;
         }
@@ -74,9 +76,10 @@ internal sealed partial class SigningKeyCache(
             return true;
         }
 
-        var unknown = kid is not null && !_keys.Any(key => key.KeyId == kid);
-        return unknown && now - _lastAttempt >= TimeSpan.FromSeconds(options.Value.KeyRefreshSeconds);
+        return IsUnknown(kid) && now - _lastAttempt >= TimeSpan.FromSeconds(options.Value.KeyRefreshSeconds);
     }
+
+    private bool IsUnknown(string? kid) => kid is not null && !_keys.Any(key => key.KeyId == kid);
 
     private async Task FetchAsync(CancellationToken cancellationToken)
     {
