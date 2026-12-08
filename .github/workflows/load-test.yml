@@ -1,0 +1,71 @@
+name: Load test
+
+# F-63 (B-20, S-09, deployment view section 8): k6 scenarios on the full stack, on a GitHub-hosted runner
+# (ubuntu-24.04, 4 vCPU / 16 GB). Runs scripts/load-test.sh: dataset, smoke, search_load with the cache on and off,
+# booking_journey, contention and rate_limit (~20 min), plus the 30-minute soak when asked. A k6 threshold that fails
+# fails the job. The report (k6 summaries, peak CPU/memory per container, server-side telemetry per scenario) goes to
+# the job summary and, with the k6 HTML dashboards, to the `load-test-results` artifact. Not part of ci-gate: CI's
+# compose-smoke job runs the k6 smoke on every pull request.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - tests/load/**
+      - scripts/load-test.sh
+      - deploy/loadtest/**
+      - .github/workflows/load-test.yml
+  workflow_dispatch:
+    inputs:
+      soak:
+        description: Also run the 30-minute soak (20 VUs)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-test:
+    name: load-test
+    # 80 runner minutes: not for pull requests from forks (security review S5).
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build images (full profile)
+        run: docker compose --profile full build
+      - name: Run the load test (scripts/load-test.sh)
+        env:
+          SOAK: ${{ inputs.soak && '1' || '0' }}
+          # p95 budgets gate here; p99 is reported only (shared runner, see docs/quality/performance.md).
+          K6_GATE_P99: '0'
+        run: bash scripts/load-test.sh
+      - name: Report to the job summary
+        if: ${{ !cancelled() && hashFiles('tests/load/results/report.md') != '' }}
+        run: cat tests/load/results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload results (14 days)
+        # Summaries and reports only, never the raw telemetry files (ADR 0012 rule 3).
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-test-results
+          path: |
+            tests/load/results/*.md
+            tests/load/results/*.json
+            tests/load/results/*.html
+            tests/load/results/*.tsv
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Stack logs
+        if: ${{ failure() }}
+        run: docker compose --env-file deploy/full.env logs --no-color --tail 200
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose --profile "*" down -v

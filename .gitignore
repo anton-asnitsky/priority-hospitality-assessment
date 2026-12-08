@@ -596,3 +596,6 @@ aidlc/diagnostics/
 
 # F-64: telemetry files written by the otel-collector (operational data with personal-data residue, ADR 0012 rule 3)
 /observability/data/
+
+# F-63: k6 results (scripts/load-test.sh); the recorded run is summarised in docs/quality/performance.md
+/tests/load/results/

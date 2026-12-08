@@ -32,6 +32,9 @@ public sealed class FakeUpstream : IAsyncDisposable
 
     public int JwksFetches => Volatile.Read(ref _jwksFetches);
 
+    /// <summary>How long the JWKS endpoint takes to answer (a slow booking-api).</summary>
+    public TimeSpan JwksDelay { get; set; } = TimeSpan.Zero;
+
     /// <summary>Requests that reached the upstream, newest last.</summary>
     public ConcurrentQueue<ReceivedRequest> Received { get; } = new();
 
@@ -42,9 +45,10 @@ public sealed class FakeUpstream : IAsyncDisposable
         builder.Logging.ClearProviders();
         var app = builder.Build();
         var upstream = new FakeUpstream(app);
-        app.MapGet("/.well-known/jwks.json", () =>
+        app.MapGet("/.well-known/jwks.json", async () =>
         {
             Interlocked.Increment(ref upstream._jwksFetches);
+            await Task.Delay(upstream.JwksDelay);
             return Results.Text(upstream.Jwks(), "application/json");
         });
         app.MapGet("/health/ready", () => Results.Text("Healthy"));
