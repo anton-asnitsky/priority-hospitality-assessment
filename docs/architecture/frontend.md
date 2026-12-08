@@ -27,7 +27,7 @@ the same shell.
 | Auth token | **In memory only** (never `localStorage` - prohibited) | M2 | XSS token theft |
 | Layout styling | AntD `Grid` / `Flex` / `Space` + CSS Modules for page layout using `var(--ant-*)` tokens, **logical properties only** | M2 | Mobile-first (R-23); RTL is configuration, not a rewrite |
 | Real-time | `@microsoft/signalr` client, invalidates queries | M6 (F-66) | B-13 |
-| Offline / PWA | `vite-plugin-pwa` (Workbox) + TanStack Query persister (IndexedDB) | M6 (F-67) | B-14 |
+| Offline / PWA | `vite-plugin-pwa` (Workbox, `injectManifest`) + own IndexedDB snapshot of a guest's bookings (section 7) | M6 (F-67) | B-14 |
 | i18n / RTL | i18next + react-i18next, `Intl` formatting, `dir` on `<html>`, AntD `ConfigProvider` `direction` + `locale` (`en_US` / `he_IL`), dayjs locale | M6 (F-60) | B-11 |
 | Tests | Vitest + React Testing Library + MSW; Playwright E2E | M2 / M4 | Testing posture |
 | Telemetry | Baseline: no browser SDK - `X-Correlation-ID` per request, shown in error banners. Optional, off by default: `@opentelemetry/browser-instrumentation` (experimental) web vitals + errors as OTLP logs, lazy-loaded after `load`, posted to same-origin `/otlp/v1/logs`, enabled by the frontend container's `BROWSER_TELEMETRY=on` | M2 / M6 stretch | B-25; CSP `connect-src 'self'` unchanged; outside the `/search` JS budget ([ADR 0012](adr/0012-observability-opentelemetry.md) section 7) |
@@ -186,6 +186,21 @@ As built (F-66):
 
 Privacy note for the security architect: persisted booking data on a shared
 device is mitigated by user-keyed storage, wipe on logout and a 7-day max age.
+
+**As built (F-67, 2026-12-08).** Where the build differs from the design above:
+
+| Design | As built | Why |
+|--------|----------|-----|
+| `generateSW` | **`injectManifest`** with our own `src/sw/sw.ts` (Workbox precaching + routing, own `tsconfig.sw.json`) | Every rule of the worker is explicit and reviewable (T-29): precache the hashed shell (JS, CSS, lazy page and Hebrew chunks, icons, manifest), `index.html` **network-first** under one cache key (`grand-hotel-shell`, 4 s timeout), `/api/`, `/hubs/`, `/healthz` never handled. The install step saves the shell once, so a reload offline works right after the first visit |
+| TanStack Query persister (IndexedDB) | **Own snapshot** in one IndexedDB record (`grand-hotel-offline`), no `persist-client` package: `src/pwa/OfflineProvider.tsx`, rules in `src/pwa/persistence.ts` | Saves only on a successful read, per query, so an expiry `clear()` never overwrites the device's copy; validated on read (`parseSnapshot`) |
+| Persisted for every user | **Guests only** (`role === 'Guest'`): the guest's own history and the **last 5** of their bookings they opened, 7 days each. Staff and Admin pages are never saved | Staff pages show other guests' bookings; matches T-28 "last 5 viewed" |
+| Wiped on logout / user switch | Deleted on sign-out, after an erasure (F-62), and when a **different** user signs in; **kept** when the session only expires; a 404/403 on re-read drops that entry. Signing in again as the same guest shows the saved copy at once and re-reads it | An expired session is not the user leaving; the copy is what offline needs |
+| Offline data needs a session | **Offline view without a session**: the token is in memory only (RR-05), so a reload offline has no session. While the browser is offline, `RequireAuth` lets the **owner of the saved bookings** see what was saved in the **last 24 hours** read-only (`useViewer()`); back online the saved queries leave the cache and sign-in is required again. The banner names the owner and offers **Remove saved bookings** | Otherwise "available offline" would end at the first reload; residual risk **RR-27** |
+| Mutations disabled via `onlineManager` | Offline, the booking page shows "Editing and cancelling are unavailable" instead of the forms; Book buttons read "Unavailable offline"; data export / erasure and sign-in are disabled. Mutations use `networkMode: 'always'`, so nothing is paused and replayed later (T-30) | No offline queue |
+| Banner "showing data from <time>" | Global banner (`OfflineBanner`) + "Saved <time>" next to the page title (`SavedAt`); pages that were never saved say so instead of loading forever; search says it needs a connection, or keeps loaded results with a notice and no booking | Time belongs to the page's data, not the app |
+| Update prompt | `registerType: 'prompt'`: "A new version of the site is available. Reload" (`UpdatePrompt`); the waiting worker takes over only on Reload (`SKIP_WAITING`). Registration (`src/pwa/register.ts`, workbox-window) is a dynamic import after the first render: `/search` initial JS 252.9 of 260 kB | Budget (ADR 0009 rule 7) |
+| - | Manifest `/manifest.webmanifest` (standalone, `start_url /search`, 192/512 and maskable icons, theme `#1f3a5f`); nginx serves it and `/sw.js` with `Cache-Control: no-cache` and their own MIME types; CSP adds `worker-src 'self'; manifest-src 'self'` | Installable; T-29 |
+| - | Offline (or when the network takes longer than 4 s), the shell's CSP nonce is the one saved with that response (header and meta tag together), so styles still load; otherwise every navigation gets a fresh nonce. Only a 200 HTML answer with the nginx CSP and a style nonce can become the saved shell | D-14 nonce stays per response whenever the network answers in time |
 
 ## 8. Internationalisation and RTL (F-60, M6)
 

@@ -12,7 +12,9 @@ import { isUuid } from '../../shared/lib/ids.ts';
 import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useBookingChanged } from '../../realtime/context.ts';
 import { LiveStatus } from '../../realtime/LiveStatus.tsx';
-import { useAuth } from '../auth/session.ts';
+import { useViewer } from '../../pwa/context.ts';
+import { useOnline } from '../../pwa/online.ts';
+import { ChangesUnavailable, OfflineUnavailable, SavedAt } from '../../pwa/OfflineNotes.tsx';
 import styles from './BookingPage.module.css';
 import { CancelBookingSection } from './CancelBookingSection.tsx';
 import { EditDatesSection } from './EditDatesSection.tsx';
@@ -37,6 +39,7 @@ export function BookingPage() {
   const today = useMemo(() => hotelToday(), []);
   const [notice, setNotice] = useState('');
   const { t } = useTranslation('booking');
+  const online = useOnline();
   const ownChangeAt = useRef(0);
   const markOwnChange = () => {
     ownChangeAt.current = Date.now();
@@ -78,6 +81,15 @@ export function BookingPage() {
   }
 
   const booking = query.data;
+  if (!booking && !online) {
+    // F-67: offline and not saved on this device; the query waits for the connection instead of failing.
+    return (
+      <div className={styles.page}>
+        <BackLink />
+        <OfflineUnavailable />
+      </div>
+    );
+  }
   if (!booking) {
     return (
       <div className={styles.page} aria-busy="true" aria-label={t('loading')}>
@@ -95,6 +107,7 @@ export function BookingPage() {
         <h1 className={styles.title}>{t('title', { number: booking.roomNumber })}</h1>
         <BookingStatusTag status={booking.status} large />
         <LiveStatus />
+        <SavedAt updatedAt={query.dataUpdatedAt} />
       </header>
 
       <p aria-live="polite" className={styles.notice}>
@@ -131,7 +144,9 @@ export function BookingPage() {
         </dl>
       </section>
 
-      {modifiable ? (
+      {modifiable && !online ? (
+        <ChangesUnavailable />
+      ) : modifiable ? (
         <>
           <EditDatesSection
             booking={booking}
@@ -167,9 +182,9 @@ export function BookingPage() {
 
 function BackLink() {
   const { t } = useTranslation('booking');
-  const { session } = useAuth();
-  return session?.guestId ? (
-    <Link to={`/guest/${session.guestId}`} className={styles.back}>
+  const viewer = useViewer();
+  return viewer?.guestId ? (
+    <Link to={`/guest/${viewer.guestId}`} className={styles.back}>
       {t('back')}
     </Link>
   ) : (

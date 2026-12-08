@@ -29,7 +29,9 @@ export function createQueryClient(): QueryClient {
         retry: (failureCount, error) => isApiError(error) && error.isTransient && failureCount < MAX_RETRIES,
       },
       // Creating a booking is not idempotent before M5's Idempotency-Key: never retried automatically.
-      mutations: { retry: false },
+      // F-67 (T-30): 'always' so a change made offline fails at once instead of waiting and replaying on reconnect;
+      // the pages also disable every change while offline.
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
 }

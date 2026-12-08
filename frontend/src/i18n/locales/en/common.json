@@ -54,5 +54,24 @@
     "connected": "Live updates on",
     "reconnecting": "Reconnecting live updates…",
     "disconnected": "Live updates paused, retrying"
+  },
+  "offline": {
+    "banner": "You're offline",
+    "bannerBody": "Bookings you opened on this device are still here, but they may be out of date. Changes, sign-in and search need a connection.",
+    "savedFor": "Showing the bookings saved on this device for {{username}}. Sign in when you're back online to see your current bookings.",
+    "forget": "Remove saved bookings",
+    "forgotten": "Saved bookings were removed from this device.",
+    "savedAt": "Saved on this device {{time}}",
+    "unavailableTitle": "Not saved on this device",
+    "unavailableBody": "This page was not opened on this device before you went offline. Try again when you're back online.",
+    "myBookings": "My saved bookings",
+    "changesUnavailable": "You're offline. Editing and cancelling are unavailable until you reconnect.",
+    "unavailable": "Unavailable offline",
+    "searchUnavailable": "Searching needs a connection. Try again when you're back online.",
+    "searchCached": "You're offline. These results may be out of date, and booking is unavailable.",
+    "signInUnavailable": "Signing in needs a connection. Try again when you're back online.",
+    "updateAvailable": "A new version of the site is available.",
+    "reload": "Reload to update",
+    "bookUnavailableLabel": "Book room {{number}}, unavailable offline"
   }
 }

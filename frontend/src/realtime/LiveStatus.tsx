@@ -1,5 +1,6 @@
 import { Badge } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { useOnline } from '../pwa/online.ts';
 import type { LiveState } from './connection.ts';
 import { useRealtime } from './context.ts';
 import styles from './LiveStatus.module.css';
@@ -19,7 +20,9 @@ const BADGE = {
 export function LiveStatus() {
   const { state } = useRealtime();
   const { t } = useTranslation();
-  if (!state) return null;
+  const online = useOnline();
+  // F-67: offline, the offline banner says it all; "retrying" would only add noise.
+  if (!state || !online) return null;
   return (
     <span className={styles.status} data-state={state}>
       <Badge status={BADGE[state]} text={t(`live.${state}`)} />

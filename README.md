@@ -210,6 +210,8 @@ Every create, change and cancel writes an audit row in the same transaction (F-1
 | `/guest/:id` (`/me` for your own) | Booking history in Upcoming / Past / Cancelled tabs, updated live (F-66) |
 | `/login` | Demo login; the token stays in memory, so a page reload signs you out (ADR 0014) |
 
+**Offline (F-67).** The app is an installable PWA (browser menu: *Install*). After a guest has opened their bookings, they stay readable offline on that device: read-only, with a banner. After a reload offline (which ends the in-memory session) only bookings saved in the last 24 hours are shown; nothing is kept longer than 7 days. Changes, sign-in and search need a connection. Signing out removes the saved bookings (so does **Remove saved bookings** in the offline banner). Staff and admin pages are never saved. The service worker runs in the built image only (`docker compose up`), not in `npm run dev`.
+
 Mobile-first (usable at 360 px), keyboard accessible, every form validated inline, and every data fetch
 shows a loading state. Dates follow the hotel's time zone (D-09). English and Hebrew (F-60): the header button
 switches the whole app, right to left in Hebrew; the choice is remembered on the device, and a Hebrew browser opens in

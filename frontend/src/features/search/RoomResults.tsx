@@ -19,6 +19,8 @@ interface RoomResultsProps {
   /** F-61: whether filters narrowed the result, so the empty state offers to clear them. */
   readonly filtered?: boolean;
   readonly onClearFilters?: () => void;
+  /** F-67: offline, results already loaded stay visible but cannot be booked. */
+  readonly offline?: boolean;
 }
 
 /** Results of the state matrix (UX): skeleton cards, empty state, banner with Retry, or room cards. */
@@ -32,6 +34,7 @@ export function RoomResults({
   onBook,
   filtered = false,
   onClearFilters,
+  offline = false,
 }: RoomResultsProps) {
   const { t } = useTranslation('search');
 
@@ -113,17 +116,23 @@ export function RoomResults({
                 type="primary"
                 block
                 loading={pendingRoomId === room.roomId}
-                disabled={pendingRoomId !== null && pendingRoomId !== room.roomId}
+                disabled={offline || (pendingRoomId !== null && pendingRoomId !== room.roomId)}
                 aria-label={
-                  access === 'signIn'
-                    ? t('room.signInToBookLabel', { number: room.roomNumber })
-                    : t('room.bookLabel', { number: room.roomNumber })
+                  offline
+                    ? t('offline.bookUnavailableLabel', { ns: 'common', number: room.roomNumber })
+                    : access === 'signIn'
+                      ? t('room.signInToBookLabel', { number: room.roomNumber })
+                      : t('room.bookLabel', { number: room.roomNumber })
                 }
                 onClick={() => {
                   onBook(room);
                 }}
               >
-                {access === 'signIn' ? t('room.signInToBook') : t('room.book')}
+                {offline
+                  ? t('offline.unavailable', { ns: 'common' })
+                  : access === 'signIn'
+                    ? t('room.signInToBook')
+                    : t('room.book')}
               </Button>
             )}
           </li>
