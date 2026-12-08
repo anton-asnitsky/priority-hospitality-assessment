@@ -7,6 +7,10 @@
     "signOut": "Sign out",
     "signedInAs": "Signed in as {{username}}"
   },
+  "language": {
+    "label": "Language",
+    "switchTo": "עברית"
+  },
   "loading": "Loading...",
   "notFound": {
     "title": "Page not found",

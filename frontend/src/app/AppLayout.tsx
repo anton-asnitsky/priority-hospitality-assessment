@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '../features/auth/session.ts';
 import styles from './AppLayout.module.css';
+import { LanguageSwitch } from './LanguageSwitch.tsx';
 
 /** Mobile-first shell (R-23): brand, navigation and session controls wrap on narrow screens. */
 export function AppLayout() {
@@ -43,6 +44,7 @@ export function AppLayout() {
                   {t('nav.signIn')}
                 </NavLink>
               )}
+              <LanguageSwitch />
             </Flex>
           </nav>
         </Flex>
