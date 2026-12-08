@@ -69,6 +69,73 @@ internal sealed class StayStore(PricingDbContext db, TimeProvider time) : IStayS
 }
 
 /// <summary>
+/// The <see cref="MemberTier"/> projection, with the same race handling as <see cref="StayStore"/>: an insert race ends
+/// in a unique violation, an update race in a concurrency failure; both are transient, so the consumer retries, re-reads
+/// the row and applies the event only if it still counts.
+/// </summary>
+internal sealed class MemberTierStore(PricingDbContext db, TimeProvider time) : IMemberTierStore
+{
+    public async Task<bool> ApplyAsync(TierChange change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var now = time.GetUtcNow();
+        var member = await db.MemberTiers.SingleOrDefaultAsync(m => m.GuestId == change.GuestId, cancellationToken);
+        if (member is null)
+        {
+            db.MemberTiers.Add(MemberTier.Create(change.GuestId, change.Tier, change.StreamVersion, now));
+        }
+        else if (!member.Apply(change.Tier, change.StreamVersion, now))
+        {
+            return false;
+        }
+
+        return await SaveAsync(cancellationToken);
+    }
+
+    public async Task<bool> EraseAsync(Guid guestId, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var member = await db.MemberTiers.SingleOrDefaultAsync(m => m.GuestId == guestId, cancellationToken);
+        if (member is null)
+        {
+            // A tombstone even without a tier: a tier change still in loyalty's outbox must not create one later.
+            db.MemberTiers.Add(MemberTier.ErasedMember(guestId, now));
+        }
+        else if (!member.Erase(now))
+        {
+            return false;
+        }
+
+        return await SaveAsync(cancellationToken);
+    }
+
+    public Task<string?> FindTierAsync(Guid guestId, CancellationToken cancellationToken) =>
+        db.MemberTiers.AsNoTracking()
+            .Where(m => m.GuestId == guestId && !m.Erased)
+            .Select(m => m.Tier)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    private async Task<bool> SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            db.ChangeTracker.Clear();
+            throw new InvalidOperationException("A concurrent event inserted the same member; retrying.", ex);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            db.ChangeTracker.Clear();
+            throw new InvalidOperationException("A concurrent event updated the same member; retrying.", ex);
+        }
+    }
+}
+
+/// <summary>
 /// Replaces the mirrored inventory in one transaction. If two replicas reload at the same moment, both may insert the
 /// same new <c>RoomId</c>; the loser's transaction rolls back on the primary key and its next scheduled reload succeeds.
 /// That is harmless (the winner wrote the same data), so no lock is taken.

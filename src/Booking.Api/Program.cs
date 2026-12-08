@@ -36,6 +36,8 @@ builder.Services
     .AddMockAuthentication(builder.Configuration, builder.Environment)
     // F-52: client-credentials service tokens for /internal/* (ADR 0014 section 6).
     .AddServiceAuthentication(builder.Configuration, builder.Environment);
+// F-71: booking-api's own token for member prices from pricing-api (used only when PricingService:BaseUrl is set).
+builder.Services.AddSingleton<Booking.Infrastructure.Pricing.IPricingServiceToken, Booking.Api.Internal.PricingServiceToken>();
 
 // F-66: SignalR hub /hubs/bookings; the notifier pushes committed booking changes to it.
 builder.Services.AddRealtime(builder.Configuration);

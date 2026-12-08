@@ -110,6 +110,9 @@ services:
       Pricing__Seasons__0__Enabled: "false"
       Pricing__Seasons__1__Enabled: "false"
       Pricing__Occupancy__Enabled: "false"
+      # F-71: tokens are read only to decide whether guestId counts (member price); the tier rule needs the broker.
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      Pricing__Loyalty__Enabled: "false"
 
   analytics-api:
     enabled: false

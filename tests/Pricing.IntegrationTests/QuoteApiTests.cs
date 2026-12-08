@@ -133,6 +133,9 @@ public sealed class QuoteApiTests(PricingFixture fixture)
     [InlineData("Pricing:BaseRate", "0")]
     [InlineData("Pricing:Seasons:0:Start", "7-1")]
     [InlineData("Pricing:Occupancy:Enabled", "true")]
+    [InlineData("Pricing:Loyalty:Enabled", "true")]
+    [InlineData("Pricing:Loyalty:Tiers:Diamond", "-20")]
+    [InlineData("Pricing:Loyalty:Tiers:Gold", "5")]
     [InlineData("BookingApi:ClientSecret", "dev-only-pricing-client")]
     public void Invalid_settings_stop_startup(string key, string value)
     {

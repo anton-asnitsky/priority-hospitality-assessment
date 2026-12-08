@@ -89,23 +89,36 @@ public sealed class PricingMetrics
     public void Fallback(string reason) => _fallbacks.Add(1, new KeyValuePair<string, object?>("reason", reason));
 }
 
+/// <summary>
+/// booking-api's own token for pricing-api (F-71, ADR 0014 section 6: <c>aud=pricing-api</c>, scope <c>prices.member</c>),
+/// signed with the issuer key. Sent only with a <c>guestId</c>: pricing-api then applies that guest's tier.
+/// </summary>
+public interface IPricingServiceToken
+{
+    /// <summary>A valid bearer token (cached until shortly before it expires).</summary>
+    string GetToken();
+}
+
 /// <summary>A response that parsed but is not a quote for the asked stay (ADR 0008: treated as a failure).</summary>
 public sealed class InvalidPriceQuoteException(string message) : Exception(message);
 
 /// <summary>
 /// Calls pricing-api through the Kiota client generated from <c>docs/api/pricing-api.yaml</c> (D-15). The
-/// <see cref="HttpClient"/> carries the resilience pipeline; no Kiota retry or redirect handler is attached.
+/// <see cref="HttpClient"/> carries the resilience pipeline; no Kiota retry or redirect handler is attached. A quote for
+/// a guest carries <c>guestId</c> and the service token; without a token source the guest is left out (public price).
 /// </summary>
-public sealed class PricingServiceClient(HttpClient http, PricingServiceOptions options, ICorrelationContext? correlation = null)
+public sealed class PricingServiceClient(
+    HttpClient http, PricingServiceOptions options, ICorrelationContext? correlation = null, IPricingServiceToken? token = null)
 {
     /// <summary>Upper bound for one night (sanity check of the response, not a business rule).</summary>
     public const decimal MaxNightlyRate = 10_000m;
 
     public const string Currency = "USD";
 
-    public async Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, CancellationToken cancellationToken)
+    public async Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, Guid? guestId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stay);
+        var member = guestId is { } id && id != Guid.Empty && token is not null ? id : (Guid?)null;
         using var adapter = new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: http)
         {
             BaseUrl = options.BaseAddress().ToString().TrimEnd('/'),
@@ -117,9 +130,15 @@ public sealed class PricingServiceClient(HttpClient http, PricingServiceOptions 
                 request.QueryParameters.RoomType = Enum.Parse<GetRoomTypeQueryParameterType>(roomType.ToString());
                 request.QueryParameters.Checkin = new Date(stay.CheckIn.Year, stay.CheckIn.Month, stay.CheckIn.Day);
                 request.QueryParameters.Checkout = new Date(stay.CheckOut.Year, stay.CheckOut.Month, stay.CheckOut.Day);
-                if (correlation?.CorrelationId is { Length: > 0 } id)
+                if (correlation?.CorrelationId is { Length: > 0 } correlationId)
                 {
-                    request.Headers.Add("X-Correlation-ID", id);
+                    request.Headers.Add("X-Correlation-ID", correlationId);
+                }
+
+                if (member is { } guest)
+                {
+                    request.QueryParameters.GuestId = guest;
+                    request.Headers.Add("Authorization", $"Bearer {token!.GetToken()}");
                 }
             },
             cancellationToken);
@@ -184,12 +203,12 @@ public sealed class PricingServiceClient(HttpClient http, PricingServiceOptions 
 public sealed partial class FallbackPricingProvider(PricingServiceClient client, PricingMetrics metrics, ILogger<FallbackPricingProvider> logger)
     : IPricingProvider
 {
-    public async Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, CancellationToken cancellationToken)
+    public async Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, Guid? guestId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stay);
         try
         {
-            return await client.QuoteAsync(hotelId, roomType, stay, cancellationToken);
+            return await client.QuoteAsync(hotelId, roomType, stay, guestId, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not OutOfMemoryException)
         {

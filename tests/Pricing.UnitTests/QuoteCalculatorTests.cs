@@ -107,6 +107,66 @@ public class QuoteCalculatorTests
         options.Validate().ShouldNotBeEmpty();
     }
 
+    [Theory]
+    [InlineData("Silver", 98)]
+    [InlineData("Gold", 95)]
+    [InlineData("Platinum", 90)]
+    public void A_members_tier_discount_applies_to_every_night(string tier, decimal rate)
+    {
+        var options = Options();
+        options.Loyalty.Enabled = true;
+
+        var quote = QuoteCalculator.Calculate(1, "Deluxe", June29, June29.AddDays(2), options, _ => default, tier);
+
+        quote.Nights.Select(n => n.Rate).ShouldBe([rate, rate]);
+        quote.Nights.ShouldAllBe(n => n.AppliedRules.SequenceEqual(new[] { $"loyalty:{tier}" }));
+        quote.Total.ShouldBe(rate * 2);
+    }
+
+    [Fact]
+    public void The_tier_discount_adds_to_the_other_rules()
+    {
+        var options = Options(summerEnabled: true);
+        options.Loyalty.Enabled = true;
+
+        var quote = QuoteCalculator.Calculate(1, "Deluxe", new(2027, 7, 1), new(2027, 7, 2), options, _ => default, "Gold");
+
+        // +25 % summer and -5 % Gold = +20 %, never 125 * 0.95.
+        quote.Nights.Single().Rate.ShouldBe(120m);
+        quote.Nights.Single().AppliedRules.ShouldBe(["season:summer", "loyalty:Gold"]);
+    }
+
+    [Theory]
+    [InlineData(false, "Gold")]
+    [InlineData(true, null)]
+    [InlineData(true, "Diamond")]
+    [InlineData(true, "gold")]
+    public void Without_the_rule_or_a_known_tier_the_member_pays_the_public_price(bool enabled, string? tier)
+    {
+        var options = Options();
+        options.Loyalty.Enabled = enabled;
+
+        var quote = QuoteCalculator.Calculate(1, "Deluxe", June29, June29.AddDays(1), options, _ => default, tier);
+
+        quote.Nights.Single().Rate.ShouldBe(100m);
+        quote.Nights.Single().AppliedRules.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Tier_percentages_must_be_known_tiers_and_discounts()
+    {
+        new PricingOptions().Loyalty.Tiers.ShouldBe(new Dictionary<string, decimal> { ["Silver"] = -2, ["Gold"] = -5, ["Platinum"] = -10 }, ignoreOrder: true);
+        var unknown = new PricingOptions();
+        unknown.Loyalty.Tiers["Diamond"] = -20;
+        unknown.Validate().ShouldNotBeEmpty();
+        var surcharge = new PricingOptions();
+        surcharge.Loyalty.Tiers["Gold"] = 5;
+        surcharge.Validate().ShouldNotBeEmpty();
+        var tooDeep = new PricingOptions();
+        tooDeep.Loyalty.Tiers["Platinum"] = -91;
+        tooDeep.Validate().ShouldNotBeEmpty();
+    }
+
     [Fact]
     public void The_default_rate_card_is_valid_and_out_of_range_values_are_not()
     {

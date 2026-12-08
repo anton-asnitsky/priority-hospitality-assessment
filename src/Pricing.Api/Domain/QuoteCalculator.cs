@@ -20,19 +20,21 @@ public sealed record Quote(
 
 /// <summary>
 /// The pricing rules (ADR 0008): every night starts at the base rate; each enabled season covering the night and the
-/// occupancy rule (booked share strictly above the threshold) add their percentages, which are summed, never
-/// compounded, so the order of rules does not matter. Rates are rounded to cents (away from zero) per night, and the
+/// occupancy rule (booked share strictly above the threshold) and the member's tier (F-71) add their percentages, which
+/// are summed, never compounded, so the order of rules does not matter. Rates are rounded to cents (away from zero) per night, and the
 /// total is the sum of the rounded nights, so the breakdown always adds up.
 /// </summary>
 public static class QuoteCalculator
 {
     public static Quote Calculate(
-        int hotelId, string roomType, DateOnly checkIn, DateOnly checkOut, PricingOptions options, Func<DateOnly, Occupancy> occupancy)
+        int hotelId, string roomType, DateOnly checkIn, DateOnly checkOut, PricingOptions options, Func<DateOnly, Occupancy> occupancy,
+        string? memberTier = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(occupancy);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(checkOut, checkIn);
 
+        var tierPercent = options.Loyalty.PercentFor(memberTier);
         var nights = new List<NightlyRate>();
         for (var night = checkIn; night < checkOut; night = night.AddDays(1))
         {
@@ -48,6 +50,12 @@ public static class QuoteCalculator
             {
                 rules.Add(OccupancyRule.Name);
                 percent += options.Occupancy.Percent;
+            }
+
+            if (tierPercent is { } discount)
+            {
+                rules.Add($"{LoyaltyRule.Prefix}{memberTier}");
+                percent += discount;
             }
 
             // Never free: a stack of discounts stops at 10 % of the base rate.

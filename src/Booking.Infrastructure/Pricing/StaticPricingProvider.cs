@@ -19,6 +19,6 @@ public sealed class StaticPricingProvider : IPricingProvider
         return new PriceQuote(NightlyRate, NightlyRate * stay.Nights, Currency, source);
     }
 
-    public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, CancellationToken cancellationToken) =>
+    public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, Guid? guestId, CancellationToken cancellationToken) =>
         Task.FromResult(Quote(stay, PriceSource.Static));
 }

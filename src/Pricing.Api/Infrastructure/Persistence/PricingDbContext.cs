@@ -6,13 +6,16 @@ namespace Pricing.Api.Infrastructure.Persistence;
 /// <summary>
 /// Database <c>pricing</c> (services.md 6.2, ADR 0002: one database per service). Migrated by <c>pricing_migrator</c>
 /// (db/scripts/pricing.sql); pricing-api connects as <c>pricing_app</c> with DML grants from the migrations (ADR 0018).
-/// Holds projections only, no personal data: booked stays (no guest id, no amount) and the room inventory.
+/// Holds projections only, no personal data: booked stays (no guest id, no amount), the room inventory and the members'
+/// tiers (a random guest id and a tier, F-71).
 /// </summary>
 public sealed class PricingDbContext(DbContextOptions<PricingDbContext> options) : DbContext(options)
 {
     public DbSet<BookedStay> BookedStays => Set<BookedStay>();
 
     public DbSet<InventoryRoom> RoomInventory => Set<InventoryRoom>();
+
+    public DbSet<MemberTier> MemberTiers => Set<MemberTier>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -52,6 +55,25 @@ public sealed class PricingDbContext(DbContextOptions<PricingDbContext> options)
             entity.Property(r => r.RoomType).HasMaxLength(16);
             entity.Property(r => r.Status).HasMaxLength(16);
             entity.HasIndex(r => new { r.HotelId, r.RoomType });
+        });
+
+        modelBuilder.Entity<MemberTier>(entity =>
+        {
+            entity.ToTable("MemberTiers", table =>
+            {
+                table.HasCheckConstraint("CK_MemberTiers_Tier", "\"Tier\" IS NULL OR \"Tier\" IN ('Silver', 'Gold', 'Platinum')");
+                // Version 0 only for a tombstone written before any tier event.
+                table.HasCheckConstraint("CK_MemberTiers_StreamVersion", "\"StreamVersion\" >= 1 OR (\"Erased\" AND \"StreamVersion\" = 0)");
+                // A tombstone holds no tier (GuestErased).
+                table.HasCheckConstraint("CK_MemberTiers_Erased", "NOT \"Erased\" OR \"Tier\" IS NULL");
+            });
+            entity.HasKey(m => m.GuestId);
+            entity.Property(m => m.GuestId).ValueGeneratedNever();
+            entity.Property(m => m.Tier).HasMaxLength(16);
+            // Optimistic concurrency, as for BookedStays: a tier event and the erasure (separate queues) handled at once
+            // cannot overwrite each other. The UPDATE carries both original values; the loser retries and re-reads.
+            entity.Property(m => m.StreamVersion).IsConcurrencyToken();
+            entity.Property(m => m.Erased).IsConcurrencyToken();
         });
     }
 }

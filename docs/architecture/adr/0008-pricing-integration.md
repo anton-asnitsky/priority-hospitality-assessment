@@ -143,6 +143,19 @@ sequenceDiagram
   reason and our own detail, never the URL or body) plus the metric; circuit opened / closed are logged by the client
   (5232 / 5233). A search result that includes fallback prices is cached like any other (up to 60 s, ADR 0013). `Bookings.PriceSource` is a new column (migration `AddPriceSource`, existing rows `Static`).
 
+## Implementation notes (F-71 part 2)
+
+- `guestId` joined the port: `QuoteAsync(hotelId, roomType, stay, guestId?, ct)`. Create and change pass the booking's
+  guest; search passes none, so search prices stay public and cacheable (ADR 0013) and the booking is charged the
+  member price.
+- The call stays east-west and anonymous unless a guest is named. Then booking-api adds its own token for pricing-api
+  (ADR 0014 section 6 `aud=pricing-api`, here signed by booking-api itself: `sub` `client:booking-api`, scope
+  `prices.member`, 5 minutes, cached); pricing-api validates it against the JWKS and applies the tier from its
+  `MemberTiers` projection (`LoyaltyTierChanged`, `GuestErased`), still with no call to Loyalty. Details:
+  [`../services.md`](../services.md) section 6.2; threats T-67, RR-37, RR-38.
+- A fallback or static quote has no discount (RR-37); the tier percentages live in `Pricing:Loyalty:Tiers` and match
+  loyalty's published benefits (RR-38).
+
 ## Links
 
 - [`../services.md`](../services.md) sections 6.2, 7.1; [ADR 0004](0004-service-decomposition-and-evolution.md)

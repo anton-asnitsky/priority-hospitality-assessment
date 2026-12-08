@@ -58,8 +58,11 @@ public static class PlatformObservability
         "Hotel.*",
     ];
 
-    /// <summary>Request paths whose query string is never recorded (SignalR's <c>access_token</c>, sign-in).</summary>
-    private static readonly string[] QueryFreePaths = ["/api/auth", "/hubs"];
+    /// <summary>
+    /// Request paths whose query string is never recorded (SignalR's <c>access_token</c>, sign-in, and the quote's
+    /// <c>guestId</c> from F-71).
+    /// </summary>
+    private static readonly string[] QueryFreePaths = ["/api/auth", "/hubs", "/api/prices"];
 
     /// <summary>The OTLP endpoint, or null when export is off.</summary>
     public static Uri? OtlpEndpoint(IConfiguration configuration)
@@ -166,7 +169,7 @@ public static class PlatformObservability
                 : LogEventLevel.Information;
         });
 
-    /// <summary>Removes <c>url.query</c> from server spans of sign-in and SignalR routes (ADR 0012 section 3).</summary>
+    /// <summary>Removes <c>url.query</c> from server spans of sign-in, SignalR and quote routes (ADR 0012 section 3).</summary>
     internal static void DropSensitiveQuery(Activity activity, HttpRequest request)
     {
         foreach (var path in QueryFreePaths)

@@ -85,3 +85,38 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208210528_AddMemberTiers') THEN
+    CREATE TABLE "MemberTiers" (
+        "GuestId" uuid NOT NULL,
+        "Tier" character varying(16),
+        "StreamVersion" integer NOT NULL,
+        "Erased" boolean NOT NULL,
+        "UpdatedAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_MemberTiers" PRIMARY KEY ("GuestId"),
+        CONSTRAINT "CK_MemberTiers_Erased" CHECK (NOT "Erased" OR "Tier" IS NULL),
+        CONSTRAINT "CK_MemberTiers_StreamVersion" CHECK ("StreamVersion" >= 1 OR ("Erased" AND "StreamVersion" = 0)),
+        CONSTRAINT "CK_MemberTiers_Tier" CHECK ("Tier" IS NULL OR "Tier" IN ('Silver', 'Gold', 'Platinum'))
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208210528_AddMemberTiers') THEN
+    GRANT SELECT, INSERT, UPDATE ON "MemberTiers" TO pricing_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208210528_AddMemberTiers') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261208210528_AddMemberTiers', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

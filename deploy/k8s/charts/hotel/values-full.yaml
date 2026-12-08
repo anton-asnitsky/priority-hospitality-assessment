@@ -29,6 +29,8 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
       OTEL_TRACES_SAMPLER: parentbased_always_on
       RabbitMq__Host: rabbitmq
+      # F-71: loyalty runs in full mode, so members get their tier discount (PRICING_LOYALTY_RULE in deploy/full.env).
+      Pricing__Loyalty__Enabled: "true"
   analytics-api:
     enabled: true
     env:
