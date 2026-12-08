@@ -9,7 +9,7 @@ the **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 > **Status:** the mandatory scope (M0-M3) is complete; bonus milestones are in progress.
 > Track progress in [ROADMAP.md](ROADMAP.md).
 
-**Contents:** [Quick start](#quick-start) · [Tests](#running-the-tests) · [API](#api-at-a-glance) ·
+**Contents:** [Quick start](#quick-start) · [Deployment options](#choose-a-deployment-option) · [Tests](#running-the-tests) · [API](#api-at-a-glance) ·
 [Frontend](#frontend-pages) · [Documentation](#documentation) · [Project map](#project-map) ·
 [CI](#continuous-integration) · [Development details](#development-details)
 
@@ -120,6 +120,36 @@ The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): *
 `POST /api/auth/token` to try the protected endpoints.
 `docker compose --profile "*" down -v` stops everything and deletes the data.
 
+## Choose a deployment option
+
+Both options run the same images with the same settings and serve the same URLs and demo users. Run one at a time:
+both use ports 3000 and 8080.
+
+| | A - Docker Compose (default) | B - local Kubernetes (F-47, [ADR 0020](docs/architecture/adr/0020-local-kubernetes-with-terragrunt.md)) |
+|---|---|---|
+| Choose it to | check the assessment quickly with only Docker installed | see a production-style deployment: IaC, Helm, probes, Pod Security, NetworkPolicies, generated Secrets |
+| Core stack | `docker compose up -d --build --wait` -> <http://localhost:3000> | `pwsh scripts/k8s.ps1 up` -> <http://localhost:3000> |
+| Full stack | `docker compose --env-file deploy/full.env up -d --build --wait` -> <http://localhost:8080> | `pwsh scripts/k8s.ps1 up -Profile full` -> <http://localhost:8080> |
+| Stop and reset | `docker compose --profile "*" down -v` | `pwsh scripts/k8s.ps1 down` (deletes the kind cluster) |
+| Prerequisites | Docker with Compose v2.20+ | Docker, PowerShell 7, kind 0.33, kubectl 1.37, OpenTofu 1.13, Terragrunt 1.1 (`pwsh scripts/k8s.ps1 tools` checks them and prints install commands) |
+| Memory for Docker | 2 GB core, 4 GB full | 4 GB core, 8 GB full (16 GB laptop recommended) |
+| First start | ~3-5 min (image build) | ~5-8 min (image build, cluster, side-load) |
+
+**Option B in short.** Terragrunt applies four OpenTofu units in order: `cluster` (a one-node kind cluster, ports
+published on `127.0.0.1` only), `platform` (namespaces with Pod Security, default-deny NetworkPolicies that mirror
+the compose networks, and the compose DNS names `db`, `redis`, `rabbitmq`, `mailpit`), `data` (generated passwords
+in one Secret per workload, PostgreSQL, Redis, RabbitMQ, Mailpit) and `apps` (the images compose built, loaded into
+the node, the migrate Jobs as Helm hooks, then the services). Passwords are generated at apply time and live only in
+the cluster and in the OpenTofu state, which is encrypted with a key generated into the git-ignored
+`deploy/k8s/.local/`. Development access is loopback-only while it runs: `pwsh scripts/k8s.ps1 forward db` (5432),
+`api` (5080), `rabbitmq` (15672) or `mailpit` (8025). Details: [deployment view, section 10](docs/architecture/deployment.md#10-deployment-option-b-local-kubernetes-terragruntterraform).
+On Windows clone to a short path without spaces and use `pwsh`, not Windows PowerShell 5.1. Antivirus that inspects TLS on
+loopback (Norton's encrypted-connection scanning, for example) breaks OpenTofu's handshake with its own provider
+processes (`Plugin did not respond ... x509: certificate signed by unknown authority`): exclude `tofu.exe` and the
+clone folder (provider binaries live under `.terragrunt-cache`), or pause that scanning while `up` runs. Never work
+around it by disabling the plugin TLS. If the same antivirus stops `git fetch` writing objects (`unable to write file
+.git/objects/...`), `git -c fetch.unpackLimit=1 fetch` works around it.
+
 ## Running the tests
 
 | What | Command | Needs |
@@ -217,6 +247,12 @@ Every pull request to `main`, every push to `main` and a weekly scheduled run (M
 | `codeql (csharp, javascript-typescript, actions)` | CodeQL `security-extended`; results under the repository's Security tab |
 | `dependency-review` | Pull requests only: fails when a change adds a dependency with a HIGH/CRITICAL advisory |
 | `ci-gate` | Aggregates all jobs; **the only required status check on `main`** |
+
+Deployment option B has its own workflow, [`.github/workflows/k8s.yml`](.github/workflows/k8s.yml), on pull requests
+that touch it, nightly and on demand: `iac-lint` (`tofu fmt`, `terragrunt hcl fmt`, `tofu validate` per unit with the
+committed provider lock files, `helm lint`, `kubeconform`) and `k8s-smoke` (`pwsh scripts/k8s.ps1 up`, then
+`-Profile full` in place, the same `compose-smoke.sh` and `gateway-smoke.sh`, and `scripts/k8s-smoke.sh`: NetworkPolicy
+negative tests such as frontend -> `db:5432` must time out, pod hardening, no dev-only secret, pricing and e-mail).
 
 A stack job is skipped (and counts as passed) until that stack exists, so the
 required check always reports. Run the contract lint locally with

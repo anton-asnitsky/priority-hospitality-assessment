@@ -1,0 +1,103 @@
+{{- if .Values.rabbitmq.enabled }}
+{{- /* compose `rabbitmq` (F-52, ADR 0006): vhost /hotel, one least-privilege user per service rendered by start.sh (T-38). */}}
+{{ include "hotel-data.serviceAccount" "rabbitmq" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-files
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "rabbitmq") | nindent 4 }}
+data:
+  {{- toYaml .Values.rabbitmqFiles | nindent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "rabbitmq") | nindent 4 }}
+spec:
+  selector:
+    {{- include "hotel-data.selector" "rabbitmq" | nindent 4 }}
+  ports:
+    - { name: amqp, port: 5672, targetPort: 5672 }
+    - { name: management, port: 15672, targetPort: 15672 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "rabbitmq") | nindent 4 }}
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hotel-data.selector" "rabbitmq" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hotel-data.labels" (dict "name" "rabbitmq") | nindent 8 }}
+      annotations:
+        checksum/files: {{ toJson .Values.rabbitmqFiles | sha256sum }}
+    spec:
+      serviceAccountName: rabbitmq
+      {{- include "hotel-data.podSecurity" (dict "uid" 100 "gid" 101) | nindent 6 }}
+      containers:
+        - name: rabbitmq
+          image: {{ .Values.images.rabbitmq }}
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/opt/grand-hotel/start.sh"]
+          envFrom:
+            - secretRef:
+                name: rabbitmq-env
+          ports:
+            - { name: amqp, containerPort: 5672 }
+            - { name: management, containerPort: 15672 }
+          {{- include "hotel-data.containerSecurity" . | nindent 10 }}
+          startupProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 36
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.rabbitmq.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/rabbitmq }
+            - { name: files, mountPath: /opt/grand-hotel/start.sh, subPath: start.sh, readOnly: true }
+            - { name: files, mountPath: /etc/rabbitmq/rabbitmq.conf, subPath: rabbitmq.conf, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: run, mountPath: /run/rabbitmq }
+      volumes:
+        - name: files
+          configMap:
+            name: rabbitmq-files
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.rabbitmq.storage }}
+{{- end }}

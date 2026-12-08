@@ -85,7 +85,9 @@ services:
       # is served only when SWAGGER_UI=true (below).
       ASPNETCORE_ENVIRONMENT: Production
       # GSS Encryption Mode=Disable: no Kerberos here, and Npgsql would probe for libgssapi (a non-JSON stderr line).
-      ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking};GSS Encryption Mode=Disable
+      # Maximum Pool Size: below the role's CONNECTION LIMIT (db/init) even with two instances during a rolling update
+      # (booking_app 50 -> 20 per instance; notification_app and pricing_app 20 -> 8 per instance).
+      ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking};Maximum Pool Size=20;GSS Encryption Mode=Disable
       # No key is committed: without JWT_SIGNING_KEY the API generates a random one per start, so
       # demo tokens end with the container (the SPA keeps them in memory anyway).
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
@@ -409,7 +411,7 @@ services:
     image: ghcr.io/${GHCR_OWNER:-local}/notification-worker:${TAG:-dev}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__NotificationDb: Host=db;Port=5432;Database=notification;Username=notification_app;Password=${NOTIFICATION_DB_PASSWORD:-dev-only-notification};GSS Encryption Mode=Disable
+      ConnectionStrings__NotificationDb: Host=db;Port=5432;Database=notification;Username=notification_app;Password=${NOTIFICATION_DB_PASSWORD:-dev-only-notification};Maximum Pool Size=8;GSS Encryption Mode=Disable
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: notification
       RabbitMq__Password: ${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}
@@ -507,7 +509,7 @@ services:
     image: ghcr.io/${GHCR_OWNER:-local}/pricing-api:${TAG:-dev}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__PricingDb: Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${PRICING_DB_PASSWORD:-dev-only-pricing};GSS Encryption Mode=Disable
+      ConnectionStrings__PricingDb: Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${PRICING_DB_PASSWORD:-dev-only-pricing};Maximum Pool Size=8;GSS Encryption Mode=Disable
       # Occupancy projection from booking events: only with the broker (profiles messaging / full).
       RabbitMq__Host: ${RABBITMQ_HOST:-}
       RabbitMq__Username: pricing

@@ -1,0 +1,38 @@
+# Namespaces (created by the platform unit).
+namespaces:
+  apps: hotel
+  data: hotel-data
+
+# Workloads reachable from outside the cluster through their NodePort (compose: published ports on `edge`).
+# kube-proxy SNATs NodePort traffic to the node, so the source is not a pod: any source, this port only.
+nodePort:
+  - app: frontend
+    port: 8080
+  - app: gateway
+    port: 8080
+
+# Allowed pod-to-pod flows (app.kubernetes.io/name), each rendered as an egress rule on the client and an ingress rule
+# on the server. Everything else is denied in both directions. Rows mirror compose's `edge` and `internal` networks.
+flows:
+  # edge
+  - { from: frontend, to: booking-api, port: 8080 }            # core mode: nginx /api -> booking-api
+  - { from: frontend, to: gateway, port: 8080 }                # full mode: nginx /api -> gateway (deploy/full.env)
+  - { from: gateway, to: frontend, port: 8080 }
+  - { from: gateway, to: booking-api, port: 8080 }             # /api/** and the JWKS
+  - { from: gateway, to: pricing-api, port: 8080 }             # /api/prices/*
+  # internal, east-west
+  - { from: booking-api, to: pricing-api, port: 8080 }         # direct quote (ADR 0008)
+  - { from: notification-worker, to: booking-api, port: 8080 } # /internal/* with a service token (ADR 0014)
+  - { from: pricing-api, to: booking-api, port: 8080 }         # /internal/rooms
+  # internal, data stores in hotel-data
+  - { from: migrate, to: postgres, port: 5432, toData: true }
+  - { from: notification-migrate, to: postgres, port: 5432, toData: true }
+  - { from: pricing-migrate, to: postgres, port: 5432, toData: true }
+  - { from: booking-api, to: postgres, port: 5432, toData: true }
+  - { from: notification-worker, to: postgres, port: 5432, toData: true }
+  - { from: pricing-api, to: postgres, port: 5432, toData: true }
+  - { from: booking-api, to: redis, port: 6379, toData: true }
+  - { from: booking-api, to: rabbitmq, port: 5672, toData: true }
+  - { from: notification-worker, to: rabbitmq, port: 5672, toData: true }
+  - { from: pricing-api, to: rabbitmq, port: 5672, toData: true }
+  - { from: notification-worker, to: mailpit, port: 1025, toData: true }

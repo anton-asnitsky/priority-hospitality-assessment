@@ -1,0 +1,100 @@
+{{- /* One ServiceAccount (no token, no RBAC), Deployment and Service per enabled service. */}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $labels := dict "name" $name "zone" $svc.zone }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hotel.labels" $labels | nindent 4 }}
+automountServiceAccountToken: false
+{{- if ne $svc.service "none" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hotel.labels" $labels | nindent 4 }}
+spec:
+  type: {{ $svc.service }}
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+      {{- if eq $svc.service "NodePort" }}
+      nodePort: {{ $svc.nodePort }}
+      {{- end }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hotel.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "hotel.labels" $labels | nindent 8 }}
+      annotations:
+        hotel.io/image-id: {{ get $.Values.imageIds $name | default "" | quote }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- include "hotel.podSecurity" (merge (dict "dataNamespace" $.Values.dataNamespace) $svc) | nindent 6 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "hotel.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          env:
+            {{- range $key, $value := $svc.env }}
+            - name: {{ $key }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+          {{- if $svc.secretEnv }}
+          envFrom:
+            - secretRef:
+                name: {{ $name }}-env
+          {{- end }}
+          {{- include "hotel.containerSecurity" . | nindent 10 }}
+          # Compose health contract (deployment.md 2.5): startup replaces start_period.
+          startupProbe:
+            httpGet: { path: {{ $svc.probes.live }}, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: {{ $svc.probes.live }}, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: { path: {{ $svc.probes.ready }}, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          volumeMounts:
+            {{- range $i, $path := ($svc.writable | default (list "/tmp")) }}
+            - name: writable-{{ $i }}
+              mountPath: {{ $path }}
+            {{- end }}
+      volumes:
+        {{- range $i, $path := ($svc.writable | default (list "/tmp")) }}
+        - name: writable-{{ $i }}
+          emptyDir: {}
+        {{- end }}
+{{- end }}
+{{- end }}

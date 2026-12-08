@@ -1,0 +1,90 @@
+{{- /* compose `migrate`, `notification-migrate`, `pricing-migrate`: psql applies the idempotent script generated from
+       the EF Core migrations as the DDL owner (ADR 0018 rule 8). Hooks run in weight order and Helm waits for each Job;
+       a failed Job fails the release. */}}
+{{- $enabled := false }}
+{{- range $name, $m := .Values.migrations }}{{ if $m.enabled }}{{ $enabled = true }}{{ end }}{{ end }}
+{{- if $enabled }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: migrate
+  labels:
+    {{- include "hotel.labels" (dict "name" "migrate" "zone" "internal") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: migrate-scripts
+  labels:
+    {{- include "hotel.labels" (dict "name" "migrate" "zone" "internal") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  {{- toYaml .Values.sqlScripts | nindent 2 }}
+{{- end }}
+{{- range $name, $m := .Values.migrations }}
+{{- if $m.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hotel.labels" (dict "name" $name "zone" "internal") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  # A repeated SQL error fails the Job well inside the 600 s Helm timeout (2 retries, 5 min deadline), so it surfaces as
+  # "Job failed" and not as a timeout. The finished Job (and its log) stays until the next apply replaces it.
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        {{- include "hotel.labels" (dict "name" $name "zone" "internal") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: migrate
+      {{- include "hotel.podSecurity" (dict "uid" 70 "dataNamespace" $.Values.dataNamespace) | nindent 6 }}
+      containers:
+        - name: psql
+          image: {{ $.Values.migrateImage }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - psql
+            - --host=db
+            - --username={{ $m.user }}
+            - --dbname={{ $m.database }}
+            - --no-psqlrc
+            - --quiet
+            - --set=ON_ERROR_STOP=1
+            - --file=/scripts/{{ $m.script }}
+          envFrom:
+            - secretRef:
+                name: {{ $name }}-env
+          {{- include "hotel.containerSecurity" . | nindent 10 }}
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: scripts
+          configMap:
+            name: migrate-scripts
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: {}
+{{- end }}
+{{- end }}

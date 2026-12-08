@@ -1,0 +1,11 @@
+# F-47: local-only artifacts of option B (ADR 0020, threat model T-58). Never commit these:
+#   .local/state.key   passphrase of the state encryption
+#   .local/state/      encrypted OpenTofu state (holds the generated passwords)
+#   .local/kubeconfig  admin credentials of the kind cluster
+.local/
+.terragrunt-cache/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars

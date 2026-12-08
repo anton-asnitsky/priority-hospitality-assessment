@@ -1,0 +1,151 @@
+# F-47 (ADR 0020): core mode = `docker compose up`. values-full.yaml = `docker compose --env-file deploy/full.env up`.
+# Env names and values are the compose ones (compose.yaml defaults); secrets come from the per-workload Secrets the
+# data unit generates (<name>-env). Deviations from compose, all configuration only (deployment.md 10.5):
+#   - ForwardedHeaders__KnownProxies__* are not set: pods have no fixed addresses, and NodePort traffic reaches the
+#     pods SNATed to the node anyway, so there is no browser address to forward. Every request is limited as one
+#     client, as compose port 5080 is.
+#   - ServiceAuth__AllowDemoClientSecret / BookingApi__AllowDemoClientSecret are false: the client secrets are
+#     generated, never the published dev-only ones (RR-19 does not apply).
+
+image:
+  # ghcr.io/${GHCR_OWNER:-local}/<service>:${TAG:-dev}, as compose tags them.
+  registry: ghcr.io/local
+  tag: dev
+  # Never: the images are side-loaded into the node by the apps unit. A missing image fails (ErrImageNeverPull)
+  # instead of being pulled from a registry namespace the project does not control (threat model T-59).
+  pullPolicy: Never
+
+# Docker image IDs of the side-loaded images (set by the apps unit): a rebuilt :dev rolls the pods.
+imageIds: {}
+
+# The namespace of the data stores, searched for the compose names db, redis, rabbitmq, mailpit.
+dataNamespace: hotel-data
+
+# The PostgreSQL client image for the migrate Jobs (compose: the postgres image, user 70).
+migrateImage: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+
+# db/scripts/*.sql, passed in by the apps unit (the files compose mounts into /scripts).
+sqlScripts: {}
+
+services:
+  booking-api:
+    enabled: true
+    zone: internal
+    port: 8080
+    service: ClusterIP
+    secretEnv: true
+    uid: 1654
+    probes: { live: /health/live, ready: /health/ready }
+    resources:
+      requests: { cpu: 500m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__SigningKey: ""
+      Jwt__GenerateEphemeralKey: "true"
+      Hotel__TimeZone: Asia/Jerusalem
+      ApiDocs__Enabled: "false"
+      RabbitMq__Host: ""
+      RabbitMq__Username: booking
+      PricingService__BaseUrl: ""
+      ServiceAuth__Clients__notification__Scopes__0: guests.contact
+      ServiceAuth__Clients__pricing__Scopes__0: rooms.read
+      ServiceAuth__AllowDemoClientSecret: "false"
+
+  frontend:
+    enabled: true
+    zone: edge
+    port: 8080
+    service: NodePort
+    nodePort: 30300
+    secretEnv: false
+    uid: 101
+    probes: { live: /healthz, ready: /healthz }
+    # nginx writes its pid/cache and the config rendered from the template (compose tmpfs).
+    writable: [/tmp, /etc/nginx/conf.d]
+    resources:
+      requests: { cpu: 125m, memory: 32Mi }
+      limits: { cpu: 250m, memory: 64Mi }
+    env:
+      HOTEL_TIME_ZONE: Asia/Jerusalem
+      API_UPSTREAM: http://booking-api:8080
+
+  gateway:
+    enabled: false
+    zone: edge
+    port: 8080
+    service: NodePort
+    nodePort: 30800
+    secretEnv: false
+    uid: 1654
+    # No downstreams in its readiness (ADR 0010).
+    probes: { live: /health/live, ready: /health/live }
+    resources:
+      requests: { cpu: 250m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      Cors__AllowedOrigins__0: ""
+
+  pricing-api:
+    enabled: false
+    zone: internal
+    port: 8080
+    service: ClusterIP
+    secretEnv: true
+    uid: 1654
+    probes: { live: /health/live, ready: /health/ready }
+    resources:
+      requests: { cpu: 250m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      RabbitMq__Host: ""
+      RabbitMq__Username: pricing
+      BookingApi__BaseUrl: http://booking-api:8080
+      BookingApi__ClientId: pricing
+      BookingApi__AllowDemoClientSecret: "false"
+      Pricing__Seasons__0__Enabled: "false"
+      Pricing__Seasons__1__Enabled: "false"
+      Pricing__Occupancy__Enabled: "false"
+
+  notification-worker:
+    enabled: false
+    zone: internal
+    port: 8080
+    service: none  # health endpoints only, for the probes
+    secretEnv: true
+    uid: 1654
+    probes: { live: /health/live, ready: /health/ready }
+    resources:
+      requests: { cpu: 250m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Username: notification
+      BookingApi__BaseUrl: http://booking-api:8080
+      BookingApi__ClientId: notification
+      BookingApi__AllowDemoClientSecret: "false"
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+
+# One-shot schema Jobs (compose `migrate`, `notification-migrate`, `pricing-migrate`): Helm pre-install/pre-upgrade
+# hooks, so the release fails (and rolls back) unless the schema is applied before any service starts.
+migrations:
+  migrate:
+    enabled: true
+    user: booking_migrator
+    database: booking
+    script: booking.sql
+  notification-migrate:
+    enabled: false
+    user: notification_migrator
+    database: notification
+    script: notification.sql
+  pricing-migrate:
+    enabled: false
+    user: pricing_migrator
+    database: pricing
+    script: pricing.sql

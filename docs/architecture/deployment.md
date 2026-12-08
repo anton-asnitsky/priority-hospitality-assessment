@@ -893,6 +893,44 @@ GitHub-hosted standard runners are free for public repositories, so the cost is 
 
 Both paths expose the same URLs (`http://localhost:3000` core, `http://localhost:8080` full), the same demo users and produce the same telemetry files. Run one at a time.
 
+### 10.11 As built (F-47, 2026-12-08)
+
+The design above is implemented in `deploy/k8s/`, `scripts/k8s.ps1` and `.github/workflows/k8s.yml`. Where the build
+differs from the design, the difference and its reason:
+
+| Design | As built | Why |
+|--------|----------|-----|
+| NetworkPolicies rendered by `hotel-lib` inside the `hotel` release | A separate `hotel-network` chart installed by the `platform` unit renders default-deny, DNS egress and one egress + one ingress policy per allowed flow (`charts/hotel-network/values.yaml` lists the flows) | The migrate Jobs are pre-install hooks: they run before any regular resource of the `hotel` release exists, so their allow rules must already be in place |
+| `ExternalName` Services `db`, `redis`, `rabbitmq`, `mailpit` in `hotel` | The data Services carry the compose names in `hotel-data` (`db` is the PostgreSQL Service), and every `hotel` pod has `hotel-data.svc.cluster.local` as an extra DNS search domain (`dnsConfig`) | Same strings (`Host=db`, `redis:6379`) with one object type less; Trivy rejects `ExternalName` (KSV-0108, CVE-2020-8554) and no exception is needed |
+| Library chart `hotel-lib` | Each chart has a small `_helpers.tpl`; one template renders every application Deployment, Service and ServiceAccount from `services.*` values | Three charts with ~30 lines of shared helpers do not justify a chart dependency and a `Chart.lock` |
+| `notification-db-init`, `pricing-db-init` one-shots | Not deployed. All three `db/init` scripts run on the new PostgreSQL volume, with every password from the generated `postgres-env` Secret | The one-shots exist in compose for volumes created before F-52/F-53 and for passwords changed in `.env`; neither happens here (generated passwords are stable in the state), and the superuser password stays in `hotel-data` |
+| State under `live/local/.state/` | `deploy/k8s/.local/state/<unit>.tfstate`, next to `state.key` and `kubeconfig` | One git-ignored folder holds everything local; `down` removes state and kubeconfig, keeps the key |
+| Profiles core, full, observability, `-Enable <profile>` | `core` and `full` (`HOTEL_PROFILE`, `-Profile`) | Compose's partial profiles are development aids; option B shows the two reviewer modes |
+| `observability` unit, `-Datadog`, `-Viewer`, optional Envoy Gateway edge unit | Not built yet | The collector does not exist in compose before F-64 (rule 6 of ADR 0020: option B follows `main`); F-64 brings the unit and its NetworkPolicy rows. Envoy Gateway stays optional and unbuilt |
+| `ForwardedHeaders__KnownProxies__0/1` (compose fixed IPs) | Not set | Pods have no fixed address, and NodePort traffic is SNATed to the node, so there is no browser address to forward. Each entry port is limited as one client, as compose port 5080 is. No code change |
+| `ServiceAuth__AllowDemoClientSecret` / `BookingApi__AllowDemoClientSecret` = `true` (RR-19) | `false` | The client secrets are generated (`random_password`), booking-api gets only their SHA-256; the published dev-only secrets are never used |
+| Images side-loaded by the `apps` unit | `terraform_data` runs `kind load docker-image` when an image ID changes (`HOTEL_IMAGE_IDS` from `k8s.ps1`); the ID is also a pod annotation, so a rebuilt `:dev` rolls the pods | - |
+
+Review outcomes recorded here (DBA and security review of PR 106):
+
+- **Migrations and rollback.** The migrate hook Jobs run before every upgrade (`backoffLimit: 2`, `activeDeadlineSeconds: 300`, so a failing script surfaces as "Job failed" inside the 600 s Helm timeout). `atomic` rolls back the pods, never the schema: an upgrade whose rollout fails leaves the previous pods on the newer schema, which is safe only because migrations are additive (expand/contract). Nothing runs `Down()`.
+- **`db/init` runs once per volume.** A new init script (F-68/F-71 bring `04-*`) or a changed password needs `pwsh scripts/k8s.ps1 down` then `up` locally; a long-lived cluster would need a post-install superuser Job running the idempotent scripts. PostgreSQL stops with a fast shutdown (`preStop: pg_ctl -m fast`, grace 60 s), the equivalent of compose's `STOPSIGNAL SIGINT`; readiness uses TCP so it stays false while the temporary initdb server runs.
+- **Secrets in state.** The passwords stay in the (encrypted) state: booking-api needs the SHA-256 of each client secret computed from the generated value, and ephemeral `random_password` values cannot feed a derived Secret value that must persist, so write-only attributes were evaluated and not adopted. Terraform as the binary fails closed (it cannot parse the generated `encryption` block); an empty or short key fails too (PBKDF2 needs 16+ characters). On Windows `k8s.ps1` restricts `state.key` to the current user (`icacls`), elsewhere `chmod 600`.
+- **Images.** Third-party images are pinned by digest in `versions.hcl` (compose keeps the tags); the side-loaded application images use `imagePullPolicy: Never`, and a re-created cluster (new API endpoint) loads them again. `versions.hcl`, the tool checksums in `scripts/ci/install-k8s-tools.sh` and the lock files are bumped by hand (no Dependabot ecosystem covers them); the Helm CLI in CI comes from the runner image and is used only for `lint`/`template`.
+- **NodePort ingress.** `ingress-frontend-nodeport` / `ingress-gateway-nodeport` accept any source on 8080: the node's address range differs between Docker Desktop and Linux, and pods in namespaces without default-deny (kube-system, local-path-storage) reaching the SPA is the same exposure the loopback port already gives.
+- **ServiceAccounts.** Each workload has its own ServiceAccount without a token; the namespaces' `default` ServiceAccounts mount none either. iac-lint checks every rendered pod template (hook Jobs included); k8s-smoke checks the running pods and that no ServiceAccount can read Secrets, ConfigMaps or Pods.
+
+Data-store pods meet `restricted` too (non-root UIDs of the images, read-only root file system with `emptyDir` for
+the sockets and temp files, no capabilities, no token) although `hotel-data` only enforces `baseline`.
+
+**Windows spike (Anton's machine, 2026-12-08): passed.** `up -Profile full` in 2 min 31 s from the build cache; the
+idempotent re-apply (`HOTEL_SKIP_BUILD=true`) in 11.5 s with no changes in all four units. compose-smoke 15/15 on
+:3000 and on :8080, gateway-smoke 7/7, k8s-smoke (11 NetworkPolicy flows, 9/9 pods hardened) and Playwright 3/3
+passed; `down` removed the cluster. Clone on `D:\`, `core.autocrlf=true` (`.gitattributes` keeps `*.sh` LF),
+`state.key` restricted to the user. Findings: Norton 360 HTTPS Scanning breaks OpenTofu's plugin handshake (pause it
+or exclude `tofu.exe` and the clone; README), and Windows `jq.exe` writes CRLF, so the smoke scripts call `jq -b`
+when it is available.
+
 ## 11. Traceability
 
 | Requirement / feature | Where satisfied in this design |
