@@ -48,14 +48,18 @@ public sealed class FakeUpstream : IAsyncDisposable
             return Results.Text(upstream.Jwks(), "application/json");
         });
         app.MapGet("/health/ready", () => Results.Text("Healthy"));
-        app.Map("/api/{**rest}", (HttpContext context) =>
+        IResult Record(HttpContext context)
         {
             upstream.Received.Enqueue(new ReceivedRequest(
                 context.Request.Method,
                 context.Request.Path + context.Request.QueryString,
                 context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase)));
             return Results.Json(new { ok = true });
-        });
+        }
+
+        app.Map("/api/{**rest}", Record);
+        // F-66: the SignalR hub's negotiate and connect requests.
+        app.Map("/hubs/{**rest}", Record);
         app.MapFallback((HttpContext context) =>
         {
             context.Response.Headers.ContentSecurityPolicy = SpaCsp;

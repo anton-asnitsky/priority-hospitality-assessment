@@ -10,6 +10,7 @@ using Booking.Infrastructure.EventStore;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.ReadModels;
+using Booking.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using BookingEntity = Booking.Domain.Bookings.Booking;
@@ -22,12 +23,18 @@ namespace Booking.Infrastructure.Auditing;
 /// <see cref="AuditLogEntry"/> (linked by <c>EventId</c>), so the change, its events and its audit rows commit or roll
 /// back together. Events are cleared once recorded: the rows stay Added, so a retried save (deadlock retry) writes
 /// them once. F-52: with messaging on, the same events become outbox rows with the same event id and stream version.
+/// F-66: with messaging off, the committed changes are pushed in-process once the save has succeeded (with messaging on
+/// booking-api pushes them from its own <c>booking.realtime-push</c> queue instead, so this notifier is not given).
 /// </summary>
 public sealed class AuditInterceptor(
     ICurrentUser? currentUser,
     ICorrelationContext? correlation = null,
-    OutboxWriter? outbox = null) : SaveChangesInterceptor
+    OutboxWriter? outbox = null,
+    IBookingChangeNotifier? notifier = null) : SaveChangesInterceptor, IDbTransactionInterceptor
 {
+    /// <summary>Recorded but not yet committed; kept across a retried save, pushed after the one that succeeds.</summary>
+    private readonly List<BookingChange> _unpushed = [];
+
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         ArgumentNullException.ThrowIfNull(eventData);
@@ -35,9 +42,64 @@ public sealed class AuditInterceptor(
         {
             var pending = RecordAsync(context, sync: true, CancellationToken.None).AsTask().GetAwaiter().GetResult();
             outbox?.Enqueue(context, pending);
+            Remember(pending);
         }
 
         return base.SavingChanges(eventData, result);
+    }
+
+    public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
+    {
+        ArgumentNullException.ThrowIfNull(eventData);
+        if (eventData.Context?.Database.CurrentTransaction is null)
+        {
+            PushAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        return base.SavedChanges(eventData, result);
+    }
+
+    public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(eventData);
+        // Inside an explicit transaction (BookingStore: room advisory locks) the change is not committed yet: the push
+        // waits for TransactionCommitted, so a client never re-reads, or hears about, an uncommitted change.
+        if (eventData.Context?.Database.CurrentTransaction is null)
+        {
+            // Committed: the request's token no longer matters to a best-effort push.
+            await PushAsync(CancellationToken.None);
+        }
+
+        return await base.SavedChangesAsync(eventData, result, cancellationToken);
+    }
+
+    public void TransactionCommitted(System.Data.Common.DbTransaction transaction, TransactionEndEventData eventData) =>
+        PushAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+    public Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default) =>
+        PushAsync(CancellationToken.None);
+
+    // A rolled-back attempt keeps its changes: the store retries the save (deadlock), and the events were recorded
+    // once, so they are pushed after the attempt that commits. If none does, they go with the request's scope.
+
+    private void Remember(List<PendingEvents> pending)
+    {
+        if (notifier is not null)
+        {
+            _unpushed.AddRange(BookingChanges.From(pending));
+        }
+    }
+
+    private async Task PushAsync(CancellationToken cancellationToken)
+    {
+        if (notifier is null || _unpushed.Count == 0)
+        {
+            return;
+        }
+
+        BookingChange[] changes = [.. _unpushed];
+        _unpushed.Clear();
+        await notifier.NotifyAsync(changes, cancellationToken);
     }
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -54,6 +116,8 @@ public sealed class AuditInterceptor(
                 // F-52: the integration events join the same transaction as the change and its audit rows (ADR 0006).
                 await outbox.EnqueueAsync(context, pending, cancellationToken);
             }
+
+            Remember(pending);
         }
 
         return await base.SavingChangesAsync(eventData, result, cancellationToken);

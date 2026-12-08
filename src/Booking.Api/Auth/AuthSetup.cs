@@ -81,6 +81,19 @@ public static class AuthSetup
                 };
                 bearer.Events = new JwtBearerEvents
                 {
+                    // F-66 (ADR 0014 section 5, RR-08): a browser WebSocket cannot send headers, so the SignalR client
+                    // passes the token as `access_token`. Accepted on the hub path only, never for the REST API.
+                    OnMessageReceived = context =>
+                    {
+                        if (context.HttpContext.Request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+                            && string.IsNullOrEmpty(context.HttpContext.Request.Headers.Authorization)
+                            && context.Request.Query["access_token"] is [{ Length: > 0 } token])
+                        {
+                            context.Token = token;
+                        }
+
+                        return Task.CompletedTask;
+                    },
                     OnChallenge = async context =>
                     {
                         // Keep the WWW-Authenticate header, answer with ProblemDetails instead of an empty body.

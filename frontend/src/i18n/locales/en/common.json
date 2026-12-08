@@ -47,5 +47,11 @@
     "Deluxe": "Deluxe",
     "Suite": "Suite",
     "other": "Room"
+  },
+  "live": {
+    "connecting": "Connecting to live updates…",
+    "connected": "Live updates on",
+    "reconnecting": "Reconnecting live updates…",
+    "disconnected": "Live updates paused, retrying"
   }
 }

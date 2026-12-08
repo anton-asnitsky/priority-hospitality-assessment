@@ -12,10 +12,12 @@ import styles from './BookingPage.module.css';
 interface CancelBookingSectionProps {
   readonly booking: Booking;
   readonly onCancelled: () => void;
+  /** Called when the guest confirms, before the request (F-66: the push about it is this page's own change). */
+  readonly onStarted?: () => void;
 }
 
 /** **Cancel booking** behind a confirmation dialog; DELETE answers 204, so the booking is reloaded afterwards. */
-export function CancelBookingSection({ booking, onCancelled }: CancelBookingSectionProps) {
+export function CancelBookingSection({ booking, onCancelled, onStarted }: CancelBookingSectionProps) {
   const { t } = useTranslation('booking');
   const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
@@ -65,6 +67,7 @@ export function CancelBookingSection({ booking, onCancelled }: CancelBookingSect
         okButtonProps={{ danger: true }}
         confirmLoading={cancel.isPending}
         onOk={() => {
+          onStarted?.();
           cancel.mutate({ id: booking.id });
         }}
         onCancel={() => {

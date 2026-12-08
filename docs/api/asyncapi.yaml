@@ -571,9 +571,12 @@ channels:
     title: Queue booking.realtime-push
     description: |
       Single competing-consumer queue inside booking-api (M6, F-66). The instance
-      that receives an event pushes `BookingStatusChanged` to the SignalR hub; the
-      SignalR Redis backplane fans it out to every instance. Server push only
-      invalidates client caches (ADR 0009).
+      that receives an event pushes `BookingStatusChanged` to the SignalR hub.
+      As built, booking-api runs one replica (compose and option B), so no
+      backplane is configured; a second replica needs the SignalR Redis backplane
+      first (threat model RR-24). With messaging off (the core stack) booking-api
+      pushes in process after the commit instead. Server push only invalidates
+      client caches (ADR 0009).
     messages:
       BookingCreatedV1:
         $ref: '#/components/messages/BookingCreatedV1'

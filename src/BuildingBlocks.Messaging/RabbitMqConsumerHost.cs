@@ -124,7 +124,7 @@ public sealed partial class RabbitMqConsumerHost(
             {
                 await StartAsync(settings, channelLost, stoppingToken);
                 status.Started();
-                LogConsuming(logger, topology.Consumer, topology.Queues.Count);
+                LogConsuming(logger, topology.Consumer, topology.QueueCount);
                 // Connection failures are recovered by the client (consumers included); a channel the broker closed
                 // (e.g. a protocol error) is not, so that starts over here.
                 await channelLost.Task.WaitAsync(stoppingToken);
@@ -176,7 +176,8 @@ public sealed partial class RabbitMqConsumerHost(
             return Task.CompletedTask;
         };
 
-        foreach (var queue in topology.Queues)
+        // A queue bound to several routing keys (booking.realtime-push, F-66) is listed once per binding but consumed once.
+        foreach (var queue in topology.ConsumedQueues)
         {
             var consumer = new AsyncEventingBasicConsumer(consumeChannel);
             consumer.ReceivedAsync += (_, delivery) => OnReceivedAsync(consumeChannel, queue, delivery, cancellationToken);

@@ -51,5 +51,9 @@
   },
   "loadFailed": "We could not load this booking.",
   "retry": "Retry",
-  "searchRooms": "Search for a room"
+  "searchRooms": "Search for a room",
+  "live": {
+    "updated": "This booking was updated elsewhere. You're seeing the latest details.",
+    "cancelled": "This booking was cancelled elsewhere. It can no longer be changed."
+  }
 }

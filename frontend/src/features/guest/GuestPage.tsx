@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Alert, Button, Empty, Result, Skeleton, Tabs } from 'antd';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { getGuestBookings } from '../../api/generated/guests/guests.ts';
@@ -12,9 +12,14 @@ import { formatMoney, formatStayDate, roomTypeLabel } from '../../shared/lib/for
 import { hotelToday } from '../../shared/lib/hotelTime.ts';
 import { isUuid } from '../../shared/lib/ids.ts';
 import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
+import { useRealtime } from '../../realtime/context.ts';
+import { LiveStatus } from '../../realtime/LiveStatus.tsx';
 import { useAuth } from '../auth/session.ts';
 import styles from './GuestPage.module.css';
 import { groupHistory, type HistoryGroup } from './history.ts';
+
+/** How long a live-update notice stays (F-66). */
+const NOTICE_MS = 8_000;
 
 /** The API's largest page: one request covers almost every guest; more pages load on demand. */
 const PAGE_SIZE = 100;
@@ -53,6 +58,7 @@ export function GuestPage() {
   const bookings = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
   const history = useMemo(() => groupHistory(bookings, today), [bookings, today]);
   const total = query.data?.pages[0]?.totalCount ?? 0;
+  const liveNotice = useLiveNotice(bookings);
 
   if (!validId || query.error?.status === 404) return <GuestProblem kind="notFound" />;
   if (query.error?.status === 403) return <GuestProblem kind="forbidden" />;
@@ -62,6 +68,10 @@ export function GuestPage() {
     <header className={styles.header}>
       <h1 className={styles.title}>{ownName ? t('titleOwn', { username: ownName }) : t('titleStaff')}</h1>
       <p className={styles.subtitle}>{ownName ? t('subtitle') : t('subtitleStaff', { id })}</p>
+      <LiveStatus />
+      <p aria-live="polite" className={styles.notice}>
+        {liveNotice}
+      </p>
     </header>
   );
 
@@ -145,6 +155,37 @@ export function GuestPage() {
       )}
     </div>
   );
+}
+
+/**
+ * F-66: the provider re-reads the history on every push; this says so when a listed booking changed. Pushes about
+ * other guests' bookings (staff see the whole hotel) and new bookings are not announced.
+ */
+function useLiveNotice(bookings: readonly Booking[]): string {
+  const { t } = useTranslation('guest');
+  const { subscribe } = useRealtime();
+  const [notice, setNotice] = useState('');
+  const listed = useRef(bookings);
+  useEffect(() => {
+    listed.current = bookings;
+  }, [bookings]);
+  useEffect(
+    () =>
+      subscribe((change) => {
+        const booking = listed.current.find((item) => item.id === change.bookingId);
+        if (!booking) return;
+        const text = t(change.status === 'Cancelled' ? 'live.cancelled' : 'live.updated', {
+          number: booking.roomNumber,
+        });
+        setNotice(text);
+        // Cleared again, so the text does not go stale and the next change is announced afresh.
+        window.setTimeout(() => {
+          setNotice((current) => (current === text ? '' : current));
+        }, NOTICE_MS);
+      }),
+    [subscribe, t],
+  );
+  return notice;
 }
 
 function BookingList({ bookings, empty }: { readonly bookings: readonly Booking[]; readonly empty: string }) {

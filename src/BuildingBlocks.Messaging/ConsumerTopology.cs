@@ -42,12 +42,19 @@ public sealed class ConsumerTopology
 
         Consumer = consumer;
         Queues = queues;
+        ConsumedQueues = [.. queues.DistinctBy(queue => queue.Name, StringComparer.Ordinal)];
         DelayTiers = delayTiers ?? DefaultDelayTiers;
     }
 
     public string Consumer { get; }
 
+    /// <summary>One entry per binding; a queue bound to several routing keys appears once per key.</summary>
     public IReadOnlyList<WorkQueueBinding> Queues { get; }
+
+    /// <summary>Each queue once, as the host consumes them (F-66: <c>booking.realtime-push</c> has three bindings).</summary>
+    public IReadOnlyList<WorkQueueBinding> ConsumedQueues { get; }
+
+    public int QueueCount => ConsumedQueues.Count;
 
     public IReadOnlyList<DelayTier> DelayTiers { get; }
 
@@ -101,11 +108,15 @@ public sealed class ConsumerTopology
             await channel.QueueBindAsync(name, name, string.Empty, cancellationToken: cancellationToken);
         }
 
-        foreach (var queue in Queues)
+        foreach (var queue in ConsumedQueues)
         {
             await channel.QueueDeclareAsync(queue.Name, durable: true, exclusive: false, autoDelete: false, WorkQueueArguments(), cancellationToken: cancellationToken);
-            await channel.QueueBindAsync(queue.Name, queue.Exchange, queue.RoutingKey, cancellationToken: cancellationToken);
             await channel.QueueBindAsync(queue.Name, RequeueExchange, queue.Name, cancellationToken: cancellationToken);
+        }
+
+        foreach (var queue in Queues)
+        {
+            await channel.QueueBindAsync(queue.Name, queue.Exchange, queue.RoutingKey, cancellationToken: cancellationToken);
         }
     }
 }

@@ -176,8 +176,10 @@ Bindings (M5-M7):
 | `loyalty.events` | `loyalty-tier-changed.v1` | `pricing.loyalty-tier-changed.v1`, `notification.loyalty-tier-changed.v1` |
 
 `booking.realtime-push` is a single competing-consumer queue; the Booking
-instance that receives the event pushes it to SignalR, and the SignalR Redis
-backplane fans it out to every instance (M6, F-66).
+instance that receives the event pushes it to SignalR (M6, F-66). As built,
+booking-api runs one replica, so there is no backplane yet; more replicas need
+the SignalR Redis backplane first (threat model RR-24). Without a broker (the
+core stack) booking-api pushes in process once the change is committed.
 
 ## 6. Domain events vs integration events
 

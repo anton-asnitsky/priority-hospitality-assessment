@@ -155,6 +155,25 @@ sequenceDiagram
   `guest:{guest_id}`; Staff join `staff:{hotelId}` for their `hotel_ids`, Admin
   all hotels) - [ADR 0014](adr/0014-identity-and-access.md) section 5, threat T-23.
 
+As built (F-66):
+
+- `src/realtime/`: `connection.ts` imports `@microsoft/signalr` on demand (not in
+  the `/search` initial bundle), WebSockets only, validates every message;
+  `RealtimeProvider` (app shell) connects once signed in, stops on sign-out or
+  expiry, invalidates `['booking', id]` and every `['guest', ...]` query on a push
+  and all booking queries after a reconnect; if the client gives up it starts
+  again every 30 s.
+- `LiveStatus` under the title of `/booking/:id` and `/guest/:id`: "Live updates
+  on / Connecting / Reconnecting / paused, retrying" (text carries the meaning,
+  not a live region). The pages' polite live regions say "This booking was
+  updated (cancelled) elsewhere" for 8 s; a push within 10 s of the page's own
+  change is that change coming back and is not announced. English and Hebrew.
+- Server side: with messaging off (core stack) booking-api pushes in process
+  after the transaction commits; with messaging on, from its own
+  `booking.realtime-push` queue. Staff join `staff:1` until F-72 adds `hotel_ids`;
+  Admin joins `staff:all`. nginx and the gateway route `/hubs/*` with WebSocket
+  upgrade and 60 s idle timeouts (the hub pings every 15 s).
+
 ## 7. PWA and offline (F-67, M6)
 
 | Layer | Strategy |
