@@ -118,6 +118,9 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
             // F-62: self or Admin, checked in the use cases (GuestPrivacyAccess).
             ["GET /api/guests/{id}/export"] = AuthPolicies.GuestOrAbove,
             ["DELETE /api/guests/{id}"] = AuthPolicies.GuestOrAbove,
+            // F-70: self reads and writes, Staff (guest with a booking) and Admin read; checked in the use cases.
+            ["GET /api/guests/{id}/preferences"] = AuthPolicies.GuestOrAbove,
+            ["PUT /api/guests/{id}/preferences"] = AuthPolicies.GuestOrAbove,
             ["GET /api/audit-log"] = AuthPolicies.AdminOnly,
             // F-66: the SignalR hub (negotiate + WebSocket); groups come from the token (ADR 0014 section 5).
             ["* /hubs/bookings/negotiate"] = AuthPolicies.GuestOrAbove,

@@ -99,6 +99,39 @@ whitespace.
 Never edit a merged migration. A change is a new migration plus a regenerated script, and it
 needs DBA review (project rule).
 
+## `GuestPreferences` (F-70)
+
+```mermaid
+erDiagram
+  Guests ||--o| GuestPreferences : "has (F-70)"
+  GuestPreferences {
+    uuid GuestId PK "FK Guests.Id, cascade (backstop only)"
+    varchar RoomType "null or Standard / Deluxe / Suite"
+    varchar Floor "null or Low / Middle / High"
+    varchar BedType "null or King / Queen / Twin"
+    text_array DietaryRestrictions "NOT NULL, codes only (special-category data)"
+    timestamptz DietaryConsentAt "set if and only if DietaryRestrictions is not empty"
+    timestamptz UpdatedAt
+  }
+```
+
+- **Grants** (`booking_app`): SELECT, INSERT, UPDATE, DELETE; no TRUNCATE (`GrantMatrixTests`).
+- **Constraints**: `CK_GuestPreferences_RoomType`, `_Floor`, `_BedType` (closed lists or NULL);
+  `_Dietary_Codes` (`<@` the 8 codes, no NULL element: no free text, the RR-14 G2 condition);
+  `_Dietary_Consent` (`(cardinality = 0) = (DietaryConsentAt IS NULL)`: no dietary data without consent and no
+  consent time without data). Repeated codes are removed by the domain, not by a CHECK.
+- **Indexes**: the primary key only; every access is by guest id. No GIN index on `DietaryRestrictions` on
+  purpose: it would only make "all guests with code X" queries cheap, which this data should not have.
+- **Concurrency**: a save runs in a transaction holding the per-guest advisory lock that erasure and new bookings
+  take, so two saves serialise (the second sees the first's row) and a save cannot bring preferences back after
+  an erasure. No row version: only the guest writes, a PUT replaces the whole row, last writer wins.
+- **Erasure**: the row is deleted inside the erasure transaction (ADR 0015 step 2); the FK cascade is only a
+  backstop, because guests are anonymised, not deleted.
+- **Data minimisation**: no row when nothing is set; no values in `AuditLog`, the event store or the outbox
+  (`GuestPreferences` raises no domain events).
+- **Change cost**: a new dietary code, floor, bed or room type needs a migration replacing the CHECK (room types
+  are now listed in booking `Rooms`, pricing, analytics and here).
+
 ## Analytics database `analytics` (F-68)
 
 analytics-api's own database (services.md 6.4), migrated by `analytics_migrator`, used at run time by `analytics_app`

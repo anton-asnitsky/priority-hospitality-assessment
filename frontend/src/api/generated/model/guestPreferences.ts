@@ -32,9 +32,26 @@
  *
  * OpenAPI spec version: 1.0.0-draft
  */
+import type { BedType } from './bedType.ts';
+import type { DietaryRestriction } from './dietaryRestriction.ts';
+import type { FloorPreference } from './floorPreference.ts';
+import type { RoomType } from './roomType.ts';
 
-/**
- * Null until F-70
- * @nullable
- */
-export type GuestExportPreferences = { [key: string]: unknown } | null;
+export interface GuestPreferences {
+  guestId: string;
+  roomType: RoomType | null;
+  floor: FloorPreference | null;
+  bedType: BedType | null;
+  /** Distinct codes in the order of the enum; empty when none */
+  dietaryRestrictions: DietaryRestriction[];
+  /**
+   * UTC instant of the guest's consent to keep dietary restrictions; null when none are kept, and always null for Staff and Admins
+   * @nullable
+   */
+  dietaryConsentAt: string | null;
+  /**
+   * UTC instant of the last save; null when the guest saved nothing
+   * @nullable
+   */
+  updatedAt: string | null;
+}

@@ -42,7 +42,7 @@ the same shell.
 | `/booking/:id` | View / edit / cancel (R-21) | owner, staff | `['booking', id]` | M2 |
 | `/guest/:id` | Guest dashboard (R-22) | owner, staff | `['guest', id, 'bookings', filters]` | M2 |
 | `/me` | redirect to `/guest/{guestId}` (the `guest_id` claim, a UUIDv7) | Guest | - | M2 |
-| `/guest/:id/preferences` | Preferences (F-70) | owner, staff | `['guest', id, 'preferences']` | M7 |
+| `/guest/:id/preferences` | Preferences (F-70): owner edits (radio groups, dietary checkboxes with a consent box), Staff/Admin read-only; also a Staff/Admin card on `/booking/:id` and the `/search` room-filter pre-fill; online only, never in the offline snapshot | owner, staff | `['guest', id, 'preferences']` | M7 |
 | `/guest/:id/loyalty` | Points and tier (F-71) | owner, staff | `['loyalty', guestId]` | M7 |
 | `/analytics` | Analytics dashboard (F-68): occupancy, bookings and cancellations, revenue; range in the URL (`?from&to`) | Staff, Admin | `['analytics', kind, range]` | M6 |
 | `*` | Not found | public | - | M2 |

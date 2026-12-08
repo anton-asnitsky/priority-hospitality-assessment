@@ -2,10 +2,12 @@ using Booking.Application;
 using Booking.Application.Abstractions;
 using Booking.Application.Bookings;
 using Booking.Application.Guests;
+using Booking.Application.Preferences;
 using Booking.Application.Security;
 using Booking.Application.Validation;
 using Booking.Domain.Common;
 using Booking.Domain.Guests;
+using Booking.Domain.Preferences;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Booking.UnitTests.Application;
@@ -15,6 +17,7 @@ public class GuestPrivacyTests
 {
     private static readonly DateOnly Today = new(2027, 1, 1);
     private readonly FakeGuests _guests = new();
+    private readonly FakePreferences _preferences = new();
 
     [Fact]
     public async Task A_guest_erases_themself_once()
@@ -32,6 +35,21 @@ public class GuestPrivacyTests
         _guests.Saves.ShouldBe(1);
         _guests.Commits.ShouldBe(1);
         _guests.Marked.ShouldBe([guest.Id]);
+    }
+
+    [Fact]
+    public async Task Erasure_deletes_the_preferences_and_the_export_carries_them_before()
+    {
+        var guest = _guests.Add();
+        var saved = GuestPreferences.Create(guest.Id);
+        saved.Replace(null, FloorPreference.Low, null, [DietaryRestriction.Kosher], dietaryConsent: true, DateTimeOffset.UnixEpoch);
+        _preferences.Add(saved);
+
+        var export = await HandleAsync<ExportGuest, GuestExport>(Self(guest), new ExportGuest(guest.Id));
+        await HandleAsync<EraseGuest, bool>(Self(guest), new EraseGuest(guest.Id, "ERASE"));
+
+        export.Value.Preferences.ShouldNotBeNull().DietaryRestrictions.ShouldBe([DietaryRestriction.Kosher]);
+        _preferences.Rows.ShouldBeEmpty();
     }
 
     [Fact]
@@ -137,6 +155,8 @@ public class GuestPrivacyTests
             .AddSingleton<IErasedGuests>(_guests)
             .AddSingleton<IGuestExportQuery>(_guests)
             .AddSingleton<IUnitOfWork>(_guests)
+            .AddSingleton<IGuestPreferencesRepository>(_preferences)
+            .AddSingleton<IGuestPreferencesQuery>(_preferences)
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
