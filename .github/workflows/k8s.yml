@@ -116,7 +116,12 @@ jobs:
                 | .kind + "/" + .metadata.name] | .[]' "$RUNNER_TEMP/rendered.yaml")
           count=$(yq ea '[select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job")] | length' "$RUNNER_TEMP/rendered.yaml")
           [ "$count" -gt 0 ] || { echo "::error::no workloads rendered"; exit 1; }
-          [ -z "$bad" ] || { echo "::error::not hardened: $bad"; exit 1; }
+          if [ -n "$bad" ]; then
+            for w in $bad; do
+              KIND=${w%%/*} NAME=${w#*/} yq ea 'select(.kind == env(KIND) and .metadata.name == env(NAME)) | .spec.template.spec' "$RUNNER_TEMP/rendered.yaml"
+            done
+            echo "::error::not hardened: $bad"; exit 1
+          fi
           echo "$count rendered workloads hardened"
 
   k8s-smoke:
