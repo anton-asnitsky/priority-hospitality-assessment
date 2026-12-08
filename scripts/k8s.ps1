@@ -188,7 +188,7 @@ function Invoke-Status {
 function Invoke-Forward {
     # kubectl port-forward on 127.0.0.1 only: the same loopback ports as compose, only while this runs.
     $map = @{
-        db       = @('hotel-data', 'svc/postgres', '5432:5432')
+        db       = @('hotel-data', 'svc/db', '5432:5432')
         api      = @('hotel', 'svc/booking-api', '5080:8080')
         swagger  = @('hotel', 'svc/booking-api', '5080:8080')
         rabbitmq = @('hotel-data', 'svc/rabbitmq', '15672:15672')

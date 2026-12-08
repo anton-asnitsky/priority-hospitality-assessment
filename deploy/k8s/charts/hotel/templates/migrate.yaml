@@ -53,7 +53,7 @@ spec:
     spec:
       restartPolicy: Never
       serviceAccountName: migrate
-      {{- include "hotel.podSecurity" (dict "uid" 70) | nindent 6 }}
+      {{- include "hotel.podSecurity" (dict "uid" 70 "dataNamespace" $.Values.dataNamespace) | nindent 6 }}
       containers:
         - name: psql
           image: {{ $.Values.migrateImage }}

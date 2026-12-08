@@ -893,6 +893,29 @@ GitHub-hosted standard runners are free for public repositories, so the cost is 
 
 Both paths expose the same URLs (`http://localhost:3000` core, `http://localhost:8080` full), the same demo users and produce the same telemetry files. Run one at a time.
 
+### 10.11 As built (F-47, 2026-12-08)
+
+The design above is implemented in `deploy/k8s/`, `scripts/k8s.ps1` and `.github/workflows/k8s.yml`. Where the build
+differs from the design, the difference and its reason:
+
+| Design | As built | Why |
+|--------|----------|-----|
+| NetworkPolicies rendered by `hotel-lib` inside the `hotel` release | A separate `hotel-network` chart installed by the `platform` unit renders default-deny, DNS egress and one egress + one ingress policy per allowed flow (`charts/hotel-network/values.yaml` lists the flows) | The migrate Jobs are pre-install hooks: they run before any regular resource of the `hotel` release exists, so their allow rules must already be in place |
+| `ExternalName` Services `db`, `redis`, `rabbitmq`, `mailpit` in `hotel` | The data Services carry the compose names in `hotel-data` (`db` is the PostgreSQL Service), and every `hotel` pod has `hotel-data.svc.cluster.local` as an extra DNS search domain (`dnsConfig`) | Same strings (`Host=db`, `redis:6379`) with one object type less; Trivy rejects `ExternalName` (KSV-0108, CVE-2020-8554) and no exception is needed |
+| Library chart `hotel-lib` | Each chart has a small `_helpers.tpl`; one template renders every application Deployment, Service and ServiceAccount from `services.*` values | Three charts with ~30 lines of shared helpers do not justify a chart dependency and a `Chart.lock` |
+| `notification-db-init`, `pricing-db-init` one-shots | Not deployed. All three `db/init` scripts run on the new PostgreSQL volume, with every password from the generated `postgres-env` Secret | The one-shots exist in compose for volumes created before F-52/F-53 and for passwords changed in `.env`; neither happens here (generated passwords are stable in the state), and the superuser password stays in `hotel-data` |
+| State under `live/local/.state/` | `deploy/k8s/.local/state/<unit>.tfstate`, next to `state.key` and `kubeconfig` | One git-ignored folder holds everything local; `down` removes state and kubeconfig, keeps the key |
+| Profiles core, full, observability, `-Enable <profile>` | `core` and `full` (`HOTEL_PROFILE`, `-Profile`) | Compose's partial profiles are development aids; option B shows the two reviewer modes |
+| `observability` unit, `-Datadog`, `-Viewer`, optional Envoy Gateway edge unit | Not built yet | The collector does not exist in compose before F-64 (rule 6 of ADR 0020: option B follows `main`); F-64 brings the unit and its NetworkPolicy rows. Envoy Gateway stays optional and unbuilt |
+| `ForwardedHeaders__KnownProxies__0/1` (compose fixed IPs) | Not set | Pods have no fixed address, and NodePort traffic is SNATed to the node, so there is no browser address to forward. Each entry port is limited as one client, as compose port 5080 is. No code change |
+| `ServiceAuth__AllowDemoClientSecret` / `BookingApi__AllowDemoClientSecret` = `true` (RR-19) | `false` | The client secrets are generated (`random_password`), booking-api gets only their SHA-256; the published dev-only secrets are never used |
+| Images side-loaded by the `apps` unit | `terraform_data` runs `kind load docker-image` when an image ID changes (`HOTEL_IMAGE_IDS` from `k8s.ps1`); the ID is also a pod annotation, so a rebuilt `:dev` rolls the pods | - |
+
+Data-store pods meet `restricted` too (non-root UIDs of the images, read-only root file system with `emptyDir` for
+the sockets and temp files, no capabilities, no token) although `hotel-data` only enforces `baseline`. Not yet done:
+the Windows spike (`extraMounts` paths, CRLF) on Anton's machine; the CRLF risk is already reduced because the
+units read `db/init/*.sh`, `deploy/rabbitmq/*` and `db/scripts/*.sql` with CRLF stripped.
+
 ## 11. Traceability
 
 | Requirement / feature | Where satisfied in this design |

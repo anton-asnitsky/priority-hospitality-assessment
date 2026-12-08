@@ -1,6 +1,6 @@
 apiVersion: v2
 name: hotel-network
-description: "F-47: default-deny NetworkPolicies, the allow-lists that mirror the compose networks, and the ExternalName Services of the compose DNS names (deployment.md 10.4)."
+description: "F-47: default-deny NetworkPolicies and the allow-lists that mirror the compose networks (deployment.md 10.4)."
 type: application
 version: 0.1.0
 appVersion: "1.0.0"

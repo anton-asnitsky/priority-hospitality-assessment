@@ -1,6 +1,6 @@
 # F-47 unit `platform` (ADR 0020 section 5): namespaces with Pod Security labels, then the hotel-network chart:
-# default-deny NetworkPolicies, the allow-lists that mirror the compose networks, and the ExternalName Services that
-# keep the compose DNS names (db, redis, rabbitmq, mailpit) working from namespace `hotel`.
+# default-deny NetworkPolicies and the allow-lists that mirror the compose networks. They exist before the migrate
+# hook Jobs of the apps unit run.
 variable "kubeconfig_path" {
   type = string
 }

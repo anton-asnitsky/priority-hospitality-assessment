@@ -50,7 +50,7 @@ spec:
         hotel.io/image-id: {{ get $.Values.imageIds $name | default "" | quote }}
     spec:
       serviceAccountName: {{ $name }}
-      {{- include "hotel.podSecurity" $svc | nindent 6 }}
+      {{- include "hotel.podSecurity" (merge (dict "dataNamespace" $.Values.dataNamespace) $svc) | nindent 6 }}
       containers:
         - name: {{ $name }}
           image: {{ include "hotel.image" (dict "root" $ "name" $name) }}

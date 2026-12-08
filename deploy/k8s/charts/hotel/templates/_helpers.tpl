@@ -13,6 +13,11 @@ hotel.io/zone: {{ .zone }}
 {{- define "hotel.podSecurity" -}}
 automountServiceAccountToken: false
 enableServiceLinks: false
+# The compose DNS names of the data stores (db, redis, rabbitmq, mailpit) are Services in the data namespace; the
+# extra search domain makes `Host=db` resolve unchanged, without ExternalName Services (Trivy KSV-0108).
+dnsConfig:
+  searches:
+    - {{ .dataNamespace | default "hotel-data" }}.svc.cluster.local
 securityContext:
   runAsNonRoot: true
   runAsUser: {{ .uid }}

@@ -75,12 +75,14 @@ jobs:
           cd deploy/k8s/live/local
           terragrunt run --all -- providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64 -platform=windows_amd64
           ls -la */.terraform.lock.hcl
+          cat cluster/.terraform.lock.hcl
       - name: Upload generated lock files
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terraform-lock-files
           path: deploy/k8s/live/local/*/.terraform.lock.hcl
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
       - name: Helm lint and kubeconform (strict) for core and full

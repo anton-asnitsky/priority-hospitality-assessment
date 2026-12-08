@@ -3,13 +3,6 @@ namespaces:
   apps: hotel
   data: hotel-data
 
-# Compose DNS names that live in hotel-data, resolvable from `hotel` exactly as in compose (Host=db, redis:6379, ...).
-externalNames:
-  db: postgres
-  redis: redis
-  rabbitmq: rabbitmq
-  mailpit: mailpit
-
 # Workloads reachable from outside the cluster through their NodePort (compose: published ports on `edge`).
 # kube-proxy SNATs NodePort traffic to the node, so the source is not a pod: any source, this port only.
 nodePort:

@@ -16,7 +16,8 @@ image:
 # Docker image IDs of the side-loaded images (set by the apps unit): a rebuilt :dev rolls the pods.
 imageIds: {}
 
-hotelTimeZone: Asia/Jerusalem
+# The namespace of the data stores, searched for the compose names db, redis, rabbitmq, mailpit.
+dataNamespace: hotel-data
 
 # The PostgreSQL client image for the migrate Jobs (compose: the postgres image, user 70).
 migrateImage: postgres:18.7-alpine

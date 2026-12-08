@@ -89,9 +89,9 @@ locals {
     "${local.apps_ns}/notification-migrate-env" = { PGPASSWORD = local.db.notification_migrator }
     "${local.apps_ns}/pricing-migrate-env"      = { PGPASSWORD = local.db.pricing_migrator }
     "${local.apps_ns}/booking-api-env" = {
-      ConnectionStrings__BookingDb                      = local.conn.booking
-      ConnectionStrings__Redis                          = local.conn.redis
-      RabbitMq__Password                                = local.mq.booking
+      ConnectionStrings__BookingDb                     = local.conn.booking
+      ConnectionStrings__Redis                         = local.conn.redis
+      RabbitMq__Password                               = local.mq.booking
       ServiceAuth__Clients__notification__SecretSha256 = sha256(local.client.notification)
       ServiceAuth__Clients__pricing__SecretSha256      = sha256(local.client.pricing)
     }
@@ -159,7 +159,7 @@ resource "helm_release" "data" {
   timeout   = 600
 
   values = [yamlencode({
-    images = var.images
+    images   = var.images
     redis    = { enabled = local.full }
     rabbitmq = { enabled = local.full }
     mailpit  = { enabled = local.full }

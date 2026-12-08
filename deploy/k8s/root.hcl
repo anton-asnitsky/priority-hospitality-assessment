@@ -6,6 +6,7 @@
 locals {
   versions = read_terragrunt_config("${get_parent_terragrunt_dir()}/versions.hcl").locals
   env      = read_terragrunt_config("${get_parent_terragrunt_dir()}/live/local/env.hcl").locals
+
   local_dir = "${get_parent_terragrunt_dir()}/.local"
   unit      = basename(path_relative_to_include())
 

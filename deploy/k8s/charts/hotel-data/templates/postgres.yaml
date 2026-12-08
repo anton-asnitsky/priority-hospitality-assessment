@@ -13,7 +13,8 @@ data:
 apiVersion: v1
 kind: Service
 metadata:
-  name: postgres
+  # The compose DNS name: pods in `hotel` resolve `db` through their DNS search path (hotel chart, dnsConfig).
+  name: db
   labels:
     {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 4 }}
 spec:
@@ -30,7 +31,7 @@ metadata:
   labels:
     {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 4 }}
 spec:
-  serviceName: postgres
+  serviceName: db
   replicas: 1
   selector:
     matchLabels:
