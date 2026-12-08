@@ -42,7 +42,7 @@ The rules below are for HTTP.
 | M4 | F-41 | `GET /health/live`, `GET /health/ready` | every service | Not under `/api`; not routed publicly by the gateway except for probes |
 | M5 | F-53 | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` | Pricing | Called by Booking **directly** (internal network) and by the SPA via the gateway (anonymous, rate limited); `guestId` honoured only for the guest themself or a service token; per-night breakdown, `source`; default $100/night |
 | M5 | F-54 | `GET /api/bookings/{id}/history` | Booking | Replayed event stream of one booking (owner/staff) |
-| M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params |
+| M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params (done: `roomType` repeatable, inclusive bounds on `nightlyRate`) |
 | M6 | F-62 | `GET /api/guests/{id}/export`, `DELETE /api/guests/{id}` | Booking (+ `GET /api/loyalty/members/{id}/export` in M7) | Export JSON; erase = anonymise PII, keep bookings/audit, publish `GuestErased` |
 | M6 | F-66 | SignalR hub `/hubs/bookings` (message `BookingStatusChanged`) | Booking | JWT via `access_token` query string on WebSocket upgrade |
 | M6 | F-68 | `GET /api/analytics/occupancy`, `/api/analytics/bookings/trend`, `/api/analytics/revenue` | Analytics | Staff/Admin |

@@ -3,8 +3,8 @@
  * whole family (`['availability']`, `['guest', id, 'bookings']`).
  */
 export const queryKeys = {
-  availability: (checkIn?: string, checkOut?: string) =>
-    checkIn && checkOut ? (['availability', checkIn, checkOut] as const) : (['availability'] as const),
+  availability: (checkIn?: string, checkOut?: string, filters = '') =>
+    checkIn && checkOut ? (['availability', checkIn, checkOut, filters] as const) : (['availability'] as const),
   booking: (id: string) => ['booking', id] as const,
   guestBookings: (guestId: string) => ['guest', guestId, 'bookings'] as const,
 };

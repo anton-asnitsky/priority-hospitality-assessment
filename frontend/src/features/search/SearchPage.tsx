@@ -10,6 +10,16 @@ import { stayDatesSchema, type StayDates } from '../../shared/forms/stayDates.ts
 import { errorMessage } from '../../shared/lib/errors.ts';
 import { hotelToday } from '../../shared/lib/hotelTime.ts';
 import { StayDatesForm } from '../../shared/ui/StayDatesForm.tsx';
+import {
+  filterKey,
+  filterParams,
+  filtersFromParams,
+  hasFilters,
+  NO_FILTERS,
+  withFilters,
+  type RoomFilters,
+} from './filters.ts';
+import { RoomFiltersForm } from './RoomFiltersForm.tsx';
 import { RoomResults } from './RoomResults.tsx';
 import styles from './SearchPage.module.css';
 import { useBookRoom } from './useBookRoom.ts';
@@ -18,6 +28,9 @@ import { useBookRoom } from './useBookRoom.ts';
  * `/search` (F-21, R-20): the stay lives in the URL (`?checkin=&checkout=`), so results survive a refresh, can be
  * shared, and back/forward works (frontend.md section 2). Searching is anonymous; booking needs a guest session.
  */
+/** The API's currency when no result has been loaded yet (A-02). */
+const DEFAULT_CURRENCY = 'USD';
+
 export function SearchPage() {
   const { t } = useTranslation('search');
   const [params, setParams] = useSearchParams();
@@ -25,20 +38,25 @@ export function SearchPage() {
 
   const checkIn = params.get('checkin') ?? '';
   const checkOut = params.get('checkout') ?? '';
+  const filters = useMemo(() => filtersFromParams(params), [params]);
+  const filtersKey = filterKey(filters);
   const hasStay = checkIn !== '' || checkOut !== '';
   const stay = useMemo<StayDates | null>(() => (hasStay ? { checkIn, checkOut } : null), [hasStay, checkIn, checkOut]);
   const stayValid = useMemo(() => stay !== null && stayDatesSchema(today).safeParse(stay).success, [stay, today]);
 
   const availability = useSearchAvailability(
-    { checkin: checkIn, checkout: checkOut },
+    { checkin: checkIn, checkout: checkOut, ...filterParams(filters) },
     {
       query: {
-        queryKey: queryKeys.availability(checkIn, checkOut),
+        queryKey: queryKeys.availability(checkIn, checkOut, filtersKey),
         enabled: stayValid,
         staleTime: 15_000,
-        // Keeps the previous cards on screen while a refresh after a 409 runs.
+        // Keeps the previous cards on screen while a refresh after a 409 runs; new filters show the skeleton instead,
+        // so no card that does not match them is ever on screen.
         placeholderData: (previous, previousQuery) =>
-          previousQuery?.queryKey[1] === checkIn && previousQuery.queryKey[2] === checkOut
+          previousQuery?.queryKey[1] === checkIn &&
+          previousQuery.queryKey[2] === checkOut &&
+          previousQuery.queryKey[3] === filtersKey
             ? keepPreviousData(previous)
             : undefined,
       },
@@ -49,8 +67,14 @@ export function SearchPage() {
 
   const onSearch = (dates: StayDates) => {
     booking.clearFailure();
-    setParams({ checkin: dates.checkIn, checkout: dates.checkOut });
+    // A new stay keeps the filters (F-61).
+    setParams(withFilters(new URLSearchParams({ checkin: dates.checkIn, checkout: dates.checkOut }), filters));
     if (dates.checkIn === checkIn && dates.checkOut === checkOut) void availability.refetch();
+  };
+
+  const onFilter = (next: RoomFilters) => {
+    booking.clearFailure();
+    setParams(withFilters(params, next));
   };
 
   const results = availability.data;
@@ -73,6 +97,16 @@ export function SearchPage() {
         submitLabel={t('submit')}
         onSubmit={onSearch}
       />
+
+      {stayValid && (
+        <RoomFiltersForm
+          // A new URL (back/forward, Clear) starts the form from those filters.
+          key={filtersKey}
+          value={filters}
+          currency={results?.currency ?? DEFAULT_CURRENCY}
+          onApply={onFilter}
+        />
+      )}
 
       {stayValid && (
         <section aria-labelledby="results-heading" className={styles.results}>
@@ -112,6 +146,10 @@ export function SearchPage() {
             access={booking.access}
             pendingRoomId={booking.pendingRoomId}
             onBook={booking.book}
+            filtered={hasFilters(filters)}
+            onClearFilters={() => {
+              onFilter(NO_FILTERS);
+            }}
           />
         </section>
       )}

@@ -32,10 +32,29 @@
  *
  * OpenAPI spec version: 1.0.0-draft
  */
+import type { RoomType } from './roomType.ts';
 
 export type SearchAvailabilityParams = {
   /** First night (hotel-local calendar date). Must be today or later, where "today" is the current date in the hotel's time zone (D-09), and at most 18 months ahead (`checkin_too_far`). */
   checkin: string;
   /** Departure day. Must be after checkin; stay at most 30 nights. */
   checkout: string;
+  /**
+   * F-61: only rooms of these types. Repeat the parameter for several types (`roomType=Standard&roomType=Suite`);
+   * omitted means every type. Names only, any letter case; an unknown name is `invalid_format`.
+   * @maxItems 10
+   */
+  roomType?: RoomType[];
+  /**
+   * F-61, inclusive lower bound on `nightlyRate`, in the result's currency. A plain decimal (`120`, `99.50`).
+   * @minimum 0
+   * @maximum 100000
+   */
+  minPrice?: number;
+  /**
+   * F-61, inclusive upper bound on `nightlyRate`; must not be below `minPrice` (`invalid_value`).
+   * @minimum 0
+   * @maximum 100000
+   */
+  maxPrice?: number;
 };

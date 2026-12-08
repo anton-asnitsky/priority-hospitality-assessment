@@ -141,9 +141,50 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     private static string D(int days) =>
         DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static async Task<JsonElement> SearchAsync(HttpClient client, string checkIn, string checkOut)
+    [Theory]
+    [InlineData("roomType=Suite", new[] { 9, 10, 11, 12 })]
+    [InlineData("roomType=standard&roomType=Suite", new[] { 1, 2, 3, 4, 9, 10, 11, 12 })]
+    [InlineData("roomType=Deluxe&roomType=Deluxe", new[] { 5, 6, 7, 8 })]
+    [InlineData("minPrice=100&maxPrice=100", new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 })]
+    [InlineData("minPrice=100.01", new int[0])]
+    [InlineData("maxPrice=99.99", new int[0])]
+    [InlineData("roomType=Deluxe&minPrice=0&maxPrice=500", new[] { 5, 6, 7, 8 })]
+    [InlineData("roomType=&minPrice=&maxPrice=", new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 })]
+    public async Task Filters_narrow_the_result_by_room_type_and_nightly_rate(string filters, int[] expected)
     {
-        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?checkin={checkIn}&checkout={checkOut}", UriKind.Relative), Ct);
+        using var client = _factory.CreateClient();
+
+        var result = await SearchAsync(client, D(200), D(202), filters);
+
+        RoomIds(result).ShouldBe(expected);
+        result.GetProperty("nights").GetInt32().ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("roomType=Penthouse", "roomType", "invalid_format")]
+    [InlineData("roomType=2", "roomType", "invalid_format")]
+    [InlineData("minPrice=-1", "minPrice", "invalid_format")]
+    [InlineData("minPrice=1e3", "minPrice", "invalid_format")]
+    [InlineData("minPrice=1,000", "minPrice", "invalid_format")]
+    [InlineData("maxPrice=10&maxPrice=20", "maxPrice", "invalid_format")]
+    [InlineData("maxPrice=100001", "maxPrice", "invalid_value")]
+    [InlineData("minPrice=150&maxPrice=90", "maxPrice", "invalid_value")]
+    public async Task Invalid_filters_are_field_errors(string filters, string field, string code)
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?checkin={D(200)}&checkout={D(202)}&{filters}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe("validation_failed");
+        problem.GetProperty("errorCodes").GetProperty(field).EnumerateArray().Select(c => c.GetString()).ShouldContain(code);
+    }
+
+    private static async Task<JsonElement> SearchAsync(HttpClient client, string checkIn, string checkOut, string filters = "")
+    {
+        var query = $"checkin={checkIn}&checkout={checkOut}" + (filters.Length > 0 ? $"&{filters}" : "");
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?{query}", UriKind.Relative), Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }

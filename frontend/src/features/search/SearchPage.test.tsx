@@ -217,4 +217,89 @@ describe('/search', () => {
     expect(await screen.findByRole('heading', { name: 'Room 204' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Book/ })).not.toBeInTheDocument();
   });
+
+  describe('filters (F-61)', () => {
+    it('applies room type and price filters, sends them to the API and keeps them in the URL', async () => {
+      const searches = serveAvailability();
+      const { router, user } = renderApp(searchPath);
+      expect(await screen.findByText('2 rooms available for 3 nights')).toBeInTheDocument();
+
+      const filters = screen.getByRole('form', { name: 'Filter rooms' });
+      await user.click(within(filters).getByRole('checkbox', { name: 'Suite' }));
+      await user.click(within(filters).getByRole('checkbox', { name: 'Deluxe' }));
+      await user.type(within(filters).getByLabelText('Lowest price per night (USD)'), '90');
+      await user.type(within(filters).getByLabelText('Highest price per night (USD)'), '150.50');
+      expect(searches).toHaveLength(1); // nothing is sent while choosing
+      await user.click(within(filters).getByRole('button', { name: 'Apply filters' }));
+
+      await waitFor(() => {
+        expect(router.state.location.search).toBe(
+          `?checkin=${checkIn}&checkout=${checkOut}&roomType=Deluxe&roomType=Suite&minPrice=90&maxPrice=150.50`,
+        );
+      });
+      await waitFor(() => {
+        expect(searches.at(-1)).toBe(
+          `?checkin=${checkIn}&checkout=${checkOut}&roomType=Deluxe&roomType=Suite&minPrice=90&maxPrice=150.5`,
+        );
+      });
+
+      await user.click(
+        within(screen.getByRole('form', { name: 'Filter rooms' })).getByRole('button', { name: 'Clear filters' }),
+      );
+      await waitFor(() => {
+        expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${checkOut}`);
+      });
+      expect(screen.getByRole('checkbox', { name: 'Suite' })).not.toBeChecked();
+    });
+
+    it('checks the prices before applying them', async () => {
+      const searches = serveAvailability();
+      const { router, user } = renderApp(searchPath);
+      await screen.findByText('2 rooms available for 3 nights');
+
+      await user.type(screen.getByLabelText('Lowest price per night (USD)'), '150');
+      await user.type(screen.getByLabelText('Highest price per night (USD)'), '90');
+      await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+
+      expect(await screen.findByText('The highest price must not be below the lowest.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Highest price per night (USD)')).toHaveAttribute('aria-invalid', 'true');
+      expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${checkOut}`);
+      expect(searches).toHaveLength(1);
+    });
+
+    it('keeps the filters for a new stay', async () => {
+      const searches = serveAvailability();
+      const { router, user } = renderApp(`${searchPath}&roomType=Suite`);
+      expect(await screen.findByRole('checkbox', { name: 'Suite' })).toBeChecked();
+      await screen.findByText('2 rooms available for 3 nights');
+
+      const newCheckOut = addDays(today, 12);
+      await user.clear(screen.getByLabelText('Check-out'));
+      await user.type(screen.getByLabelText('Check-out'), newCheckOut);
+      // By text: in jsdom AntD keeps the (hidden) loading icon of the first search, whose label joins the name.
+      await user.click(screen.getByText('Search availability'));
+
+      await waitFor(() => {
+        expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${newCheckOut}&roomType=Suite`);
+      });
+      await waitFor(() => {
+        expect(searches.at(-1)).toBe(`?checkin=${checkIn}&checkout=${newCheckOut}&roomType=Suite`);
+      });
+    });
+
+    it('offers to clear the filters when nothing matches', async () => {
+      serveAvailability([]);
+      const { router, user } = renderApp(`${searchPath}&roomType=Suite&maxPrice=50`);
+
+      expect(await screen.findByText('No rooms match these filters')).toBeInTheDocument();
+      const empty = screen.getByText('No rooms match these filters').closest('.ant-empty');
+      if (!(empty instanceof HTMLElement)) throw new Error('No empty state.');
+      await user.click(within(empty).getByRole('button', { name: 'Clear filters' }));
+
+      await waitFor(() => {
+        expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${checkOut}`);
+      });
+      expect(await screen.findByText('No rooms available for these dates')).toBeInTheDocument();
+    });
+  });
 });

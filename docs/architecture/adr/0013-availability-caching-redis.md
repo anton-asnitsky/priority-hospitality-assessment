@@ -32,7 +32,7 @@
 | Aspect | Decision |
 |--------|----------|
 | Scope | Only the anonymous availability result (rooms + quoted prices). No guest-specific data, tokens or bookings. |
-| Key | `avail:v1:h{hotelId}:{checkin:yyyyMMdd}:{checkout:yyyyMMdd}:{filterHash}`. `hotelId` defaults to 1 (A-01, ready for B-10); `filterHash` = 16 hex chars of SHA-256 over the normalised sorted filters (B-12); `v1` = DTO schema version. |
+| Key | `avail:v1:h{hotelId}:{checkin:yyyyMMdd}:{checkout:yyyyMMdd}:{filterHash}`. `hotelId` defaults to 1 (A-01, ready for B-10); `filterHash` = 16 hex chars of SHA-256 over the normalised sorted filters (B-12; as built in F-61 always the empty set, because the filters narrow the cached result in memory, see the deployment view section 6); `v1` = DTO schema version. |
 | Tags | `avail:h{hotelId}` and `avail:h{hotelId}:m{yyyy-MM}` for every month the stay touches |
 | TTL | L2 (Redis) 60 s, L1 (memory) 10 s, +/- 10 % jitter |
 | Invalidation | After the booking transaction **commits** (create, update, cancel), booking-api removes the month tags for both the **old and new** date ranges. This is in-process and independent of the broker. Pricing rules are static configuration in scope, so a rule change is bounded by the 60 s TTL; a later `PriceRulesChanged` event (not in the v1 catalogue) would invalidate `avail:h{hotelId}`. Occupancy-driven price changes are covered because they follow booking changes, which already invalidate the month tags. If an invalidation fails, it is logged and counted, and TTL bounds staleness to 60 s. |

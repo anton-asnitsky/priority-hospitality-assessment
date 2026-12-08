@@ -127,6 +127,7 @@ paths:
         Returns Active rooms with no non-cancelled booking overlapping `[checkin, checkout)`.
         A booking ending on `checkin` does not block. Anonymous (browse before login).
         Results are advisory: the create call is authoritative and may return 409.
+        Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
         Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
         anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
         answer is 429 `rate_limited` with `Retry-After` in seconds.
@@ -144,6 +145,30 @@ paths:
           description: Departure day. Must be after checkin; stay at most 30 nights.
           schema: { type: string, format: date }
           example: '2027-01-13'
+        - name: roomType
+          in: query
+          required: false
+          description: |
+            F-61: only rooms of these types. Repeat the parameter for several types (`roomType=Standard&roomType=Suite`);
+            omitted means every type. Names only, any letter case; an unknown name is `invalid_format`.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 10
+            items: { $ref: '#/components/schemas/RoomType' }
+        - name: minPrice
+          in: query
+          required: false
+          description: F-61, inclusive lower bound on `nightlyRate`, in the result's currency. A plain decimal (`120`, `99.50`).
+          schema: { type: number, format: decimal, minimum: 0, maximum: 100000 }
+          example: 90
+        - name: maxPrice
+          in: query
+          required: false
+          description: F-61, inclusive upper bound on `nightlyRate`; must not be below `minPrice` (`invalid_value`).
+          schema: { type: number, format: decimal, minimum: 0, maximum: 100000 }
+          example: 150
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':

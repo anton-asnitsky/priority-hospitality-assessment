@@ -13,11 +13,26 @@
     "loading": "מחפש חדרים...",
     "emptyTitle": "אין חדרים פנויים בתאריכים אלה",
     "emptyHint": "נסו תאריכים אחרים.",
+    "emptyFilteredTitle": "אין חדרים שמתאימים לסינון",
+    "emptyFilteredHint": "נקו את הסינון או נסו תאריכים אחרים.",
     "error": "לא הצלחנו לטעון את החדרים.",
     "retry": "ניסיון חוזר",
     "retryIn": "ניסיון חוזר בעוד {{seconds}} שניות",
     "rateLimited": "יותר מדי חיפושים. המתינו {{seconds}} שניות ונסו שוב.",
     "rateLimitedNoWait": "יותר מדי חיפושים. המתינו רגע ונסו שוב."
+  },
+  "filters": {
+    "heading": "סינון חדרים",
+    "roomType": "סוג חדר",
+    "minPrice": "מחיר מינימלי ללילה ({{currency}})",
+    "maxPrice": "מחיר מרבי ללילה ({{currency}})",
+    "apply": "החלת הסינון",
+    "clear": "ניקוי הסינון",
+    "validation": {
+      "invalidPrice": "יש להזין מחיר כמו 120 או 99.50.",
+      "priceTooHigh": "יש להזין מחיר של עד 100,000.",
+      "maxBelowMin": "המחיר המרבי לא יכול להיות נמוך מהמחיר המינימלי."
+    }
   },
   "room": {
     "title": "חדר {{number}}",
