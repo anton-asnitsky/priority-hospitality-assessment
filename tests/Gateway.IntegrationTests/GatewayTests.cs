@@ -175,6 +175,35 @@ public sealed class GatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task During_a_slow_key_fetch_forged_key_ids_get_401_and_known_keys_are_not_delayed()
+    {
+        // Security review of the P-4 fix: a forged kid now waits for the gate, but only while a fetch is in flight, at
+        // most the jwks client's timeout, and a token with a known kid never waits for it.
+        using var factory = new GatewayFactory(_upstream, GatewayFactory.Settings(("Jwt:KeyRefreshSeconds", 1)));
+        using var client = factory.CreateClient();
+        var valid = _upstream.Token();
+        using (var first = await SendWithTokenAsync(client, valid))
+        {
+            first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(1.1), Ct);
+        _upstream.JwksDelay = TimeSpan.FromSeconds(2);
+        var forged = SendWithTokenAsync(client, _upstream.Token(key: FakeUpstream.NewKey()));
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (var known = await SendWithTokenAsync(client, valid))
+        {
+            known.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(1));
+        using var forgedResponse = await forged;
+        forgedResponse.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Forged_key_ids_cannot_flood_the_jwks()
     {
         // Each unknown kid may trigger a refetch, but at most once per Jwt:KeyRefreshSeconds.
