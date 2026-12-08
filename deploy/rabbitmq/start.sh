@@ -2,7 +2,9 @@
 # F-52, F-53: renders the broker's users, vhost and permissions from the environment, then starts RabbitMQ.
 # One least-privilege user per service (threat model T-38), all in vhost /hotel:
 #   admin         management UI on 127.0.0.1:15672 only (local operations)
-#   booking       may write to the booking.events exchange only; configures and reads nothing
+#   booking       may write to the booking.events exchange; F-66: configures, writes and reads only its own push queue
+#                 booking.realtime-push and its retry objects (booking.requeue, booking.dlx, booking.dead-letter,
+#                 booking.delay.*), and reads booking.events to bind that queue. It can never configure booking.events.
 #   notification  configures, writes and reads only its own notification.* queues and exchanges (work, delay, requeue,
 #                 dead-letter) and may read booking.events to bind its queues to it; never publishes there
 #   pricing       the same for pricing.* (F-53: occupancy projection)
@@ -42,7 +44,7 @@ cat > /run/rabbitmq/definitions.json <<JSON
   ],
   "permissions": [
     { "user": "admin", "vhost": "/hotel", "configure": ".*", "write": ".*", "read": ".*" },
-    { "user": "booking", "vhost": "/hotel", "configure": "^\$", "write": "^booking\\\\.events\$", "read": "^\$" },
+    { "user": "booking", "vhost": "/hotel", "configure": "^booking\\\\.(realtime-push|requeue|dlx|dead-letter|delay\\\\..+)\$", "write": "^booking\\\\.(events|realtime-push|requeue|dlx|dead-letter|delay\\\\..+)\$", "read": "^booking\\\\.(events|realtime-push|requeue|dlx|dead-letter|delay\\\\..+)\$" },
     { "user": "notification", "vhost": "/hotel", "configure": "^notification\\\\.", "write": "^notification\\\\.", "read": "^(booking\\\\.events\$|notification\\\\.)" },
     { "user": "pricing", "vhost": "/hotel", "configure": "^pricing\\\\.", "write": "^pricing\\\\.", "read": "^(booking\\\\.events\$|pricing\\\\.)" }
   ]

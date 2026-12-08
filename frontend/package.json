@@ -25,6 +25,7 @@
   "dependencies": {
     "@ant-design/icons": "6.3.4",
     "@hookform/resolvers": "7.0.12",
+    "@microsoft/signalr": "10.0.11",
     "@tanstack/react-query": "5.108.6",
     "antd": "6.7.3",
     "dayjs": "1.11.23",

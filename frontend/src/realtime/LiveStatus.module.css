@@ -1,0 +1,6 @@
+/* Under the page title; wraps on narrow screens (R-23). */
+.status {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+}

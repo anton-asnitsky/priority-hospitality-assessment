@@ -117,6 +117,16 @@ public static partial class EdgeSetup
                     {
                         var header = context.Request.Headers.Authorization.ToString();
                         var token = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : null;
+                        // F-66 (ADR 0014 section 5, RR-08): the SignalR client sends the token as `access_token`, because a
+                        // browser WebSocket cannot set headers. Accepted on /hubs/* only; booking-api checks it again.
+                        if (token is null
+                            && context.Request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+                            && context.Request.Query["access_token"] is [{ Length: > 0 } queryToken])
+                        {
+                            token = queryToken;
+                            context.Token = queryToken;
+                        }
+
                         if (token is not null)
                         {
                             await keys.EnsureAsync(SigningKeyCache.KeyIdOf(token), context.HttpContext.RequestAborted);
@@ -170,11 +180,15 @@ public static partial class EdgeSetup
                     });
                 }),
                 PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                    RateLimitPartition.GetConcurrencyLimiter("all", _ => new ConcurrencyLimiterOptions
-                    {
-                        PermitLimit = Limits(context).Global.ConcurrentRequests,
-                        QueueLimit = 0,
-                    })));
+                    // F-66: a hub connection is one request that lasts as long as the WebSocket, so it would hold a
+                    // concurrency permit for minutes; booking-api caps hub connections per user instead (ADR 0016).
+                    context.Request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+                        ? RateLimitPartition.GetNoLimiter("hubs")
+                        : RateLimitPartition.GetConcurrencyLimiter("all", _ => new ConcurrencyLimiterOptions
+                        {
+                            PermitLimit = Limits(context).Global.ConcurrentRequests,
+                            QueueLimit = 0,
+                        })));
             limiter.OnRejected = async (context, _) =>
             {
                 var httpContext = context.HttpContext;

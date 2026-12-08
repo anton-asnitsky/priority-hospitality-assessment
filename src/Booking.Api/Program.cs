@@ -5,6 +5,7 @@ using Booking.Api.Edge;
 using Booking.Api.Errors;
 using Booking.Api.Internal;
 using Booking.Api.Observability;
+using Booking.Api.Realtime;
 using Booking.Application;
 using Booking.Application.Abstractions;
 using Booking.Infrastructure;
@@ -35,6 +36,15 @@ builder.Services
     .AddMockAuthentication(builder.Configuration, builder.Environment)
     // F-52: client-credentials service tokens for /internal/* (ADR 0014 section 6).
     .AddServiceAuthentication(builder.Configuration, builder.Environment);
+
+// F-66: SignalR hub /hubs/bookings; the notifier pushes committed booking changes to it.
+builder.Services.AddRealtime(builder.Configuration);
+if (MessagingSetup.UsesMessaging(builder.Configuration))
+{
+    // Degraded, never Unhealthy: without the push consumer bookings work and clients catch up on reconnect (P5).
+    builder.Services.AddHealthChecks().AddCheck<Booking.Infrastructure.Realtime.RealtimeConsumerHealthCheck>(
+        Booking.Infrastructure.Realtime.RealtimeConsumerHealthCheck.Name, failureStatus: HealthStatus.Degraded, tags: ["ready"]);
+}
 
 // Errors are RFC 9457 ProblemDetails with code + traceId and no exception details (F-17).
 builder.Services.AddApiErrorHandling();
@@ -91,6 +101,7 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") }).AllowAnonymous();
 app.MapHealthChecks("/health/ready").AllowAnonymous();
 app.MapControllers();
+app.MapRealtime();
 
 await app.RunAsync();
 

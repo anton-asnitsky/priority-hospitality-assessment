@@ -1,5 +1,5 @@
 import { Alert, Button, Result, Skeleton } from 'antd';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useGetBooking } from '../../api/generated/bookings/bookings.ts';
@@ -10,6 +10,8 @@ import { formatInstant, formatMoney, formatStayDate, roomTypeLabel } from '../..
 import { hotelToday } from '../../shared/lib/hotelTime.ts';
 import { isUuid } from '../../shared/lib/ids.ts';
 import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
+import { useBookingChanged } from '../../realtime/context.ts';
+import { LiveStatus } from '../../realtime/LiveStatus.tsx';
 import { useAuth } from '../auth/session.ts';
 import styles from './BookingPage.module.css';
 import { CancelBookingSection } from './CancelBookingSection.tsx';
@@ -19,6 +21,11 @@ import { EditDatesSection } from './EditDatesSection.tsx';
 function isModifiable(booking: Booking, today: string): boolean {
   return booking.status === 'Confirmed' && booking.checkIn > today;
 }
+
+/** A push this soon after the page's own change is that change coming back, not news from elsewhere. */
+const OWN_CHANGE_ECHO_MS = 10_000;
+/** How long a live-update notice stays. */
+const LIVE_NOTICE_MS = 8_000;
 
 /**
  * `/booking/:id` (F-22, R-21): details and status, **Edit dates** and **Cancel booking** while the booking can still
@@ -30,6 +37,22 @@ export function BookingPage() {
   const today = useMemo(() => hotelToday(), []);
   const [notice, setNotice] = useState('');
   const { t } = useTranslation('booking');
+  const ownChangeAt = useRef(0);
+  const markOwnChange = () => {
+    ownChangeAt.current = Date.now();
+  };
+
+  // F-66: the provider has already invalidated the booking, so it re-renders with the latest data; say why.
+  useBookingChanged(id, (change) => {
+    // A real change from another device inside this window is still shown, just not announced.
+    if (Date.now() - ownChangeAt.current < OWN_CHANGE_ECHO_MS) return;
+    const text = change.status === 'Cancelled' ? t('live.cancelled') : t('live.updated');
+    setNotice(text);
+    // Cleared again, so the text does not go stale and the next change is announced afresh.
+    window.setTimeout(() => {
+      setNotice((current) => (current === text ? '' : current));
+    }, LIVE_NOTICE_MS);
+  });
 
   const query = useGetBooking(id, {
     query: { queryKey: queryKeys.booking(id), enabled: validId, staleTime: 30_000 },
@@ -71,6 +94,7 @@ export function BookingPage() {
       <header className={styles.header}>
         <h1 className={styles.title}>{t('title', { number: booking.roomNumber })}</h1>
         <BookingStatusTag status={booking.status} large />
+        <LiveStatus />
       </header>
 
       <p aria-live="polite" className={styles.notice}>
@@ -113,15 +137,19 @@ export function BookingPage() {
             booking={booking}
             today={today}
             onSaved={() => {
+              markOwnChange();
               setNotice(t('edit.saved'));
             }}
             onStarted={() => {
+              markOwnChange();
               setNotice('');
             }}
           />
           <CancelBookingSection
             booking={booking}
+            onStarted={markOwnChange}
             onCancelled={() => {
+              markOwnChange();
               setNotice(t('cancel.done'));
             }}
           />

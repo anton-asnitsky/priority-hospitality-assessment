@@ -204,8 +204,8 @@ Every create, change and cancel writes an audit row in the same transaction (F-1
 | Route | What |
 |-------|------|
 | `/search` | Pick dates (kept in the URL), filter by room type and price per night (F-61), see free rooms with total prices, **Book** (sign-in first if needed) |
-| `/booking/:id` | Booking details and status, **Edit dates**, **Cancel booking** with confirmation; read-only once cancelled or from the check-in day |
-| `/guest/:id` (`/me` for your own) | Booking history in Upcoming / Past / Cancelled tabs |
+| `/booking/:id` | Booking details and status, **Edit dates**, **Cancel booking** with confirmation; read-only once cancelled or from the check-in day; updates live when the booking changes elsewhere (F-66) |
+| `/guest/:id` (`/me` for your own) | Booking history in Upcoming / Past / Cancelled tabs, updated live (F-66) |
 | `/login` | Demo login; the token stays in memory, so a page reload signs you out (ADR 0014) |
 
 Mobile-first (usable at 360 px), keyboard accessible, every form validated inline, and every data fetch
