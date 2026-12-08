@@ -51,9 +51,12 @@ export function SearchPage() {
         queryKey: queryKeys.availability(checkIn, checkOut, filtersKey),
         enabled: stayValid,
         staleTime: 15_000,
-        // Keeps the previous cards on screen while a refresh after a 409 or a filter change runs.
+        // Keeps the previous cards on screen while a refresh after a 409 runs; new filters show the skeleton instead,
+        // so no card that does not match them is ever on screen.
         placeholderData: (previous, previousQuery) =>
-          previousQuery?.queryKey[1] === checkIn && previousQuery.queryKey[2] === checkOut
+          previousQuery?.queryKey[1] === checkIn &&
+          previousQuery.queryKey[2] === checkOut &&
+          previousQuery.queryKey[3] === filtersKey
             ? keepPreviousData(previous)
             : undefined,
       },

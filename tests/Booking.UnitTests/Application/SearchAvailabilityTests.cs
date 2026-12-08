@@ -93,6 +93,28 @@ public class SearchAvailabilityTests
         (await Search(RoomFilter.None)).ShouldBe([1, 6, 11]);
     }
 
+    [Fact]
+    public async Task Every_filter_set_of_a_stay_shares_one_cached_result()
+    {
+        var availability = new FakeAvailability(new Room(1, "101", RoomType.Standard), new Room(11, "301", RoomType.Suite));
+        var cache = new CountingCache();
+        await using var provider = Provider(availability, new FlatPricing(100m, "USD"), cache);
+        await using var scope = provider.CreateAsyncScope();
+        var ct = TestContext.Current.CancellationToken;
+
+        var suites = await Handler(scope).HandleAsync(
+            new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12), new RoomFilter(new HashSet<RoomType> { RoomType.Suite }, null, null)), ct);
+        var cheap = await Handler(scope).HandleAsync(
+            new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12), new RoomFilter(new HashSet<RoomType>(), null, 100m)), ct);
+        var all = await Handler(scope).HandleAsync(new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12)), ct);
+
+        cache.FactoryCalls.ShouldBe(1);
+        cache.Stays.ShouldBe([(new DateOnly(2027, 1, 10), new DateOnly(2027, 1, 12))]);
+        suites.Value.Rooms.Select(r => r.RoomId).ShouldBe([11]);
+        cheap.Value.Rooms.Select(r => r.RoomId).ShouldBe([1]);
+        all.Value.Rooms.Count.ShouldBe(2); // filtering never changed the cached result
+    }
+
     [Theory]
     [InlineData(-1, null, "minPrice")]
     [InlineData(null, 100_001, "maxPrice")]
@@ -129,13 +151,13 @@ public class SearchAvailabilityTests
     private static IQueryHandler<SearchAvailability, AvailabilityResult> Handler(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<IQueryHandler<SearchAvailability, AvailabilityResult>>();
 
-    private static ServiceProvider Provider(IAvailabilityQuery availability, IPricingProvider pricing) =>
+    private static ServiceProvider Provider(IAvailabilityQuery availability, IPricingProvider pricing, IAvailabilityCache? cache = null) =>
         new ServiceCollection()
             .AddApplication()
             .AddSingleton<IHotelClock>(new FixedHotelClock(Today))
             .AddSingleton(availability)
             .AddSingleton(pricing)
-            .AddSingleton<IAvailabilityCache, PassThroughCache>()
+            .AddSingleton(cache ?? new PassThroughCache())
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 
     private sealed class FakeAvailability(params Room[] rooms) : IAvailabilityQuery
@@ -150,6 +172,32 @@ public class SearchAvailabilityTests
             LastStay = stay;
             return Task.FromResult<IReadOnlyList<Room>>(rooms);
         }
+    }
+
+    /// <summary>One entry per stay, like the real cache key (whose filter segment is always the empty set).</summary>
+    private sealed class CountingCache : IAvailabilityCache
+    {
+        private readonly Dictionary<(DateOnly, DateOnly), AvailabilityResult> _entries = [];
+
+        public int FactoryCalls { get; private set; }
+
+        public IEnumerable<(DateOnly, DateOnly)> Stays => _entries.Keys;
+
+        public async ValueTask<AvailabilityResult> GetOrCreateAsync(
+            int hotelId, StayPeriod stay, Func<CancellationToken, ValueTask<AvailabilityResult>> factory, CancellationToken cancellationToken)
+        {
+            var key = (stay.CheckIn, stay.CheckOut);
+            if (!_entries.TryGetValue(key, out var result))
+            {
+                FactoryCalls++;
+                result = await factory(cancellationToken);
+                _entries[key] = result;
+            }
+
+            return result;
+        }
+
+        public Task InvalidateAsync(int hotelId, IReadOnlyCollection<StayPeriod> stays, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class PassThroughCache : IAvailabilityCache

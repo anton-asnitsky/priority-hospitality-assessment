@@ -50,6 +50,7 @@ internal sealed class SearchAvailabilityValidator : AbstractValidator<SearchAvai
 
         When(q => q.Filter is not null, () =>
         {
+            // Defence in depth: the controller already accepts names only, but other callers could pass (RoomType)42.
             RuleFor(q => q.Filter!.RoomTypes).Must(types => types.All(Enum.IsDefined)).OverridePropertyName("roomType")
                 .WithErrorCode("invalid_value").WithMessage("Unknown room type.");
             RuleFor(q => q.Filter!.MinPrice).InclusiveBetween(0m, RoomFilter.MaxPriceValue).OverridePropertyName("minPrice")
