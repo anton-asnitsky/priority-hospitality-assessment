@@ -83,17 +83,23 @@ public static class TestTokens
 
     public static string Create(
         string role, int[]? hotelIds = null, Guid? guestId = null, string audience = Audience, string issuer = Issuer,
-        bool otherKey = false, TimeSpan? lifetime = null)
+        bool otherKey = false, TimeSpan? lifetime = null, object? rawRole = null, object? rawHotelIds = null,
+        string? tokenType = null, SigningCredentials? credentials = null)
     {
         var claims = new Dictionary<string, object>
         {
             ["sub"] = Guid.CreateVersion7().ToString(),
-            ["role"] = role,
+            ["role"] = rawRole ?? role,
             ["jti"] = Guid.NewGuid().ToString("N"),
         };
         if (hotelIds is { Length: > 0 })
         {
             claims["hotel_ids"] = hotelIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        if (rawHotelIds is not null)
+        {
+            claims["hotel_ids"] = rawHotelIds;
         }
 
         if (guestId is { } id)
@@ -111,9 +117,37 @@ public static class TestTokens
             IssuedAt = expires < now ? expires.AddMinutes(-5) : now,
             NotBefore = expires < now ? expires.AddMinutes(-5) : now,
             Expires = expires,
-            SigningCredentials = new SigningCredentials(otherKey ? OtherKey : Key, SecurityAlgorithms.EcdsaSha256),
+            TokenType = tokenType,
+            SigningCredentials = credentials ?? new SigningCredentials(otherKey ? OtherKey : Key, SecurityAlgorithms.EcdsaSha256),
         });
     }
+
+    /// <summary>An unsigned token (<c>alg: none</c>) with valid Admin claims.</summary>
+    public static string WithoutSignature()
+    {
+        static string Encode(string json) => Base64UrlEncoder.Encode(System.Text.Encoding.UTF8.GetBytes(json));
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var payload = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["iss"] = Issuer,
+            ["aud"] = Audience,
+            ["sub"] = Guid.CreateVersion7().ToString(),
+            ["role"] = "Admin",
+            ["iat"] = now,
+            ["nbf"] = now,
+            ["exp"] = now + 1800,
+        });
+        return $"{Encode("{\"alg\":\"none\",\"typ\":\"JWT\"}")}.{Encode(payload)}.";
+    }
+
+    /// <summary>
+    /// Algorithm confusion: an HS256 token whose HMAC key is the issuer's public JWK, the classic attack on validators
+    /// that take the algorithm from the token.
+    /// </summary>
+    public static string SignedWithThePublicKeyAsHmac() => Create(
+        "Admin",
+        credentials: new SigningCredentials(
+            new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(Jwks)) { KeyId = Key.KeyId }, SecurityAlgorithms.HmacSha256));
 
     public static HttpClient Authorize(this HttpClient client, string token)
     {

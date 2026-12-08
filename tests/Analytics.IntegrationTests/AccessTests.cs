@@ -13,6 +13,9 @@ namespace Analytics.IntegrationTests;
 public sealed class AccessTests(AnalyticsFixture fixture) : IAsyncLifetime
 {
     private const string Range = "from=2027-03-01&to=2027-03-07";
+    private static readonly string[] MalformedHotel = ["1x"];
+    private static readonly string[] NegativeHotel = ["1", "-2"];
+    private static readonly string[] TwoRoles = ["Staff", "Admin"];
     private readonly AnalyticsApiFactory _api = new(fixture);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -89,22 +92,71 @@ public sealed class AccessTests(AnalyticsFixture fixture) : IAsyncLifetime
         (await client.GetAsync(new Uri($"/api/analytics/revenue?hotelId=7&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
-    public static TheoryData<string> BadTokens() => new()
-    {
-        TestTokens.Create("Admin", otherKey: true),
-        TestTokens.Create("Admin", audience: "booking-internal"),
-        TestTokens.Create("Admin", issuer: "someone-else"),
-        TestTokens.Create("Admin", lifetime: TimeSpan.FromMinutes(-5)),
-        "not-a-jwt",
-    };
-
     [Theory]
-    [MemberData(nameof(BadTokens))]
-    public async Task Forged_expired_or_foreign_tokens_are_401(string token)
+    [InlineData("other key")]
+    [InlineData("internal audience")]
+    [InlineData("other issuer")]
+    [InlineData("expired")]
+    [InlineData("other token type")]
+    [InlineData("alg none")]
+    [InlineData("HS256 with the public key")]
+    [InlineData("not a jwt")]
+    public async Task Forged_expired_or_foreign_tokens_are_401(string kind)
     {
+        // Made at run time, next to a control token that is accepted, so each case fails for its own reason.
+        var token = kind switch
+        {
+            "other key" => TestTokens.Create("Admin", otherKey: true),
+            "internal audience" => TestTokens.Create("Admin", audience: "booking-internal"),
+            "other issuer" => TestTokens.Create("Admin", issuer: "someone-else"),
+            "expired" => TestTokens.Create("Admin", lifetime: TimeSpan.FromMinutes(-5)),
+            "other token type" => TestTokens.Create("Admin", tokenType: "at+jwt"),
+            "alg none" => TestTokens.WithoutSignature(),
+            "HS256 with the public key" => TestTokens.SignedWithThePublicKeyAsHmac(),
+            _ => "not-a-jwt",
+        };
+        using var control = _api.CreateClient().Authorize(TestTokens.Admin());
         using var client = _api.CreateClient().Authorize(token);
 
+        (await control.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await client.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_token_in_the_query_string_is_ignored()
+    {
+        using var client = _api.CreateClient();
+
+        var url = $"/api/analytics/occupancy?{Range}&access_token={Uri.EscapeDataString(TestTokens.Admin())}";
+        (await client.GetAsync(new Uri(url, UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData("malformed hotel")]
+    [InlineData("negative hotel")]
+    [InlineData("two roles")]
+    public async Task A_malformed_hotel_claim_or_two_roles_read_nothing(string claims)
+    {
+        var token = claims switch
+        {
+            "malformed hotel" => TestTokens.Create("Staff", rawHotelIds: MalformedHotel),
+            "negative hotel" => TestTokens.Create("Staff", rawHotelIds: NegativeHotel),
+            _ => TestTokens.Create("Staff", rawRole: TwoRoles),
+        };
+        using var client = _api.CreateClient().Authorize(token);
+
+        (await client.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [MemberData(nameof(Reports))]
+    public async Task Refusals_are_not_cached_either(string url)
+    {
+        using var anonymous = _api.CreateClient();
+        using var guest = _api.CreateClient().Authorize(TestTokens.Guest());
+
+        (await anonymous.GetAsync(new Uri(url, UriKind.Relative), Ct)).Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await guest.GetAsync(new Uri(url, UriKind.Relative), Ct)).Headers.CacheControl!.NoStore.ShouldBeTrue();
     }
 
     [Fact]

@@ -95,6 +95,12 @@ app.UsePlatformRequestLogging();
 app.Use(async (context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";
+    // Business figures and refusals alike (the 401, 403 and 429 come from middleware): never cached.
+    if (context.Request.Path.StartsWithSegments("/api/analytics", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
     await next(context);
 });
 app.UseExceptionHandler();

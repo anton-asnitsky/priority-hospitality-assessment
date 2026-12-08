@@ -60,6 +60,8 @@ public static class AnalyticsAuth
                     ValidIssuer = jwt.Issuer,
                     ValidAudience = jwt.Audience,
                     ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
+                    // booking-api's access tokens carry typ JWT; any other token type it may issue later is refused.
+                    ValidTypes = ["JWT"],
                     IssuerSigningKeyResolver = (_, _, _, _) => keys.Keys,
                     ValidateIssuer = true,
                     ValidateAudience = true,
