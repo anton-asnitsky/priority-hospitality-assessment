@@ -94,6 +94,11 @@ search results, new bookings and changes through pricing-api (`PRICING_URL`); ea
 (`Static`, `PricingService` or `Fallback`). If pricing-api is down or slow (1 s budget, 2 retries, circuit breaker),
 bookings still succeed at $100/night flagged `Fallback` and counted in `pricing_fallback_total`.
 
+**Hotels (F-72, B-10).** Two hotels are seeded: the Grand Hotel (id 1, rooms 1-12) and the Red Sea Resort (id 2,
+rooms 13-20). `GET /api/hotels` lists them; search and booking take an optional `hotelId` and use the Grand Hotel when
+it is absent, so clients that never name a hotel behave as before
+(`curl "http://localhost:3000/api/rooms/availability?hotelId=2&checkin=2027-03-01&checkout=2027-03-03"`).
+
 **Analytics dashboard (F-68, B-15).** Full mode also starts `analytics-api` with its own database (`analytics`, created
 and migrated by `analytics-db-init` and `analytics-migrate`). Sign in at <http://localhost:8080> as `staff` / `staff-demo`
 or `admin` / `admin-demo` and open **Analytics**: occupancy % per day, bookings and cancellations per day, and revenue
@@ -380,7 +385,7 @@ These passwords are public on purpose (demo only; stored as PBKDF2 hashes in `ap
 | `staff` | `staff-demo` | Staff | - |
 | `admin` | `admin-demo` | Admin | - |
 
-Every endpoint needs a token unless it is explicitly anonymous (token, availability, health).
+Every endpoint needs a token unless it is explicitly anonymous (token, availability, hotel list, health).
 Tokens are signed with ES256 (F-50, ADR 0014). The private key is an EC P-256 PEM in `Jwt__SigningKey`
 (`JWT_SIGNING_KEY` in `.env`), or, when that is empty, a key booking-api generates at start-up (compose and
 Development do this, so no key is committed and tokens end with the container). Anything else, an HS256
