@@ -28,9 +28,17 @@ fail() {
   exit 1
 }
 
-# sign_in <user> -> token; the whole answer in $tmp/<user>.json
+# sign_in <user> -> token; the whole answer in $tmp/<user>.json. The token endpoint allows 5 sign-ins a minute per IP
+# (T-04) and the smoke tests before this one already used some, so a 429 waits for its Retry-After and tries again.
 sign_in() {
-  curl -sS -o "$tmp/$1.json" -H 'Content-Type: application/json' --data "{\"username\":\"$1\",\"password\":\"$1-demo\"}" "$api/api/auth/token"
+  for _ in 1 2 3; do
+    status=$(curl -sS -D "$tmp/$1.headers" -o "$tmp/$1.json" -w '%{http_code}' -H 'Content-Type: application/json' \
+      --data "{\"username\":\"$1\",\"password\":\"$1-demo\"}" "$api/api/auth/token")
+    [ "$status" = 429 ] || break
+    wait=$(grep -i '^retry-after:' "$tmp/$1.headers" | tr -dc '0-9')
+    sleep "${wait:-60}"
+  done
+  [ "$status" = 200 ] || fail "sign-in as $1 answered $status: $(cat "$tmp/$1.json")"
   jq -r '.accessToken' "$tmp/$1.json"
 }
 
