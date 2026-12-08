@@ -41,6 +41,23 @@ public class GetGuestBookingsTests
     }
 
     [Fact]
+    public async Task F72_staff_list_only_their_hotels_and_a_filter_never_widens_that()
+    {
+        var store = StoreWithBookings();
+        var hotel2 = new FakeUser(UserRole.Staff, null, Hotels: [2]);
+
+        (await ListAsync(store, hotel2, new GetGuestBookings(Guest1))).Value.TotalCount.ShouldBe(0);
+        store.LastHotelIds.ShouldBe([2]);
+        await ListAsync(store, hotel2, new GetGuestBookings(Guest1, HotelId: 1));
+        store.LastHotelIds.ShouldBeEmpty();
+        await ListAsync(store, new FakeUser(UserRole.Admin, null), new GetGuestBookings(Guest1, HotelId: 1));
+        store.LastHotelIds.ShouldBe([1]);
+        await ListAsync(store, new FakeUser(UserRole.Admin, null), new GetGuestBookings(Guest1));
+        store.LastHotelIds.ShouldBeNull();
+        (await ListAsync(store, new FakeUser(UserRole.Staff, null, Hotels: []), new GetGuestBookings(Guest1))).Error.ShouldBe(BookingErrors.NotYourBooking);
+    }
+
+    [Fact]
     public async Task Another_guest_is_forbidden_without_revealing_whether_the_id_exists()
     {
         var store = StoreWithBookings();

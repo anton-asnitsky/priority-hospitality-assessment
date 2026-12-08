@@ -127,8 +127,9 @@ public class AccessTests
     [Theory]
     [InlineData("Admin", new int[0], 1, true)]
     [InlineData("Admin", new int[0], 7, true)]
-    [InlineData("Staff", new int[0], 1, true)]
+    [InlineData("Staff", new int[0], 1, false)]
     [InlineData("Staff", new int[0], 2, false)]
+    [InlineData("Staff", new[] { 1 }, 1, true)]
     [InlineData("Staff", new[] { 2, 3 }, 3, true)]
     [InlineData("Staff", new[] { 2, 3 }, 1, false)]
     [InlineData("Staff", new[] { -1 }, 1, false)]
@@ -137,5 +138,15 @@ public class AccessTests
     public void Staff_read_their_hotel_admin_every_hotel_guests_none(string role, int[] hotels, int hotelId, bool allowed)
     {
         AnalyticsAccess.CanRead(new AnalyticsCaller(role, hotels), hotelId).ShouldBe(allowed);
+    }
+
+    [Theory]
+    [InlineData("Staff", new[] { 2, 3 }, 2)]
+    [InlineData("Staff", new int[0], 1)]
+    [InlineData("Staff", new[] { -1 }, 1)]
+    [InlineData("Admin", new int[0], 1)]
+    public void F72_a_report_without_a_hotel_is_the_staff_members_first_hotel(string role, int[] hotels, int expected)
+    {
+        AnalyticsAccess.DefaultHotelFor(new AnalyticsCaller(role, hotels)).ShouldBe(expected);
     }
 }

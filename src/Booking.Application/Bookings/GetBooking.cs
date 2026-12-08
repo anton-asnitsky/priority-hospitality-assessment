@@ -4,7 +4,7 @@ using Booking.Domain.Common;
 
 namespace Booking.Application.Bookings;
 
-/// <summary>F-14: one booking, for its guest or for Staff/Admin (R-07).</summary>
+/// <summary>F-14: one booking, for its guest, Staff of its hotel (F-72) or an Admin (R-07).</summary>
 public sealed record GetBooking(Guid BookingId);
 
 internal sealed class GetBookingHandler(ICurrentUser currentUser, IBookingRepository bookings, IReferenceData referenceData)
@@ -18,7 +18,7 @@ internal sealed class GetBookingHandler(ICurrentUser currentUser, IBookingReposi
             return Result.Failure<BookingDto>(BookingErrors.BookingNotFound);
         }
 
-        if (!GuestAccess.CanAccess(currentUser, booking.GuestId))
+        if (!GuestAccess.CanAccessBooking(currentUser, booking.GuestId, booking.HotelId))
         {
             return Result.Failure<BookingDto>(BookingErrors.NotYourBooking);
         }

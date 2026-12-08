@@ -19,6 +19,10 @@ internal sealed class PrincipalCurrentUser(ClaimsPrincipal? principal) : ICurren
 
     public Guid? GuestId => Role == UserRole.Guest ? GuidClaim(AuthClaims.GuestId) : null;
 
+    public IReadOnlyList<int> HotelIds => Role == UserRole.Staff
+        ? AuthClaims.ParseHotelIds(principal!.FindAll(AuthClaims.HotelIds).Select(c => c.Value))
+        : [];
+
     private Guid? GuidClaim(string type) =>
         IsAuthenticated && Guid.TryParse(principal!.FindFirst(type)?.Value, out var value) ? value : null;
 }

@@ -15,6 +15,10 @@ internal sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentU
 
     public Guid? GuestId => Role == UserRole.Guest ? GuidClaim(AuthClaims.GuestId) : null;
 
+    public IReadOnlyList<int> HotelIds => Role == UserRole.Staff
+        ? AuthClaims.ParseHotelIds(accessor.HttpContext!.User.FindAll(AuthClaims.HotelIds).Select(c => c.Value))
+        : [];
+
     private string? Claim(string type) => accessor.HttpContext?.User.FindFirst(type)?.Value;
 
     private Guid? GuidClaim(string type) =>

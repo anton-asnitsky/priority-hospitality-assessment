@@ -55,6 +55,12 @@ public sealed class TokenIssuer
             claims[AuthClaims.GuestId] = user.GuestId!.Value.ToString();
         }
 
+        if (user.Role == UserRole.Staff)
+        {
+            // F-72: always an array, so validators see one claim per hotel.
+            claims[AuthClaims.HotelIds] = user.HotelIds.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
+
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = _jwt.Issuer,
@@ -77,4 +83,28 @@ public static class AuthClaims
 {
     public const string Role = "role";
     public const string GuestId = "guest_id";
+
+    /// <summary>F-72: the hotels a Staff member works at, a JSON array of id strings (<c>["1"]</c>, ADR 0014).</summary>
+    public const string HotelIds = "hotel_ids";
+
+    /// <summary>
+    /// The <see cref="HotelIds"/> values of a principal (one claim per array element). A malformed or non-positive
+    /// value grants nothing: the caller then has no hotel at all, as analytics-api decides (F-68).
+    /// </summary>
+    public static IReadOnlyList<int> ParseHotelIds(IEnumerable<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var ids = new List<int>();
+        foreach (var value in values)
+        {
+            if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id < 1)
+            {
+                return [];
+            }
+
+            ids.Add(id);
+        }
+
+        return [.. ids.Distinct()];
+    }
 }

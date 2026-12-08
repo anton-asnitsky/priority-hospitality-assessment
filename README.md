@@ -24,7 +24,8 @@ docker compose up -d --build --wait     # first build takes a few minutes
 ```
 
 Open <http://localhost:3000>, search for dates, and sign in as **`guest1` / `guest1-demo`** to book, then
-change or cancel the booking. `staff` / `staff-demo` and `admin` / `admin-demo` see every booking.
+change or cancel the booking. `staff` / `staff-demo` sees the Grand Hotel's bookings, `staff2` / `staff2-demo` the Red Sea Resort's, and
+`admin` / `admin-demo` every booking.
 
 | Container | What it does | Reach it at |
 |-----------|--------------|-------------|
@@ -382,7 +383,8 @@ These passwords are public on purpose (demo only; stored as PBKDF2 hashes in `ap
 |----------|----------|------|-------|
 | `guest1` | `guest1-demo` | Guest | Avery Demo (`0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3`) |
 | `guest2` | `guest2-demo` | Guest | Jordan Demo (`0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f`) |
-| `staff` | `staff-demo` | Staff | - |
+| `staff` | `staff-demo` | Staff (Grand Hotel, `hotel_ids` `["1"]`) | - |
+| `staff2` | `staff2-demo` | Staff (Red Sea Resort, `hotel_ids` `["2"]`) | - |
 | `admin` | `admin-demo` | Admin | - |
 
 Every endpoint needs a token unless it is explicitly anonymous (token, availability, hotel list, health).

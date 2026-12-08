@@ -289,11 +289,11 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
-            builder.UseSetting("Auth:DemoUsers:4:Username", Username);
-            builder.UseSetting("Auth:DemoUsers:4:PasswordHash", PasswordHash);
-            builder.UseSetting("Auth:DemoUsers:4:UserId", UserId.ToString());
-            builder.UseSetting("Auth:DemoUsers:4:Role", "Guest");
-            builder.UseSetting("Auth:DemoUsers:4:GuestId", guestId.ToString());
+            builder.UseSetting("Auth:DemoUsers:5:Username", Username);
+            builder.UseSetting("Auth:DemoUsers:5:PasswordHash", PasswordHash);
+            builder.UseSetting("Auth:DemoUsers:5:UserId", UserId.ToString());
+            builder.UseSetting("Auth:DemoUsers:5:Role", "Guest");
+            builder.UseSetting("Auth:DemoUsers:5:GuestId", guestId.ToString());
         }
     }
 

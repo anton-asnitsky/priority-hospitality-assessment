@@ -67,14 +67,8 @@ public class MigrationTests(PostgresFixture database)
         await using var context = database.CreateMigratorContext();
         var migrator = context.GetService<IMigrator>();
 
-        // F-62: the rollback refuses to drop erasure tombstones; an operator exports and clears them first.
-        await context.Database.ExecuteSqlAsync(
-            $"""INSERT INTO "ErasedGuests" ("GuestId", "ErasedAt") VALUES ({Guid.CreateVersion7()}, now()) ON CONFLICT DO NOTHING""", ct);
-        var refused = await Should.ThrowAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync("AddReadModels", cancellationToken: ct));
-        refused.SqlState.ShouldBe("P0001");
-        await context.Database.ExecuteSqlAsync($"""DELETE FROM "ErasedGuests" """, ct);
-
-        // F-72: nor does it drop bookings outside the Grand Hotel; an operator archives them first.
+        // F-72: the rollback refuses to drop bookings outside the Grand Hotel; an operator archives them first.
+        // Checked first: a rollback past AddHotels would otherwise remove the Red Sea Resort rooms before it.
         await using (var writer = database.CreateWriterContext())
         {
             var stay = Booking.Domain.Bookings.StayPeriod.Create(new DateOnly(2031, 3, 1), new DateOnly(2031, 3, 2)).Value;
@@ -90,6 +84,13 @@ public class MigrationTests(PostgresFixture database)
             DELETE FROM read."GuestBookingHistory" WHERE "BookingId" IN (SELECT "Id" FROM "Bookings" WHERE "HotelId" <> 1);
             DELETE FROM "Bookings" WHERE "HotelId" <> 1;
             """, ct);
+
+        // F-62: nor does it drop erasure tombstones; an operator exports and clears them first.
+        await context.Database.ExecuteSqlAsync(
+            $"""INSERT INTO "ErasedGuests" ("GuestId", "ErasedAt") VALUES ({Guid.CreateVersion7()}, now()) ON CONFLICT DO NOTHING""", ct);
+        var refused = await Should.ThrowAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync("AddReadModels", cancellationToken: ct));
+        refused.SqlState.ShouldBe("P0001");
+        await context.Database.ExecuteSqlAsync($"""DELETE FROM "ErasedGuests" """, ct);
 
         await migrator.MigrateAsync(Migration.InitialDatabase, cancellationToken: ct);
 

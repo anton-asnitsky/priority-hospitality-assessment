@@ -164,6 +164,23 @@ public class GuestPreferencesTests
     }
 
     [Fact]
+    public async Task F72_staff_read_only_for_a_stay_at_one_of_their_hotels()
+    {
+        var guest = _store.AddGuest();
+        _store.WithBookings.Add(guest.Id);
+        _store.StayHotelId = 2;
+
+        var hotel1 = await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(new FakeUser(UserRole.Staff, null), new GetGuestPreferences(guest.Id));
+        var hotel2 = await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(new FakeUser(UserRole.Staff, null, Hotels: [2]), new GetGuestPreferences(guest.Id));
+        var none = await HandleAsync<GetGuestPreferences, GuestPreferencesDto>(new FakeUser(UserRole.Staff, null, Hotels: []), new GetGuestPreferences(guest.Id));
+
+        hotel1.Error.ShouldBe(GuestErrors.Forbidden);
+        hotel2.IsSuccess.ShouldBeTrue();
+        _store.LastHotelIds.ShouldBe([2]);
+        none.Error.ShouldBe(GuestErrors.Forbidden);
+    }
+
+    [Fact]
     public async Task An_erased_guest_cannot_save()
     {
         var guest = _store.AddGuest();
@@ -252,10 +269,16 @@ internal sealed class FakePreferences : IGuestRepository, IGuestPreferencesRepos
 
     public DateOnly? LastCheckOutFrom { get; private set; }
 
-    public Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, CancellationToken cancellationToken)
+    public IReadOnlyCollection<int>? LastHotelIds { get; private set; }
+
+    /// <summary>F-72: the hotel of the guests' stays (every stay is at the Grand Hotel unless set).</summary>
+    public int StayHotelId { get; set; } = 1;
+
+    public Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, IReadOnlyCollection<int> hotelIds, CancellationToken cancellationToken)
     {
         LastCheckOutFrom = checkOutFrom;
-        return Task.FromResult(WithBookings.Contains(guestId));
+        LastHotelIds = hotelIds;
+        return Task.FromResult(WithBookings.Contains(guestId) && hotelIds.Contains(StayHotelId));
     }
 
     public Task<Room?> FindRoomAsync(int roomId, CancellationToken cancellationToken) => Task.FromResult<Room?>(null);

@@ -22,7 +22,7 @@ internal sealed class CancelBookingHandler(
             return Result.Failure<bool>(BookingErrors.BookingNotFound);
         }
 
-        if (!GuestAccess.CanAccess(currentUser, booking.GuestId))
+        if (!GuestAccess.CanAccessBooking(currentUser, booking.GuestId, booking.HotelId))
         {
             return Result.Failure<bool>(BookingErrors.NotYourBooking);
         }

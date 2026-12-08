@@ -170,6 +170,12 @@ internal sealed class CreateBookingHandler(
 
         if (currentUser.Role is UserRole.Staff or UserRole.Admin)
         {
+            // F-72: Staff book on a guest's behalf only at their own hotels (T-19).
+            if (!GuestAccess.WorksAt(currentUser, command.HotelId))
+            {
+                return Result.Failure<Guid>(BookingErrors.NotYourHotel);
+            }
+
             if (command.GuestId is not { } guestId)
             {
                 return Result.Failure<Guid>(new ValidationError([new FieldError("guestId", "required", "Choose the guest to book for.")]));

@@ -53,7 +53,7 @@ public sealed class AccessTests(AnalyticsFixture fixture) : IAsyncLifetime
     [MemberData(nameof(Reports))]
     public async Task Staff_read_their_hotel_with_no_store(string url)
     {
-        using var client = _api.CreateClient().Authorize(TestTokens.Staff());
+        using var client = _api.CreateClient().Authorize(TestTokens.Staff(1));
 
         var response = await client.GetAsync(new Uri(url, UriKind.Relative), Ct);
 
@@ -67,7 +67,7 @@ public sealed class AccessTests(AnalyticsFixture fixture) : IAsyncLifetime
     [InlineData("/api/analytics/revenue?hotelId=2&" + Range)]
     public async Task Staff_of_one_hotel_cannot_read_another(string url)
     {
-        using var client = _api.CreateClient().Authorize(TestTokens.Staff());
+        using var client = _api.CreateClient().Authorize(TestTokens.Staff(1));
 
         var response = await client.GetAsync(new Uri(url, UriKind.Relative), Ct);
 
@@ -82,6 +82,19 @@ public sealed class AccessTests(AnalyticsFixture fixture) : IAsyncLifetime
 
         (await client.GetAsync(new Uri($"/api/analytics/occupancy?hotelId=2&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await client.GetAsync(new Uri($"/api/analytics/occupancy?hotelId=1&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task F72_staff_without_hotel_ids_read_nothing_and_staff_default_to_their_first_hotel()
+    {
+        using var none = _api.CreateClient().Authorize(TestTokens.Staff());
+        using var hotel2 = _api.CreateClient().Authorize(TestTokens.Staff(2));
+
+        (await none.GetAsync(new Uri($"/api/analytics/occupancy?hotelId=1&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await none.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var defaulted = await hotel2.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct);
+        defaulted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await defaulted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("hotelId").GetInt32().ShouldBe(2);
     }
 
     [Fact]

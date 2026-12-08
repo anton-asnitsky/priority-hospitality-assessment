@@ -49,7 +49,7 @@ public sealed class ReportFlowTests(AnalyticsFixture fixture) : IAsyncLifetime
         await fixture.PublishAsync(BookingEvents.DatesChangedRoutingKey, BookingEvents.DatesChanged, b, 2, DatesChanged(b, "Standard", "2029-03-11", "2029-03-14", 3, 330m), Ct, Morning.AddDays(2));
         await fixture.PublishAsync(BookingEvents.CancelledRoutingKey, BookingEvents.Cancelled, c, 2, Cancelled(c, "Deluxe", "2029-03-10", "2029-03-11", 1, 150m, Morning.AddDays(2)), Ct, Morning.AddDays(2));
         await WaitForFactsAsync((b, 2), (c, 2));
-        using var client = _api.CreateClient().Authorize(TestTokens.Staff());
+        using var client = _api.CreateClient().Authorize(TestTokens.Staff(1));
 
         var occupancy = await client.GetFromJsonAsync<OccupancyResponse>(new Uri("/api/analytics/occupancy?from=2029-03-10&to=2029-03-13", UriKind.Relative), Ct);
         occupancy!.Days.Select(d => d.RoomsSold).ShouldBe([1, 2, 1, 1]);

@@ -104,7 +104,7 @@ Other guest's resource -> **403** (F-14/F-16 acceptance criteria; RR-06; kept by
 | Gateway (YARP) | Validates JWT for non-anonymous routes (coarse, fail fast); strips inbound `X-User-*` and forwarding headers; forwards `Authorization` unchanged; rate limits |
 | Service middleware | Full JWT re-validation; endpoint policies (`GuestOrAbove`, `StaffOrAdmin`, `AdminOnly`); deny-by-default fallback |
 | Application layer | Resource ownership checked by each use case with the loaded aggregate; `ICurrentUser` abstraction (no `HttpContext` in Application). *Implementation note (F-11, 2026-12-07):* the rule is the plain `GuestAccess.CanAccess` in `Booking.Application.Security`, not ASP.NET `IAuthorizationService` resource handlers, because the ADR 0003 architecture test forbids ASP.NET Core references in Application; behaviour unchanged |
-| Data layer | EF global query filter on `HotelId` for Staff (F-72); DB roles least privilege |
+| Data layer | Hotel scoping for Staff (F-72); DB roles least privilege. *Implementation note (F-72 part 2, 2026-12-08):* scoping is checked in the use cases (`GuestAccess.CanAccessBooking`, `WorksAt`, `HotelScope`) with the loaded booking's `HotelId`, and list queries take the Staff member's hotels as a filter, instead of an EF global query filter: the same `DbContext` serves guests, Admin, background consumers and migrations, where a role-dependent global filter would be easy to bypass with `IgnoreQueryFilters` or to forget in raw SQL. A Staff token without `hotel_ids` reaches no booking, guest history, preference or hub group |
 
 Services **never** derive identity from headers set by the gateway.
 

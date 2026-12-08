@@ -130,6 +130,8 @@ export const getGetGuestBookingsUrl = (id: string, params?: GetGuestBookingsPara
 
 /**
  * Ordered by check-in descending, then id descending (stable paging). Owner guest, Staff or Admin.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
  * A Guest asking for another guest's id gets 403 whether or not that guest exists (no existence
  * oracle); Staff/Admin get 404 for an unknown guest. `status` is matched case-insensitively; a page
  * past the end is an empty `items` list with the real `totalCount`. `page` is at most 10000.
@@ -184,6 +186,8 @@ export type GetGuestBookingsQueryError = ErrorType<
 
 /**
  * Ordered by check-in descending, then id descending (stable paging). Owner guest, Staff or Admin.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
  * A Guest asking for another guest's id gets 403 whether or not that guest exists (no existence
  * oracle); Staff/Admin get 404 for an unknown guest. `status` is matched case-insensitively; a page
  * past the end is an empty `items` list with the real `totalCount`. `page` is at most 10000.
@@ -213,6 +217,8 @@ export function useGetGuestBookings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Ordered by check-in descending, then id descending (stable paging). Owner guest, Staff or Admin.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
  * A Guest asking for another guest's id gets 403 whether or not that guest exists (no existence
  * oracle); Staff/Admin get 404 for an unknown guest. `status` is matched case-insensitively; a page
  * past the end is an empty `items` list with the real `totalCount`. `page` is at most 10000.
@@ -242,6 +248,8 @@ export function useGetGuestBookings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Ordered by check-in descending, then id descending (stable paging). Owner guest, Staff or Admin.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
  * A Guest asking for another guest's id gets 403 whether or not that guest exists (no existence
  * oracle); Staff/Admin get 404 for an unknown guest. `status` is matched case-insensitively; a page
  * past the end is an empty `items` list with the real `totalCount`. `page` is at most 10000.
@@ -263,6 +271,8 @@ export function useGetGuestBookings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Ordered by check-in descending, then id descending (stable paging). Owner guest, Staff or Admin.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
+ * Staff see only the bookings of their own hotels (F-72): `hotelId` narrows that list and never widens it.
  * A Guest asking for another guest's id gets 403 whether or not that guest exists (no existence
  * oracle); Staff/Admin get 404 for an unknown guest. `status` is matched case-insensitively; a page
  * past the end is an empty `items` list with the real `totalCount`. `page` is at most 10000.
@@ -575,8 +585,8 @@ export const getGetGuestPreferencesUrl = (id: string) => {
 };
 
 /**
- * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
- * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at one of their
+ * hotels (`hotel_ids`, F-72: a booking that is not cancelled and checks out at most 30 days before today; ADR 0014),
  * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
  * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
  * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
@@ -630,8 +640,8 @@ export type GetGuestPreferencesQueryError = ErrorType<
 >;
 
 /**
- * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
- * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at one of their
+ * hotels (`hotel_ids`, F-72: a booking that is not cancelled and checks out at most 30 days before today; ADR 0014),
  * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
  * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
  * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
@@ -661,8 +671,8 @@ export function useGetGuestPreferences<
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
- * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at one of their
+ * hotels (`hotel_ids`, F-72: a booking that is not cancelled and checks out at most 30 days before today; ADR 0014),
  * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
  * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
  * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
@@ -692,8 +702,8 @@ export function useGetGuestPreferences<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
- * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at one of their
+ * hotels (`hotel_ids`, F-72: a booking that is not cancelled and checks out at most 30 days before today; ADR 0014),
  * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
  * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
  * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary
@@ -715,8 +725,8 @@ export function useGetGuestPreferences<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at the hotel (a
- * booking that is not cancelled and checks out at most 30 days before today; ADR 0014, one hotel until F-72),
+ * B-08. The guest themself and Admins; Staff only for a guest with a current or recent stay at one of their
+ * hotels (`hotel_ids`, F-72: a booking that is not cancelled and checks out at most 30 days before today; ADR 0014),
  * otherwise 403, also for an unknown id. Another guest gets 403 without a lookup; an unknown or erased guest is
  * 404 for Admins. Staff and Admins get `dietaryConsentAt` as null (only the guest sees it). A guest who saved
  * nothing gets empty preferences (`updatedAt` null). Never cached (`Cache-Control: no-store`): dietary

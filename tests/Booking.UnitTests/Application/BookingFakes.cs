@@ -41,9 +41,12 @@ internal static class BookingHarness
     }
 }
 
-internal sealed record FakeUser(UserRole? Role, Guid? GuestId) : ICurrentUser
+/// <summary>A signed-in caller; Staff work at the Grand Hotel unless <paramref name="Hotels"/> says otherwise (F-72).</summary>
+internal sealed record FakeUser(UserRole? Role, Guid? GuestId, IReadOnlyList<int>? Hotels = null) : ICurrentUser
 {
     public bool IsAuthenticated => true;
+
+    public IReadOnlyList<int> HotelIds => Hotels ?? (Role == UserRole.Staff ? [1] : []);
 
     public Guid? UserId { get; } = Guid.CreateVersion7();
 }

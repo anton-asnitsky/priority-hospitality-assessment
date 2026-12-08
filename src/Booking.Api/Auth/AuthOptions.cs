@@ -55,6 +55,9 @@ public sealed class DemoUser
 
     /// <summary>Required for Guest users; matches a seeded guest (F-10).</summary>
     public Guid? GuestId { get; set; }
+
+    /// <summary>F-72: required for Staff users, the hotels they work at (the <c>hotel_ids</c> claim).</summary>
+    public IList<int> HotelIds { get; } = [];
 }
 
 /// <summary>Brute-force guard of <c>POST /api/auth/token</c> (ADR 0016 policy <c>auth-token</c>), section <c>RateLimiting:AuthToken</c>.</summary>
