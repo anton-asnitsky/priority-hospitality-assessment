@@ -12,9 +12,15 @@ namespace Pricing.IntegrationTests;
 /// <summary>
 /// pricing-api on the fixture's database. <paramref name="occupancy"/> also switches on the occupancy rule, the
 /// RabbitMQ consumer and the inventory sync, with booking-api replaced by <see cref="FakeInventory"/>.
-/// <paramref name="startHost"/> false builds the host without starting it, to check start-up validation
+/// <paramref name="startHost"/> false builds the host but holds it before start-up, to check start-up validation
 /// deterministically (a failed start can surface as <c>ObjectDisposedException</c> from the deferred host instead).
 /// </summary>
+/// <remarks>
+/// With minimal hosting, <c>Program</c> keeps running on its own thread after the host is built and calls
+/// <c>RunAsync</c> itself, so not starting the host from the test is not enough: <see cref="HeldLifetime"/> makes
+/// that start wait until the factory is disposed. The host then never reaches <c>IStartupValidator</c> or hosted
+/// services on its own, and disposal always takes the "not started" path of <c>Host.StopAsync</c>.
+/// </remarks>
 public sealed class PricingApiFactory(
     PricingFixture fixture, bool occupancy = false, IReadOnlyDictionary<string, string>? settings = null, bool startHost = true)
     : WebApplicationFactory<Program>
@@ -53,6 +59,20 @@ public sealed class PricingApiFactory(
         {
             builder.UseSetting(key, value);
         }
+
+        if (!startHost)
+        {
+            builder.ConfigureTestServices(services => services.AddSingleton<IHostLifetime>(new HeldLifetime()));
+        }
+    }
+
+    /// <summary>Holds <c>Host.StartAsync</c> until the application stops, which disposing the factory requests.</summary>
+    private sealed class HeldLifetime : IHostLifetime
+    {
+        public Task WaitForStartAsync(CancellationToken cancellationToken) =>
+            Task.Delay(Timeout.Infinite, cancellationToken);
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }
 
