@@ -18,7 +18,7 @@ describe('UpdatePrompt', () => {
       setPendingUpdate(apply);
     });
     expect(screen.getByText('A new version of the site is available.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    await user.click(screen.getByRole('button', { name: 'Reload to update' }));
     expect(apply).toHaveBeenCalledOnce();
   });
 });

@@ -49,7 +49,8 @@ describe('isSaveable', () => {
     expect(isSaveable(['booking', bookingId(1)], { ...demoBooking(bookingId(1)), guestId: OTHER_GUEST }, owner)).toBe(
       false,
     );
-    expect(isSaveable(['guest', GUEST1_ID, 'bookings', { pageSize: 100 }], {}, owner)).toBe(true);
+    expect(isSaveable(['guest', GUEST1_ID, 'bookings', { pageSize: 100 }], { pages: [] }, owner)).toBe(true);
+    expect(isSaveable(['guest', GUEST1_ID, 'bookings'], {}, owner)).toBe(false);
     expect(isSaveable(['guest', OTHER_GUEST, 'bookings'], {}, owner)).toBe(false);
     expect(isSaveable(['availability', '2099-01-10', '2099-01-13', ''], {}, owner)).toBe(false);
     expect(isSaveable(['booking'], demoBooking(bookingId(1)), owner)).toBe(false);
@@ -77,7 +78,7 @@ describe('toSaved', () => {
 describe('prune', () => {
   it(`keeps the ${String(MAX_BOOKINGS)} newest bookings and the history`, () => {
     const bookings = Array.from({ length: 7 }, (_, i) => saved(['booking', bookingId(i)], NOW - i * 1000));
-    const history = saved(['guest', GUEST1_ID, 'bookings'], NOW - 60_000);
+    const history = saved(['guest', GUEST1_ID, 'bookings'], NOW - 60_000, { pages: [] });
     const kept = prune([...bookings, history], NOW);
     expect(kept.map((query) => query.queryKey[1])).toEqual([0, 1, 2, 3, 4].map(bookingId).concat(GUEST1_ID));
   });
@@ -89,18 +90,30 @@ describe('prune', () => {
     );
     expect(kept.map((query) => query.queryKey[1])).toEqual([bookingId(1)]);
   });
+
+  it('distrusts a saved time in the future', () => {
+    expect(prune([saved(['booking', bookingId(1)], NOW + 60 * 60 * 1000)], NOW)).toEqual([]);
+  });
 });
 
 describe('snapshot updates', () => {
   it('replaces an entry with the same key, removes one, and is unusable once empty or expired', () => {
-    let snapshot = upsert(emptySnapshot(owner), saved(['booking', bookingId(1)], NOW - 10), NOW);
-    snapshot = upsert(snapshot, saved(['booking', bookingId(1)], NOW, { fresh: true }), NOW);
+    let snapshot = upsert(
+      emptySnapshot(owner),
+      saved(['booking', bookingId(1)], NOW - 10, demoBooking(bookingId(1))),
+      NOW,
+    );
+    const fresh = { ...demoBooking(bookingId(1)), status: 'Cancelled' };
+    snapshot = upsert(snapshot, saved(['booking', bookingId(1)], NOW, fresh), NOW);
     expect(snapshot.queries).toHaveLength(1);
-    expect(snapshot.queries[0]?.state.data).toEqual({ fresh: true });
+    expect(snapshot.queries[0]?.state.data).toEqual(fresh);
 
     expect(usable(snapshot, NOW)).toEqual(snapshot);
     expect(usable(snapshot, NOW + MAX_AGE_MS + 1)).toBeNull();
     expect(usable(remove(snapshot, JSON.stringify(['booking', bookingId(1)])), NOW)).toBeNull();
     expect(usable(null, NOW)).toBeNull();
+    // A record holding something the rules would never save is not shown.
+    const foreign = upsert(emptySnapshot(owner), saved(['availability', 'a', 'b', ''], NOW), NOW);
+    expect(usable(foreign, NOW)).toBeNull();
   });
 });

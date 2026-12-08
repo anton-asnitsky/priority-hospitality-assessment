@@ -77,8 +77,10 @@ test('a guest still sees a booking offline, read-only, until signing out', async
   // A reload offline: the shell comes from the worker, the booking from IndexedDB, without a session.
   await page.reload();
   await expect(page.getByRole('heading', { name: `Booking for room ${room}` })).toBeVisible();
-  await expect(page.getByText(`Showing the bookings saved on this device for ${GUEST_1}.`)).toBeVisible();
-  await expect(page.getByText(/^Saved /)).toBeVisible();
+  await expect(
+    page.getByText(new RegExp(`^Showing the bookings saved on this device for ${GUEST_1}\\.`)),
+  ).toBeVisible();
+  await expect(page.getByText(/^Saved on this device /)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel booking' })).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
 

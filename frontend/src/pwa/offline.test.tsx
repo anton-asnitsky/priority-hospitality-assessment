@@ -122,7 +122,7 @@ describe('offline with a session', () => {
     goOffline();
 
     expect(screen.getByText("You're offline")).toBeInTheDocument();
-    expect(screen.getByText(/^Saved /)).toBeInTheDocument();
+    expect(screen.getByText(/^Saved on this device /)).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Edit dates' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
     expect(
@@ -160,13 +160,13 @@ describe('offline without a session (after a reload)', () => {
     const { user } = renderApp(`/booking/${ID}`, { offlineStore: store });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Booking for room 204' })).toBeInTheDocument();
-    expect(screen.getByText('Showing the bookings saved on this device for guest1.')).toBeInTheDocument();
+    expect(screen.getByText(/^Showing the bookings saved on this device for guest1\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to my bookings' })).toHaveAttribute('href', `/guest/${GUEST1_ID}`);
     expect(screen.queryByRole('form', { name: 'Edit dates' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove saved bookings' }));
-    expect(await screen.findByText('Saved bookings removed from this device.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved bookings were removed from this device.')).toBeInTheDocument();
     expect(store.value).toBeUndefined();
     expect(screen.queryByRole('heading', { level: 1, name: 'Booking for room 204' })).not.toBeInTheDocument();
   });
@@ -208,6 +208,16 @@ describe('offline without a session (after a reload)', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
   });
 
+  it('without a session shows only what was saved in the last 24 hours (RR-27), but keeps the rest', async () => {
+    const store = memoryStore(savedVisit(Date.now() - 2 * 24 * 60 * 60 * 1000));
+    onlineManager.setOnline(false);
+    const { router } = renderApp(`/booking/${ID}`, { offlineStore: store });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    expect(store.value).toBeDefined();
+  });
+
   it('does not show expired saved bookings', async () => {
     const store = memoryStore(savedVisit(Date.now() - 8 * 24 * 60 * 60 * 1000));
     onlineManager.setOnline(false);
@@ -246,7 +256,7 @@ describe('search offline', () => {
     const results = await screen.findByRole('list');
     goOffline();
     expect(
-      screen.getByText("You're offline: these results may be out of date, and booking is unavailable."),
+      screen.getByText("You're offline. These results may be out of date, and booking is unavailable."),
     ).toBeInTheDocument();
     const buttons = within(results).getAllByRole('button');
     expect(buttons.length).toBeGreaterThan(0);

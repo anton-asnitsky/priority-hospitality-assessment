@@ -1,5 +1,5 @@
 import { Alert, Button } from 'antd';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOffline } from './context.ts';
 import styles from './Pwa.module.css';
@@ -12,10 +12,20 @@ export function OfflineBanner() {
   const { t } = useTranslation();
   const { online, offlineOwner, forget } = useOffline();
   const [forgotten, setForgotten] = useState(false);
+  const notice = useRef<HTMLDivElement>(null);
+  const showForgotten = !online && forgotten && !offlineOwner;
+  // The button that was pressed is gone: focus moves to the notice that replaced it (WCAG 2.4.3).
+  useEffect(() => {
+    if (showForgotten) notice.current?.focus();
+  }, [showForgotten]);
 
   if (online) return null;
-  if (forgotten && !offlineOwner) {
-    return <Alert type="info" showIcon role="status" title={t('offline.forgotten')} className={styles.banner} />;
+  if (showForgotten) {
+    return (
+      <div ref={notice} tabIndex={-1}>
+        <Alert type="info" showIcon role="status" title={t('offline.forgotten')} className={styles.banner} />
+      </div>
+    );
   }
   return (
     <Alert

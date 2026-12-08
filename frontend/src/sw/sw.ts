@@ -23,12 +23,16 @@ const NOT_SHELL = [/^\/api\//, /^\/hubs\//, /^\/healthz$/];
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-/** Only a complete, successful HTML page may become the saved shell (never an error page or a redirect). */
+/**
+ * Only the SPA's own index.html may become the saved shell: a complete 200 HTML answer, not redirected, carrying the
+ * frontend nginx's CSP with a style nonce (D-14). Any other same-origin HTML page never replaces it.
+ */
 function isShell(response: Response): boolean {
   return (
     response.status === 200 &&
     !response.redirected &&
-    (response.headers.get('Content-Type') ?? '').startsWith('text/html')
+    (response.headers.get('Content-Type') ?? '').startsWith('text/html') &&
+    /style-src 'self' 'nonce-[0-9a-f]{32}'/.test(response.headers.get('Content-Security-Policy') ?? '')
   );
 }
 

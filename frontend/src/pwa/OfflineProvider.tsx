@@ -11,7 +11,7 @@ import {
   type OfflineStore,
 } from './offlineStore.ts';
 import { useOnline } from './online.ts';
-import { emptySnapshot, remove, toSaved, upsert, usable } from './persistence.ts';
+import { emptySnapshot, remove, toSaved, upsert, usable, usableWithoutSession } from './persistence.ts';
 
 const defaultStore = indexedDbStore();
 
@@ -107,7 +107,11 @@ export function OfflineProvider({
     if (!owner) return undefined;
     return client.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated') return;
-      const base = current.current?.owner.guestId === owner.guestId ? current.current : emptySnapshot(owner);
+      const previous = current.current;
+      const base =
+        previous?.owner.guestId === owner.guestId && previous.owner.username === owner.username
+          ? previous
+          : emptySnapshot(owner);
       if (event.action.type === 'success') {
         const saved = toSaved(client, event.query as Query, owner);
         if (saved) save(upsert(base, saved, Date.now()));
@@ -123,8 +127,13 @@ export function OfflineProvider({
     });
   }, [client, owner, save]);
 
-  // Offline without a session: the saved bookings are put into the cache and shown read-only.
-  const viewable = !session && !online && ready ? snapshot : null;
+  // Offline without a session: the saved bookings of the last 24 hours are put into the cache and shown read-only
+  // (RR-27). Never right after a sign-out or erasure, which delete them.
+  const ended = endReason === 'signedOut' || endReason === 'erased';
+  const viewable = useMemo(
+    () => (!session && !ended && !online && ready ? usableWithoutSession(snapshot) : null),
+    [session, ended, online, ready, snapshot],
+  );
   const offlineOwner = viewable?.owner ?? null;
   // During render, so the page's first render already has the data (hydrate only adds data newer than the cache's).
   useMemo(() => {

@@ -118,9 +118,11 @@ export function RoomResults({
                 loading={pendingRoomId === room.roomId}
                 disabled={offline || (pendingRoomId !== null && pendingRoomId !== room.roomId)}
                 aria-label={
-                  access === 'signIn'
-                    ? t('room.signInToBookLabel', { number: room.roomNumber })
-                    : t('room.bookLabel', { number: room.roomNumber })
+                  offline
+                    ? t('offline.bookUnavailableLabel', { ns: 'common', number: room.roomNumber })
+                    : access === 'signIn'
+                      ? t('room.signInToBookLabel', { number: room.roomNumber })
+                      : t('room.bookLabel', { number: room.roomNumber })
                 }
                 onClick={() => {
                   onBook(room);
