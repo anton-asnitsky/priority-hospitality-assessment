@@ -89,7 +89,7 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-47 | Local Kubernetes deployment with Terragrunt/OpenTofu (option B) | Could | 3.5 | 2026-12-08 | 2026-12-08 | 3.29 | DevOps | [#49](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/49) | ✅ |
-| F-60 | English + Hebrew with RTL | Could | 2 | | | | Product | [#32](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/32) | ⬜ |
+| F-60 | English + Hebrew with RTL | Could | 2 | 2026-12-08 | | | Product | [#32](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/32) | 🟦 |
 | F-61 | Advanced search filters (room type, price range) | Could | 1 | | | | Dev | [#33](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/33) | ⬜ |
 | F-62 | GDPR data export & erasure | Could | 1 | | | | Security | [#34](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/34) | ⬜ |
 | F-63 | Load testing with documented results | Could | 1 | | | | Dev | [#35](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/35) | ⬜ |

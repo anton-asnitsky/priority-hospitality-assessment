@@ -1,0 +1,40 @@
+{
+  "titleOwn": "שלום, {{username}}",
+  "titleStaff": "הזמנות האורח",
+  "subtitle": "השהיות שלך במלון הגדול.",
+  "subtitleStaff": "ההזמנות של האורח {{id}}.",
+  "loading": "טוען הזמנות...",
+  "tabs": {
+    "upcoming": "הזמנות קרובות ({{count}})",
+    "past": "שהיות קודמות ({{count}})",
+    "cancelled": "הזמנות מבוטלות ({{count}})",
+    "label": "הזמנות לפי סטטוס"
+  },
+  "emptyAll": "אין עדיין הזמנות",
+  "emptyAllHint": "מצאו חדר וההזמנות שלכם יופיעו כאן.",
+  "emptyTab": {
+    "upcoming": "אין הזמנות קרובות.",
+    "past": "אין עדיין שהיות קודמות.",
+    "cancelled": "אין הזמנות מבוטלות."
+  },
+  "searchCta": "חיפוש חדר",
+  "item": {
+    "title": "חדר {{number}} · {{type}}",
+    "stay": "{{from}} עד {{to}}",
+    "nights_one": "לילה אחד",
+    "nights_two": "שני לילות",
+    "nights_other": "{{count}} לילות"
+  },
+  "loadMore": "הצגת הזמנות נוספות",
+  "shown": "מוצגות {{shown}} מתוך {{total}} הזמנות.",
+  "loadFailed": "לא הצלחנו לטעון את ההזמנות.",
+  "retry": "ניסיון חוזר",
+  "notFound": {
+    "title": "האורח לא נמצא",
+    "body": "אין אורח עם המזהה הזה."
+  },
+  "forbidden": {
+    "title": "אלה לא ההזמנות שלך",
+    "body": "אפשר לצפות רק בהזמנות שלך."
+  }
+}

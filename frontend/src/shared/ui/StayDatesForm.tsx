@@ -8,6 +8,7 @@ import { codeMessage } from '../lib/errors.ts';
 import { addDays, isIsoDate } from '../lib/hotelTime.ts';
 import { DateField } from './DateField.tsx';
 import styles from './StayDatesForm.module.css';
+import { useRevalidateOnLanguageChange } from '../forms/useRevalidateOnLanguageChange.ts';
 
 interface StayDatesFormProps {
   /** Prefix for the input ids, unique on the page. */
@@ -32,6 +33,8 @@ interface StayDatesFormProps {
  * Check-in / check-out with the API's rules (R-24), shared by `/search` and the booking page's **Edit dates**:
  * inline messages linked to the inputs, submit disabled while invalid or pending.
  */
+const STAY_FIELDS = ['checkIn', 'checkOut'] as const;
+
 export function StayDatesForm({
   idPrefix,
   ariaLabel,
@@ -53,12 +56,14 @@ export function StayDatesForm({
     handleSubmit,
     trigger,
     setError,
+    getFieldState,
     formState: { errors, isValid, isDirty },
   } = useForm<StayDates>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
     defaultValues: initial ?? { checkIn: today, checkOut: addDays(today, 1) },
   });
+  useRevalidateOnLanguageChange({ trigger, getFieldState }, STAY_FIELDS);
 
   useEffect(() => {
     if (validateInitial) void trigger();

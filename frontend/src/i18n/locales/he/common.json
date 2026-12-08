@@ -1,0 +1,51 @@
+{
+  "brand": "המלון הגדול",
+  "nav": {
+    "search": "חיפוש חדר",
+    "myBookings": "ההזמנות שלי",
+    "signIn": "כניסה",
+    "signOut": "יציאה",
+    "signedInAs": "חשבון: {{username}}"
+  },
+  "language": {
+    "label": "שפה",
+    "switchTo": "English"
+  },
+  "loading": "טוען...",
+  "notFound": {
+    "title": "הדף לא נמצא",
+    "body": "הדף שחיפשת אינו קיים.",
+    "home": "מעבר לחיפוש"
+  },
+  "routeError": {
+    "title": "משהו השתבש",
+    "retry": "ניסיון חוזר"
+  },
+  "pages": {
+    "search": "חיפוש חדר",
+    "booking": "הזמנה",
+    "guest": "הזמנות האורח"
+  },
+  "supportId": "מזהה לתמיכה: {{id}}",
+  "stayDates": {
+    "checkIn": "צ׳ק-אין",
+    "checkOut": "צ׳ק-אאוט",
+    "checkInHint": "מהיום ועד {{months}} חודשים קדימה (לפי שעון המלון).",
+    "checkOutHint": "שהייה של עד {{nights}} לילות.",
+    "validation": {
+      "checkInRequired": "יש לבחור תאריך צ׳ק-אין.",
+      "checkOutRequired": "יש לבחור תאריך צ׳ק-אאוט.",
+      "checkInInPast": "יש לבחור תאריך צ׳ק-אין מהיום והלאה.",
+      "checkInTooFar": "ההזמנות פתוחות עד {{months}} חודשים קדימה.",
+      "checkOutAfterCheckIn": "הצ׳ק-אאוט חייב להיות אחרי הצ׳ק-אין.",
+      "maxStay": "שהייה מוגבלת ל-{{nights}} לילות.",
+      "invalidDate": "יש להזין תאריך תקין."
+    }
+  },
+  "roomTypes": {
+    "Standard": "סטנדרט",
+    "Deluxe": "דלוקס",
+    "Suite": "סוויטה",
+    "other": "חדר"
+  }
+}
