@@ -51,7 +51,7 @@ tags:
   - name: Bookings
     description: Booking lifecycle (R-06..R-09, F-13..F-15)
   - name: Guests
-    description: Guest booking history (R-10, F-16)
+    description: Guest booking history (R-10, F-16), GDPR export and erasure (B-17, F-62)
   - name: Audit
     description: Audit log, Admin only (B-16, F-45)
 security:
@@ -500,6 +500,115 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/guests/{id}/export:
+    get:
+      tags: [Guests]
+      operationId: exportGuestData
+      summary: Download everything the service holds about a guest (GDPR, F-62)
+      description: |
+        GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+        A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
+        3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
+        Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
+        (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+        store with the actor as a role only (staff identities are third-party data). After erasure the export
+        returns the anonymised record.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Guest id (UUIDv7, ADR 0017)
+          schema: { type: string, format: uuid }
+          example: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: The guest's data
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+            Content-Disposition:
+              description: '`attachment; filename="guest-export-YYYY-MM-DD.json"` (UTC date of the export)'
+              schema: { type: string }
+            Cache-Control:
+              description: Always `no-store`
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuestExport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/GuestNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/guests/{id}:
+    delete:
+      tags: [Guests]
+      operationId: eraseGuest
+      summary: Erase a guest's personal data (GDPR, F-62)
+      description: |
+        GDPR Art. 17 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
+        The body must be `{"confirm":"ERASE"}` (400 `invalid_value` otherwise). Every current or upcoming booking
+        must be cancelled first (409 `guest_has_active_bookings`). In one transaction the name, e-mail and phone
+        are anonymised, a `GuestErased` event (ids only) is stored, audited and published, and a tombstone is kept.
+        Bookings, amounts, the event store and the audit log keep the guest id (legal obligation). The guest's
+        tokens stop working and their demo sign-in is disabled. Idempotent: an already erased guest answers 204.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Guest id (UUIDv7, ADR 0017)
+          schema: { type: string, format: uuid }
+          example: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EraseGuestRequest'
+            example:
+              confirm: ERASE
+      responses:
+        '204':
+          description: Erased (or already erased)
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/GuestNotFound'
+        '409':
+          description: A current or upcoming booking must be cancelled first
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                activeBookings:
+                  value:
+                    type: https://hotel-booking.example/problems/guest-has-active-bookings
+                    title: Cancel your current and upcoming bookings before erasing your data
+                    status: 409
+                    code: guest_has_active_bookings
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/audit-log:
     get:
       tags: [Audit]
@@ -730,13 +839,53 @@ components:
         pageSize: { type: integer, minimum: 1, maximum: 100 }
         totalCount: { type: integer, minimum: 0 }
 
+    EraseGuestRequest:
+      type: object
+      required: [confirm]
+      properties:
+        confirm: { type: string, const: ERASE, description: 'Erasure cannot be undone' }
+    GuestExport:
+      type: object
+      description: GDPR export, schema version 1 (ADR 0015)
+      required: [schemaVersion, exportedAt, guest, bookings, preferences, loyalty, activity]
+      properties:
+        schemaVersion: { type: string, const: '1' }
+        exportedAt: { type: string, format: date-time, description: 'UTC instant' }
+        guest:
+          type: object
+          required: [id, firstName, lastName, email, phone, erasedAt]
+          properties:
+            id: { type: string, format: uuid }
+            firstName: { type: string }
+            lastName: { type: string }
+            email: { type: string }
+            phone: { type: string, description: 'Empty after erasure' }
+            erasedAt: { type: [string, 'null'], format: date-time }
+        bookings:
+          type: array
+          items: { $ref: '#/components/schemas/Booking' }
+        preferences: { type: [object, 'null'], description: 'Null until F-70' }
+        loyalty: { type: [object, 'null'], description: 'Null until F-71' }
+        activity:
+          type: array
+          description: Oldest first
+          items:
+            type: object
+            required: [action, entityType, entityId, timestamp, actorRole]
+            properties:
+              action: { type: string, description: 'Event type, e.g. BookingCreated, BookingCancelled, GuestErased' }
+              entityType: { type: string, enum: [Booking, Guest] }
+              entityId: { type: string }
+              timestamp: { type: string, format: date-time }
+              actorRole: { type: string, enum: [Guest, Staff, Admin, System] }
+
     AuditLogEntry:
       type: object
       description: One audit row (R-14). `changes` holds ids, dates and amounts only (ADR 0015).
       required: [id, action, entityType, entityId, timestamp]
       properties:
         id: { type: integer, format: int64 }
-        action: { type: string, enum: [Created, Updated, Cancelled] }
+        action: { type: string, enum: [Created, Updated, Cancelled, Erased] }
         entityType: { type: string }
         entityId: { type: string }
         userId: { type: [string, 'null'], description: 'Subject (`sub`) of the caller who made the change' }
@@ -744,7 +893,7 @@ components:
         changes:
           type: [object, 'null']
           additionalProperties: true
-          description: 'Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change'
+          description: 'Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change; Erased (entity Guest): the anonymised field names and the role'
         correlationId: { type: [string, 'null'] }
     AuditLogPage:
       type: object
@@ -904,6 +1053,20 @@ components:
                 title: Booking was modified by another request
                 status: 409
                 code: concurrency_conflict
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    GuestNotFound:
+      description: Guest not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            guestNotFound:
+              value:
+                type: https://hotel-booking.example/problems/guest-not-found
+                title: Guest not found
+                status: 404
+                code: guest_not_found
                 traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
     TooManyRequests:
       description: Rate limit exceeded (F-46, M4; policies in ADR 0016)

@@ -21,6 +21,12 @@ public sealed partial class PersistenceErrorTranslator(ILogger<PersistenceErrorT
             LogOccupancyDrift(logger);
         }
 
+        // F-62: the guest was erased while a new booking for them waited for the guest's lock.
+        if (exception is Guests.GuestErasedException)
+        {
+            return Application.Bookings.BookingErrors.GuestNotFound;
+        }
+
         if (exception is DbUpdateConcurrencyException)
         {
             return PersistenceErrors.ConcurrencyConflict;

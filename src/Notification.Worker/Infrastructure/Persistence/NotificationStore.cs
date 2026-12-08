@@ -49,6 +49,19 @@ internal sealed class NotificationStore(NotificationDbContext db, TimeProvider t
             _completed = true;
         }
 
+        public async Task<int> CompletePurgeAsync(Guid guestId, CancellationToken cancellationToken)
+        {
+            if (IsDuplicate || _completed)
+            {
+                throw new InvalidOperationException("The inbox transaction is a duplicate or already completed.");
+            }
+
+            var deleted = await db.Notifications.Where(n => n.GuestId == guestId).ExecuteDeleteAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            _completed = true;
+            return deleted;
+        }
+
         public ValueTask DisposeAsync() => transaction.DisposeAsync();
     }
 }

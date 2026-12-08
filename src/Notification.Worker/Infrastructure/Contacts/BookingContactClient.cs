@@ -26,7 +26,7 @@ public sealed class BookingApiOptions : ServiceClientOptions
 /// <see cref="IGuestContactClient"/> through the Kiota client generated from <c>docs/api/booking-internal.yaml</c>
 /// (D-15, <c>scripts/generate-clients.sh</c>). Kiota's retry and redirect handlers are not attached: a token never
 /// follows a redirect, and retries belong to the message (in-process attempts, delay tiers). 404 = the guest no longer
-/// exists; every other failure throws and the message is retried.
+/// exists, 410 = the guest was erased (F-62); every other failure throws and the message is retried.
 /// </summary>
 internal sealed class BookingContactClient(HttpClient http, ServiceTokenProvider tokens, IOptions<BookingApiOptions> options) : IGuestContactClient
 {
@@ -44,7 +44,7 @@ internal sealed class BookingContactClient(HttpClient http, ServiceTokenProvider
                 ? new GuestContact(email, firstName)
                 : throw new InvalidOperationException("booking-api returned an incomplete contact.");
         }
-        catch (ApiException ex) when (ex.ResponseStatusCode == 404)
+        catch (ApiException ex) when (ex.ResponseStatusCode is 404 or 410)
         {
             return null;
         }

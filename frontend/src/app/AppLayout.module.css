@@ -42,3 +42,8 @@
   margin-inline: auto;
   padding: 16px;
 }
+
+/* F-62: one-off notice after a redirect (data erased). */
+.notice {
+  margin-block-end: 16px;
+}

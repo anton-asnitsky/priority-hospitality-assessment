@@ -68,7 +68,7 @@ public sealed class LeastPrivilegeTests(NotificationFixture fixture)
             }
         }
 
-        grants.ShouldBe(["Notifications:INSERT,SELECT", "ProcessedMessages:DELETE,INSERT,SELECT"]);
+        grants.ShouldBe(["Notifications:DELETE,INSERT,SELECT", "ProcessedMessages:DELETE,INSERT,SELECT"]);
     }
 
     [Fact]

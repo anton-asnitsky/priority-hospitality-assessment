@@ -7,8 +7,8 @@ namespace Notification.Worker.Infrastructure.Messaging;
 
 /// <summary>
 /// The worker's queues (<c>docs/api/asyncapi.yaml</c>, consumer <c>notification</c>): one per booking event it e-mails
-/// about. <c>notification.guest-erased.v1</c> (F-62) and <c>notification.loyalty-tier-changed.v1</c> (F-71) join with
-/// those features.
+/// about, and <c>notification.guest-erased.v1</c> (F-62) to purge its send log. <c>notification.loyalty-tier-changed.v1</c>
+/// joins with F-71.
 /// </summary>
 public static class NotificationTopology
 {
@@ -19,28 +19,39 @@ public static class NotificationTopology
         new($"{Consumer}.{BookingEvents.CreatedRoutingKey}", BookingEvents.Exchange, BookingEvents.CreatedRoutingKey),
         new($"{Consumer}.{BookingEvents.DatesChangedRoutingKey}", BookingEvents.Exchange, BookingEvents.DatesChangedRoutingKey),
         new($"{Consumer}.{BookingEvents.CancelledRoutingKey}", BookingEvents.Exchange, BookingEvents.CancelledRoutingKey),
+        new($"{Consumer}.{BookingEvents.GuestErasedRoutingKey}", BookingEvents.Exchange, BookingEvents.GuestErasedRoutingKey),
     ];
 
     public static ConsumerTopology Create(IReadOnlyList<DelayTier>? delayTiers = null) => new(Consumer, Queues, delayTiers);
 }
 
 /// <summary>Adapter from a delivery to the use case; an unprocessable event becomes a dead-letter without retries.</summary>
-internal sealed class NotificationMessageHandler(NotifyGuest notifyGuest) : IMessageHandler
+internal sealed class NotificationMessageHandler(NotifyGuest notifyGuest, PurgeErasedGuest purgeErasedGuest) : IMessageHandler
 {
     public async Task HandleAsync(ReceivedMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        BookingMail mail;
+        WorkerEvent workerEvent;
         try
         {
-            mail = EnvelopeReader.Read(message.Body);
+            workerEvent = EnvelopeReader.ReadEvent(message.Body);
         }
         catch (UnprocessableEventException ex)
         {
             throw new PermanentMessageException(ex.Reason, ex.Message, ex.InnerException);
         }
 
-        await notifyGuest.HandleAsync(mail, cancellationToken);
+        switch (workerEvent)
+        {
+            case BookingMail mail:
+                await notifyGuest.HandleAsync(mail, cancellationToken);
+                break;
+            case GuestErasure erasure:
+                await purgeErasedGuest.HandleAsync(erasure, cancellationToken);
+                break;
+            default:
+                throw new PermanentMessageException("unknown_event_type", "This consumer does not handle the event type.", null);
+        }
     }
 }
 

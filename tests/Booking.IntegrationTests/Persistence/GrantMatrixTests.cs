@@ -41,6 +41,11 @@ public class GrantMatrixTests(PostgresFixture database)
         { "IdempotencyKeys", "INSERT", true },
         { "IdempotencyKeys", "UPDATE", false },
         { "IdempotencyKeys", "DELETE", true },
+        // F-62: tombstones of erased guests; an erasure is never undone.
+        { "ErasedGuests", "SELECT", true },
+        { "ErasedGuests", "INSERT", true },
+        { "ErasedGuests", "UPDATE", false },
+        { "ErasedGuests", "DELETE", false },
         { "__EFMigrationsHistory", "SELECT", false },
     };
 

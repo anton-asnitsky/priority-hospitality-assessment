@@ -86,7 +86,8 @@ paths:
       summary: Contact details of a guest for a notification
       description: |
         Scope `guests.contact`. Returns only what an e-mail needs (T-51). Each read is logged with the client id
-        and guest id, never the contact itself. Rate limited per client (600 per minute by default).
+        and guest id, never the contact itself. Rate limited per client (600 per minute by default). An erased guest
+        (F-62) answers 410 `guest_erased`.
       security:
         - serviceToken: [guests.contact]
       parameters:
@@ -111,6 +112,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: '`guest_not_found`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '410':
+          description: '`guest_erased`: the guest erased their data (F-62, ADR 0015); skip the notification'
           content:
             application/problem+json:
               schema:

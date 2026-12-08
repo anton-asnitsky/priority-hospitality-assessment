@@ -1,4 +1,4 @@
-import { Button, Flex, Layout, Spin } from 'antd';
+import { Alert, Button, Flex, Layout, Spin } from 'antd';
 import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet } from 'react-router';
@@ -9,7 +9,7 @@ import { LanguageSwitch } from './LanguageSwitch.tsx';
 /** Mobile-first shell (R-23): brand, navigation and session controls wrap on narrow screens. */
 export function AppLayout() {
   const { t } = useTranslation();
-  const { session, signOut } = useAuth();
+  const { session, endReason, signOut } = useAuth();
 
   return (
     <Layout className={styles.layout}>
@@ -51,6 +51,10 @@ export function AppLayout() {
       </Layout.Header>
       <Layout.Content className={styles.content}>
         <main>
+          {/* F-62: after an erasure, until someone signs in again. */}
+          {!session && endReason === 'erased' && (
+            <Alert type="success" showIcon role="status" title={t('dataErased')} className={styles.notice} />
+          )}
           <Suspense fallback={<Spin aria-label={t('loading')} />}>
             <Outlet />
           </Suspense>

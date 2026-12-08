@@ -1,0 +1,33 @@
+/* F-62: the guest's data rights, below the history. Logical properties for RTL (F-60). */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.intro {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.confirmField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block-start: 12px;
+}

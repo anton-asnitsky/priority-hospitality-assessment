@@ -77,6 +77,9 @@ public static class DependencyInjection
         services.AddRealtimePush(configuration);
         services.AddScoped<IGuestBookingsQuery, GuestBookingsQuery>();
         services.AddScoped<IGuestContactQuery, GuestContactQuery>();
+        services.AddScoped<IGuestExportQuery, GuestExportQuery>();
+        services.AddScoped<IGuestRepository, GuestStore>();
+        services.AddSingleton<IErasedGuests, ErasedGuestsRegistry>();
         services.AddScoped<IRoomInventoryQuery, RoomInventoryQuery>();
         services.AddScoped<IAuditLogQuery, AuditLogQuery>();
         services.AddPricing(configuration);

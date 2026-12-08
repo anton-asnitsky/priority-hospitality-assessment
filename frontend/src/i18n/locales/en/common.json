@@ -27,6 +27,7 @@
     "guest": "Guest bookings"
   },
   "supportId": "Support reference: {{id}}",
+  "dataErased": "Your personal data has been erased and you have been signed out.",
   "stayDates": {
     "checkIn": "Check-in",
     "checkOut": "Check-out",
