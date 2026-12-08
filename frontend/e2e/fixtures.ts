@@ -91,10 +91,24 @@ export function randomStay(nights: number): { checkIn: string; checkOut: string;
   return { checkIn: hotelDate(offset), checkOut: hotelDate(offset + nights), offset };
 }
 
+/**
+ * Signs in through the form. Sign-in is limited to 5 per minute per address (ADR 0016), and the suite signs in more
+ * often than that, so a 429 waits for its `Retry-After` and submits again (the wait is added to the test's timeout).
+ */
 export async function signIn(page: Page, username: string): Promise<void> {
   await page.getByLabel('User name').fill(username);
   await page.getByLabel('Password').fill(`${username}-demo`);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  for (let attempt = 1; ; attempt++) {
+    const responded = page.waitForResponse(
+      (response) => response.url().endsWith('/api/auth/token') && response.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const response = await responded;
+    if (response.status() !== 429 || attempt === 3) return;
+    const waitMs = (Number(response.headers()['retry-after'] ?? '60') + 1) * 1000;
+    test.info().setTimeout(test.info().timeout + waitMs);
+    await page.waitForTimeout(waitMs);
+  }
 }
 
 export async function searchRooms(page: Page, checkIn: string, checkOut: string): Promise<void> {
