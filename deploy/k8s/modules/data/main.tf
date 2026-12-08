@@ -53,10 +53,11 @@ locals {
   }
 
   # Connection strings: the compose strings, with the generated password (alphanumeric, so no escaping is needed).
+  # The pool caps keep two pods (rolling update surge) under each role's CONNECTION LIMIT, as in compose.
   conn = {
-    booking      = "Host=db;Port=5432;Database=booking;Username=booking_app;Password=${local.db.booking_app};GSS Encryption Mode=Disable"
-    notification = "Host=db;Port=5432;Database=notification;Username=notification_app;Password=${local.db.notification_app};GSS Encryption Mode=Disable"
-    pricing      = "Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${local.db.pricing_app};GSS Encryption Mode=Disable"
+    booking      = "Host=db;Port=5432;Database=booking;Username=booking_app;Password=${local.db.booking_app};Maximum Pool Size=20;GSS Encryption Mode=Disable"
+    notification = "Host=db;Port=5432;Database=notification;Username=notification_app;Password=${local.db.notification_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
+    pricing      = "Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${local.db.pricing_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
     # compose: ${REDIS_HOST:+...}, so empty unless the cache is on (profile full).
     redis = local.full ? "redis:6379,user=booking,password=${random_password.redis.result}" : ""
   }
