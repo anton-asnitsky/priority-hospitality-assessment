@@ -23,6 +23,7 @@ import { RoomFiltersForm } from './RoomFiltersForm.tsx';
 import { RoomResults } from './RoomResults.tsx';
 import styles from './SearchPage.module.css';
 import { useBookRoom } from './useBookRoom.ts';
+import { useOnline } from '../../pwa/online.ts';
 
 /**
  * `/search` (F-21, R-20): the stay lives in the URL (`?checkin=&checkout=`), so results survive a refresh, can be
@@ -35,6 +36,7 @@ export function SearchPage() {
   const { t } = useTranslation('search');
   const [params, setParams] = useSearchParams();
   const today = useMemo(() => hotelToday(), []);
+  const online = useOnline();
 
   const checkIn = params.get('checkin') ?? '';
   const checkOut = params.get('checkout') ?? '';
@@ -138,19 +140,31 @@ export function SearchPage() {
               closable={{ onClose: booking.clearFailure }}
             />
           )}
-          <RoomResults
-            data={results}
-            error={availability.error}
-            isPending={availability.isPending}
-            onRetry={() => void availability.refetch()}
-            access={booking.access}
-            pendingRoomId={booking.pendingRoomId}
-            onBook={booking.book}
-            filtered={hasFilters(filters)}
-            onClearFilters={() => {
-              onFilter(NO_FILTERS);
-            }}
-          />
+          {!online && (
+            <Alert
+              type={results ? 'warning' : 'info'}
+              showIcon
+              title={t(results ? 'offline.searchCached' : 'offline.searchUnavailable', { ns: 'common' })}
+              className={styles.alert}
+            />
+          )}
+          {/* F-67: offline without results there is nothing to wait for (the search runs once back online). */}
+          {(online || results) && (
+            <RoomResults
+              offline={!online}
+              data={results}
+              error={availability.error}
+              isPending={availability.isPending}
+              onRetry={() => void availability.refetch()}
+              access={booking.access}
+              pendingRoomId={booking.pendingRoomId}
+              onBook={booking.book}
+              filtered={hasFilters(filters)}
+              onClearFilters={() => {
+                onFilter(NO_FILTERS);
+              }}
+            />
+          )}
         </section>
       )}
     </div>

@@ -46,6 +46,14 @@ export default tseslint.config(
     },
   },
   {
+    // F-67: the service worker has its own tsconfig (WebWorker types, no DOM).
+    files: ['src/sw/**/*.ts'],
+    languageOptions: {
+      globals: globals.serviceworker,
+      parserOptions: { projectService: false, project: './tsconfig.sw.json', tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  {
     files: ['**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },

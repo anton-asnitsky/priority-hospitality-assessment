@@ -95,7 +95,7 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | F-63 | Load testing with documented results | Could | 1 | | | | Dev | [#35](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/35) | ⬜ |
 | F-64 | Monitoring: OpenTelemetry + dashboard | Could | 1 | 2026-12-08 | 2026-12-08 | 2.26 | DevOps | [#36](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/36) | ✅ |
 | F-66 | Real-time booking status updates (WebSocket / SignalR) | Could | 1 | 2026-12-08 | 2026-12-08 | 1.13 | Dev | [#42](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/42) | ✅ |
-| F-67 | PWA with offline capability | Could | 2 | | | | Dev | [#43](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/43) | ⬜ |
+| F-67 | PWA with offline capability | Could | 2 | 2026-12-08 | | | Dev | [#43](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/43) | 🟦 |
 | F-68 | Analytics dashboard (booking trends, occupancy) | Could | 2 | | | | Dev | [#44](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/44) | ⬜ |
 
 ## M7 Guest & business extensions
