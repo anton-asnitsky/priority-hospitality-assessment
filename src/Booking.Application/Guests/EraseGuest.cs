@@ -19,6 +19,12 @@ public sealed record EraseGuest(Guid GuestId, string? Confirm)
 /// <summary>Write port for the guest aggregate and its erasure (ADR 0003: repositories only for aggregates).</summary>
 public interface IGuestRepository
 {
+    /// <summary>
+    /// Opens the erasure's transaction holding the guest's lock, which new bookings of the guest also take: the
+    /// active-bookings check and the erasure cannot interleave with a booking, and concurrent erasures run one by one.
+    /// </summary>
+    Task<IGuestErasureScope> BeginErasureAsync(Guid guestId, CancellationToken cancellationToken);
+
     /// <summary>The guest, tracked for changes; null when the id is unknown.</summary>
     Task<Guest?> FindAsync(Guid guestId, CancellationToken cancellationToken);
 
@@ -30,6 +36,12 @@ public interface IGuestRepository
 
     /// <summary>Adds the <c>ErasedGuests</c> tombstone to the same unit of work.</summary>
     void AddTombstone(Guid guestId, DateTimeOffset erasedAt);
+}
+
+/// <summary>The erasure's transaction; disposing without <see cref="CommitAsync"/> rolls it back.</summary>
+public interface IGuestErasureScope : IAsyncDisposable
+{
+    Task CommitAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -68,6 +80,14 @@ internal sealed class EraseGuestHandler(
             return Result.Failure<bool>(GuestErrors.Forbidden);
         }
 
+        if (currentUser.Role is not { } role)
+        {
+            return Result.Failure<bool>(GuestErrors.Forbidden);
+        }
+
+        // Everything below runs under the guest's lock, so a concurrent erasure finds the guest erased (204) and a
+        // concurrent booking either committed before the check (409) or waits and then finds the guest gone.
+        await using var scope = await guests.BeginErasureAsync(command.GuestId, cancellationToken);
         var guest = await guests.FindAsync(command.GuestId, cancellationToken);
         if (guest is null)
         {
@@ -85,10 +105,10 @@ internal sealed class EraseGuestHandler(
         }
 
         var now = clock.UtcNow.ToUniversalTime();
-        guest.Erase(now, currentUser.Role!.Value.ToString());
+        guest.Erase(now, role.ToString());
         guests.AddTombstone(guest.Id, now);
-        // A concurrent second erasure fails on the tombstone's primary key -> 409, the first one stands.
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await scope.CommitAsync(cancellationToken);
         erasedGuests.MarkErased(guest.Id);
         return Result.Success(true);
     }

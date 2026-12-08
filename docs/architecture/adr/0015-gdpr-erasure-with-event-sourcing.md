@@ -92,6 +92,15 @@ Client: on 204 the SPA logs out and wipes PWA offline storage.
 - Step 3 needs no projection change: the read models hold no personal data. Step 4 consumers: notification deletes its
   send-log rows (`notification.guest-erased.v1`); pricing and loyalty queues join with F-71. `GuestPreferences` joins
   with F-70.
+- Concurrency: the erasure runs in one transaction holding a per-guest advisory lock that new bookings of the guest
+  also take (after their room locks), and a new booking re-checks `ErasedAt` under it. So a booking and an erasure of
+  the same guest never interleave, concurrent erasures both answer 204, and Staff/Admin cannot book for an erased
+  guest (404 `guest_not_found`).
+- The export limit (3 per hour) is per user, so it also caps an Admin across all guests.
+- Accepted by design, proposed for the residual list: a booking event that the notification worker handles after
+  `GuestErased` (out of order) logs one more id-only send-log row (skipped e-mail, contact 410); the internal 410
+  tells `guests.contact` callers that a guest was erased.
+- `Down()` of the migration refuses to drop `ErasedGuests` while it holds tombstones.
 - Not built: the restore runbook that re-applies `ErasedGuests` (cloud deployments only).
 
 ## Links

@@ -33,6 +33,12 @@ internal sealed class ErasedGuestsRegistry(IServiceScopeFactory scopes) : IErase
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
         erased = await db.ErasedGuests.AsNoTracking().AnyAsync(t => t.GuestId == guestId, cancellationToken);
+        // An erasure on this instance may have marked the guest while this read ran: never replace "erased" by "not".
+        if (!erased && _cache.TryGetValue(Key(guestId), out bool marked) && marked)
+        {
+            return true;
+        }
+
         _cache.Set(Key(guestId), erased, new MemoryCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = erased ? ErasedTtl : NotErasedTtl,

@@ -59,6 +59,15 @@ namespace Booking.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Erasures cannot be undone and their tombstones are re-applied after a restore: refuse to drop them.
+            migrationBuilder.Sql("""
+                DO $$ BEGIN
+                    IF EXISTS (SELECT 1 FROM "ErasedGuests") THEN
+                        RAISE EXCEPTION 'ErasedGuests holds tombstones; export them before rolling back F-62';
+                    END IF;
+                END $$;
+                """);
+
             migrationBuilder.DropTable(
                 name: "ErasedGuests");
 

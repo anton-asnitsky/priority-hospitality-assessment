@@ -189,6 +189,61 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
         (await after.BookingEvents.CountAsync(e => e.StreamId == GuestEvents.StreamId(guestId), Ct)).ShouldBe(1, "a second erasure records nothing");
     }
 
+    [Fact]
+    public async Task Concurrent_erasures_both_answer_204_and_staff_cannot_book_for_an_erased_guest()
+    {
+        var guestId = await TestGuests.InsertAsync(database, Ct);
+        using var factory = new PrivacyApiFactory(database, guestId);
+        using var admin = await factory.CreateClientAsAsync("admin");
+        using var staff = await factory.CreateClientAsAsync("staff");
+
+        var erasures = await Task.WhenAll(TestGuests.EraseAsync(admin, guestId, Ct), TestGuests.EraseAsync(admin, guestId, Ct));
+        using var booking = await staff.PostAsJsonAsync(
+            "/api/bookings", new { roomId = RoomId, checkIn = D(567), checkOut = D(568), guestId }, Ct);
+
+        erasures.Select(r => r.StatusCode).ShouldBe([HttpStatusCode.NoContent, HttpStatusCode.NoContent]);
+        foreach (var response in erasures)
+        {
+            response.Dispose();
+        }
+
+        booking.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await booking.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("guest_not_found");
+        await using var context = database.CreateAppContext();
+        (await context.BookingEvents.CountAsync(e => e.StreamId == GuestEvents.StreamId(guestId), Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_booking_racing_an_erasure_never_leaves_an_erased_guest_with_an_active_booking()
+    {
+        using var factory = new PrivacyApiFactory(database, Guid.CreateVersion7());
+        using var admin = await factory.CreateClientAsAsync("admin");
+        for (var round = 0; round < 5; round++)
+        {
+            var guestId = await TestGuests.InsertAsync(database, Ct);
+            var day = 570 + (round * 2);
+
+            var book = admin.PostAsJsonAsync("/api/bookings", new { roomId = RoomId, checkIn = D(day), checkOut = D(day + 1), guestId }, Ct);
+            var erase = TestGuests.EraseAsync(admin, guestId, Ct);
+            using var booked = await book;
+            using var erased = await erase;
+
+            // Either the booking came first (erasure refused) or the erasure did (booking refused); never both.
+            (booked.StatusCode, erased.StatusCode).ShouldBeOneOf(
+                (HttpStatusCode.Created, HttpStatusCode.Conflict),
+                (HttpStatusCode.NotFound, HttpStatusCode.NoContent));
+            await using var context = database.CreateAppContext();
+            var isErased = (await context.Guests.AsNoTracking().SingleAsync(g => g.Id == guestId, Ct)).IsErased;
+            var hasBooking = await context.Bookings.AnyAsync(b => b.GuestId == guestId, Ct);
+            (isErased && hasBooking).ShouldBeFalse();
+            if (hasBooking)
+            {
+                using var cancel = await admin.DeleteAsync(new Uri($"/api/bookings/{(await context.Bookings.SingleAsync(b => b.GuestId == guestId, Ct)).Id}", UriKind.Relative), Ct);
+                cancel.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
+        }
+    }
+
     private static async Task<HttpResponseMessage> ContactAsync(HttpClient client, Guid guestId)
     {
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal)

@@ -30,6 +30,7 @@ public class GuestPrivacyTests
         guest.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<GuestErased>().RequestedByRole.ShouldBe("Guest");
         _guests.Tombstones.ShouldBe([guest.Id]);
         _guests.Saves.ShouldBe(1);
+        _guests.Commits.ShouldBe(1);
         _guests.Marked.ShouldBe([guest.Id]);
     }
 
@@ -85,6 +86,7 @@ public class GuestPrivacyTests
         result.Error.ShouldBe(GuestErrors.ActiveBookings);
         result.Error.Type.ShouldBe(ErrorType.Conflict);
         _guests.Saves.ShouldBe(0);
+        _guests.Commits.ShouldBe(0);
     }
 
     [Fact]
@@ -167,6 +169,11 @@ public class GuestPrivacyTests
 
         public int Saves { get; private set; }
 
+        public int Commits { get; private set; }
+
+        public Task<IGuestErasureScope> BeginErasureAsync(Guid guestId, CancellationToken cancellationToken) =>
+            Task.FromResult<IGuestErasureScope>(new Scope(this));
+
         public Guest Add()
         {
             var guest = Guest.Register("Ada", "Lovelace", "ada@example.com", "+1-202-555-0100");
@@ -190,6 +197,17 @@ public class GuestPrivacyTests
         public Task<bool> IsErasedAsync(Guid guestId, CancellationToken cancellationToken) => Task.FromResult(Marked.Contains(guestId));
 
         public void MarkErased(Guid guestId) => Marked.Add(guestId);
+
+        private sealed class Scope(FakeGuests owner) : IGuestErasureScope
+        {
+            public Task CommitAsync(CancellationToken cancellationToken)
+            {
+                owner.Commits++;
+                return Task.CompletedTask;
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
 
         public Task<GuestExportProfile?> FindGuestAsync(Guid guestId, CancellationToken cancellationToken) =>
             Task.FromResult(_guests.GetValueOrDefault(guestId) is { } g
