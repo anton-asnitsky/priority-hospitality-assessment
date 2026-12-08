@@ -94,18 +94,20 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 | F-62 | GDPR data export & erasure | Could | 1 | | | | Security | [#34](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/34) | ⬜ |
 | F-63 | Load testing with documented results | Could | 1 | | | | Dev | [#35](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/35) | ⬜ |
 | F-64 | Monitoring: OpenTelemetry + dashboard | Could | 1 | | | | DevOps | [#36](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/36) | ⬜ |
-| F-65 | Demo video | Could | 0.5 | | | | Product | [#37](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/37) | ⬜ |
 | F-66 | Real-time booking status updates (WebSocket / SignalR) | Could | 1 | | | | Dev | [#42](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/42) | ⬜ |
 | F-67 | PWA with offline capability | Could | 2 | | | | Dev | [#43](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/43) | ⬜ |
 | F-68 | Analytics dashboard (booking trends, occupancy) | Could | 2 | | | | Dev | [#44](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/44) | ⬜ |
 
 ## M7 Guest & business extensions
 
+F-65 (demo video) moved here from M6 as the very last task, so the video shows the finished product (Anton, 2026-12-08).
+
 | ID | Feature | Priority | Est. (h) | Started | Ended | Actual (h) | Team | Issue | Status |
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-70 | Guest preferences (room, dietary) | Could | 1 | | | | Dev | [#45](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/45) | ⬜ |
 | F-71 | Loyalty program (points, tiers) | Could | 2 | | | | Dev | [#46](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/46) | ⬜ |
 | F-72 | Multi-property support | Could | 3 | | | | DBA | [#47](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/47) | ⬜ |
+| F-65 | Demo video | Could | 0.5 | | | | Product | [#37](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/37) | ⬜ |
 
 ## Change log
 
