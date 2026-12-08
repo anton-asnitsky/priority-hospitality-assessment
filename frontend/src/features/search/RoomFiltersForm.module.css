@@ -1,0 +1,61 @@
+/* One column at 360 px; types, two prices and the buttons in one row from 768 px (R-23). Logical properties only. */
+.form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.types {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.legend {
+  padding: 0;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-block-start: 4px;
+}
+
+/* 44 px touch target per option (frontend.md section 10). */
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.checkbox {
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  accent-color: var(--ant-color-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .form {
+    grid-template-columns: 2fr 1fr 1fr auto;
+    align-items: start;
+  }
+
+  .actions {
+    margin-block-start: 1.5em;
+  }
+}

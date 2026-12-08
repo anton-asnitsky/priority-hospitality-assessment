@@ -27,7 +27,10 @@ public sealed partial class AvailabilityCache(
 
     public static readonly TimeSpan LocalTtl = TimeSpan.FromSeconds(10);
 
-    /// <summary>16 hex chars of SHA-256 over the normalised filter set; the search has no filters until F-61.</summary>
+    /// <summary>
+    /// The filter segment of the key (16 hex chars of SHA-256 over the filter set). Always the empty set: F-61 filters
+    /// narrow the cached unfiltered result in memory, so every filter combination shares the entry of its stay.
+    /// </summary>
     public static readonly string NoFilters = Hash(string.Empty);
 
     public async ValueTask<AvailabilityResult> GetOrCreateAsync(

@@ -90,7 +90,7 @@ F-47 is delivered first in M6, after M5 (Anton, D-24).
 |----|---------|----------|----------|---------|-------|------------|------|-------|--------|
 | F-47 | Local Kubernetes deployment with Terragrunt/OpenTofu (option B) | Could | 3.5 | 2026-12-08 | 2026-12-08 | 3.29 | DevOps | [#49](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/49) | ✅ |
 | F-60 | English + Hebrew with RTL | Could | 2 | 2026-12-08 | 2026-12-08 | 0.26 | Product | [#32](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/32) | ✅ |
-| F-61 | Advanced search filters (room type, price range) | Could | 1 | | | | Dev | [#33](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/33) | ⬜ |
+| F-61 | Advanced search filters (room type, price range) | Could | 1 | 2026-12-08 | | | Dev | [#33](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/33) | 🟦 |
 | F-62 | GDPR data export & erasure | Could | 1 | | | | Security | [#34](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/34) | ⬜ |
 | F-63 | Load testing with documented results | Could | 1 | | | | Dev | [#35](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/35) | ⬜ |
 | F-64 | Monitoring: OpenTelemetry + dashboard | Could | 1 | | | | DevOps | [#36](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/36) | ⬜ |

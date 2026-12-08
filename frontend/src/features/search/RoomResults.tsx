@@ -16,10 +16,23 @@ interface RoomResultsProps {
   readonly access: BookAccess;
   readonly pendingRoomId: number | null;
   readonly onBook: (room: AvailableRoom) => void;
+  /** F-61: whether filters narrowed the result, so the empty state offers to clear them. */
+  readonly filtered?: boolean;
+  readonly onClearFilters?: () => void;
 }
 
 /** Results of the state matrix (UX): skeleton cards, empty state, banner with Retry, or room cards. */
-export function RoomResults({ data, error, isPending, onRetry, access, pendingRoomId, onBook }: RoomResultsProps) {
+export function RoomResults({
+  data,
+  error,
+  isPending,
+  onRetry,
+  access,
+  pendingRoomId,
+  onBook,
+  filtered = false,
+  onClearFilters,
+}: RoomResultsProps) {
   const { t } = useTranslation('search');
 
   if (error) {
@@ -67,12 +80,14 @@ export function RoomResults({ data, error, isPending, onRetry, access, pendingRo
         className={styles.empty}
         description={
           <>
-            <strong>{t('results.emptyTitle')}</strong>
+            <strong>{t(filtered ? 'results.emptyFilteredTitle' : 'results.emptyTitle')}</strong>
             <br />
-            {t('results.emptyHint')}
+            {t(filtered ? 'results.emptyFilteredHint' : 'results.emptyHint')}
           </>
         }
-      />
+      >
+        {filtered && onClearFilters && <Button onClick={onClearFilters}>{t('filters.clear')}</Button>}
+      </Empty>
     );
   }
 

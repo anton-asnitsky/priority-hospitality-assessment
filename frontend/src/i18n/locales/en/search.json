@@ -11,11 +11,26 @@
     "loading": "Searching for rooms...",
     "emptyTitle": "No rooms available for these dates",
     "emptyHint": "Try other dates.",
+    "emptyFilteredTitle": "No rooms match these filters",
+    "emptyFilteredHint": "Clear the filters or try other dates.",
     "error": "We could not load the rooms.",
     "retry": "Retry",
     "retryIn": "Retry in {{seconds}} s",
     "rateLimited": "Too many searches. Wait {{seconds}} seconds and try again.",
     "rateLimitedNoWait": "Too many searches. Wait a moment and try again."
+  },
+  "filters": {
+    "heading": "Filter rooms",
+    "roomType": "Room type",
+    "minPrice": "Lowest price per night ({{currency}})",
+    "maxPrice": "Highest price per night ({{currency}})",
+    "apply": "Apply filters",
+    "clear": "Clear filters",
+    "validation": {
+      "invalidPrice": "Enter a price such as 120 or 99.50.",
+      "priceTooHigh": "Enter a price up to 100,000.",
+      "maxBelowMin": "The highest price must not be below the lowest."
+    }
   },
   "room": {
     "title": "Room {{number}}",
