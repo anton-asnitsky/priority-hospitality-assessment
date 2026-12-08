@@ -3,7 +3,14 @@ namespace Loyalty.Api.Domain;
 /// <summary>What one booking event means for loyalty: the booking's points after it, and the stay end they post on.</summary>
 /// <param name="EventId">The envelope <c>eventId</c>: the ledger's idempotency key (<c>SourceEventId</c>).</param>
 /// <param name="Kind">The ledger kind this event writes (<see cref="LedgerKinds"/>).</param>
+/// <param name="BookingId">The booking the event belongs to.</param>
+/// <param name="GuestId">The booking's guest: the member the points belong to.</param>
+/// <param name="HotelId">The booking's hotel.</param>
+/// <param name="CheckOut">The stay end (hotel calendar date) the points post on.</param>
 /// <param name="Points">The booking's points after the event: 0 once cancelled.</param>
+/// <param name="Cancelled">Whether the booking is cancelled after the event.</param>
+/// <param name="StreamVersion">The booking stream version of the event (out-of-order guard).</param>
+/// <param name="OccurredAt">When the event occurred (UTC).</param>
 public sealed record BookingPointsChange(
     Guid EventId,
     string Kind,
