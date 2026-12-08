@@ -149,6 +149,49 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Booking.Domain.Preferences.GuestPreferences", b =>
+                {
+                    b.Property<Guid>("GuestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BedType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("DietaryConsentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string[]>("DietaryRestrictions")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Floor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("RoomType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GuestId");
+
+                    b.ToTable("GuestPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GuestPreferences_BedType", "\"BedType\" IS NULL OR \"BedType\" IN ('King', 'Queen', 'Twin')");
+
+                            t.HasCheckConstraint("CK_GuestPreferences_Dietary_Codes", "\"DietaryRestrictions\" <@ ARRAY['Vegetarian', 'Vegan', 'GlutenFree', 'LactoseFree', 'NutAllergy', 'ShellfishAllergy', 'Halal', 'Kosher']::text[] AND array_position(\"DietaryRestrictions\", NULL) IS NULL");
+
+                            t.HasCheckConstraint("CK_GuestPreferences_Dietary_Consent", "cardinality(\"DietaryRestrictions\") = 0 OR \"DietaryConsentAt\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_GuestPreferences_Floor", "\"Floor\" IS NULL OR \"Floor\" IN ('Low', 'Middle', 'High')");
+
+                            t.HasCheckConstraint("CK_GuestPreferences_RoomType", "\"RoomType\" IS NULL OR \"RoomType\" IN ('Standard', 'Deluxe', 'Suite')");
+                        });
+                });
+
             modelBuilder.Entity("Booking.Domain.Rooms.Room", b =>
                 {
                     b.Property<int>("Id")
@@ -599,6 +642,15 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("RoomId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Booking.Domain.Preferences.GuestPreferences", b =>
+                {
+                    b.HasOne("Booking.Domain.Guests.Guest", null)
+                        .WithOne()
+                        .HasForeignKey("Booking.Domain.Preferences.GuestPreferences", "GuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

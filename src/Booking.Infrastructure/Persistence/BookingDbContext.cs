@@ -33,6 +33,9 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
     /// <summary>F-62: tombstones of erased guests (ADR 0015).</summary>
     public DbSet<Guests.ErasedGuest> ErasedGuests => Set<Guests.ErasedGuest>();
 
+    /// <summary>F-70: guest room and dietary preferences (1:1 with <see cref="Guests"/>).</summary>
+    public DbSet<Domain.Preferences.GuestPreferences> GuestPreferences => Set<Domain.Preferences.GuestPreferences>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

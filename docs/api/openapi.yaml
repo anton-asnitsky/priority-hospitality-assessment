@@ -51,7 +51,7 @@ tags:
   - name: Bookings
     description: Booking lifecycle (R-06..R-09, F-13..F-15)
   - name: Guests
-    description: Guest booking history (R-10, F-16), GDPR export and erasure (B-17, F-62)
+    description: Guest booking history (R-10, F-16), GDPR export and erasure (B-17, F-62), preferences (B-08, F-70)
   - name: Audit
     description: Audit log, Admin only (B-16, F-45)
 security:
@@ -509,8 +509,8 @@ paths:
         GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
         A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
         3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
-        Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
-        (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+        Schema version 1: the guest record, all bookings (newest check-in first), `preferences` (F-70, null when
+        none are saved), `loyalty` (null until F-71) and `activity`, the changes to the guest and their bookings from the event
         store with the actor as a role only (staff identities are third-party data). After erasure the export
         returns the anonymised record.
       parameters:
@@ -606,6 +606,98 @@ paths:
                     traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/guests/{id}/preferences:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Guest id (UUIDv7, ADR 0017)
+        schema: { type: string, format: uuid }
+        example: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Guests]
+      operationId: getGuestPreferences
+      summary: Read a guest's room and dietary preferences (F-70)
+      description: |
+        B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
+        hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
+        for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
+        (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+      responses:
+        '200':
+          description: The guest's preferences
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+            Cache-Control:
+              description: Always `no-store`
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuestPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/GuestNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Guests]
+      operationId: updateGuestPreferences
+      summary: Replace a guest's room and dietary preferences (F-70)
+      description: |
+        B-08. The guest themself only; Staff, Admins and other guests get 403. Replaces every preference: an absent
+        or null field clears it, and saving nothing removes the stored row. Values are codes only (no free text,
+        RR-14 condition): an unknown code or a repeated dietary code is 400 `invalid_value`. Dietary restrictions
+        are kept only with `dietaryConsent: true` (400 `consent_required` on `dietaryConsent` otherwise); the first
+        save records `dietaryConsentAt`, and clearing the restrictions clears it. Preferences are not published in
+        events, logged or cached; they are in the GDPR export and deleted on erasure (ADR 0015).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGuestPreferencesRequest'
+            example:
+              roomType: Suite
+              floor: High
+              bedType: King
+              dietaryRestrictions: [Vegetarian, NutAllergy]
+              dietaryConsent: true
+      responses:
+        '200':
+          description: The saved preferences
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+            Cache-Control:
+              description: Always `no-store`
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuestPreferences'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/GuestNotFound'
+        '410':
+          description: The guest was erased while the request waited (`guest_erased`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -864,7 +956,11 @@ components:
         bookings:
           type: array
           items: { $ref: '#/components/schemas/Booking' }
-        preferences: { type: [object, 'null'], description: 'Null until F-70' }
+        preferences:
+          description: The guest's preferences (F-70); null when none are saved
+          oneOf:
+            - $ref: '#/components/schemas/GuestPreferences'
+            - type: 'null'
         loyalty: { type: [object, 'null'], description: 'Null until F-71' }
         activity:
           type: array
@@ -879,6 +975,72 @@ components:
               timestamp: { type: string, format: date-time }
               actorRole: { type: string, enum: [Guest, Staff, Admin, System] }
 
+    FloorPreference:
+      type: string
+      enum: [Low, Middle, High]
+      description: Preferred floor band (F-70). Clients must tolerate new values.
+    BedType:
+      type: string
+      enum: [King, Queen, Twin]
+      description: Preferred bed configuration (F-70). Clients must tolerate new values.
+    DietaryRestriction:
+      type: string
+      enum: [Vegetarian, Vegan, GlutenFree, LactoseFree, NutAllergy, ShellfishAllergy, Halal, Kosher]
+      description: Coded dietary restriction (F-70). A closed list, never free text (RR-14 condition).
+    GuestPreferences:
+      type: object
+      required: [guestId, roomType, floor, bedType, dietaryRestrictions, dietaryConsentAt, updatedAt]
+      properties:
+        guestId: { type: string, format: uuid }
+        roomType:
+          oneOf:
+            - $ref: '#/components/schemas/RoomType'
+            - type: 'null'
+        floor:
+          oneOf:
+            - $ref: '#/components/schemas/FloorPreference'
+            - type: 'null'
+        bedType:
+          oneOf:
+            - $ref: '#/components/schemas/BedType'
+            - type: 'null'
+        dietaryRestrictions:
+          type: array
+          description: Distinct codes in the order of the enum; empty when none
+          items:
+            $ref: '#/components/schemas/DietaryRestriction'
+        dietaryConsentAt:
+          type: [string, 'null']
+          format: date-time
+          description: UTC instant of the guest's consent to keep dietary restrictions; null when none are kept
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+          description: UTC instant of the last save; null when the guest saved nothing
+    UpdateGuestPreferencesRequest:
+      type: object
+      properties:
+        roomType:
+          oneOf:
+            - $ref: '#/components/schemas/RoomType'
+            - type: 'null'
+        floor:
+          oneOf:
+            - $ref: '#/components/schemas/FloorPreference'
+            - type: 'null'
+        bedType:
+          oneOf:
+            - $ref: '#/components/schemas/BedType'
+            - type: 'null'
+        dietaryRestrictions:
+          type: [array, 'null']
+          maxItems: 8
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/DietaryRestriction'
+        dietaryConsent:
+          type: [boolean, 'null']
+          description: Must be true when `dietaryRestrictions` is not empty (explicit consent, GDPR Art. 9)
     AuditLogEntry:
       type: object
       description: One audit row (R-14). `changes` holds ids, dates and amounts only (ADR 0015).

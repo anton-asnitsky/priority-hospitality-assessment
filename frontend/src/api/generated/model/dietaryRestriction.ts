@@ -34,7 +34,17 @@
  */
 
 /**
- * Null until F-70
- * @nullable
+ * Coded dietary restriction (F-70). A closed list, never free text (RR-14 condition).
  */
-export type GuestExportPreferences = { [key: string]: unknown } | null;
+export type DietaryRestriction = (typeof DietaryRestriction)[keyof typeof DietaryRestriction];
+
+export const DietaryRestriction = {
+  Vegetarian: 'Vegetarian',
+  Vegan: 'Vegan',
+  GlutenFree: 'GlutenFree',
+  LactoseFree: 'LactoseFree',
+  NutAllergy: 'NutAllergy',
+  ShellfishAllergy: 'ShellfishAllergy',
+  Halal: 'Halal',
+  Kosher: 'Kosher',
+} as const;

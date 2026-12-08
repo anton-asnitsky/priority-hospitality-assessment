@@ -46,6 +46,20 @@ export const routes: RouteObject[] = [
         },
       },
       {
+        // F-70: the guest edits their own; Staff and Admins read (the API decides, ADR 0014).
+        path: 'guest/:id/preferences',
+        lazy: async () => {
+          const { PreferencesPage } = await import('../features/preferences/PreferencesPage.tsx');
+          return {
+            Component: () => (
+              <RequireAuth>
+                <PreferencesPage />
+              </RequireAuth>
+            ),
+          };
+        },
+      },
+      {
         // F-68: Staff/Admin dashboard; analytics-api enforces the roles and the hotel (ADR 0014).
         path: 'analytics',
         lazy: async () => {

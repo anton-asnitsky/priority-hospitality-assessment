@@ -24,6 +24,7 @@ import { RoomResults } from './RoomResults.tsx';
 import styles from './SearchPage.module.css';
 import { useBookRoom } from './useBookRoom.ts';
 import { useOnline } from '../../pwa/online.ts';
+import { usePreferredRoomType } from '../preferences/usePreferredRoomType.ts';
 
 /**
  * `/search` (F-21, R-20): the stay lives in the URL (`?checkin=&checkout=`), so results survive a refresh, can be
@@ -41,6 +42,9 @@ export function SearchPage() {
   const checkIn = params.get('checkin') ?? '';
   const checkOut = params.get('checkout') ?? '';
   const filters = useMemo(() => filtersFromParams(params), [params]);
+  // F-70: a guest's preferred room type pre-fills the room filter on a visit that starts without filters.
+  const preferred = usePreferredRoomType(params, setParams);
+  const showPrefilled = preferred !== null && filters.roomTypes.length === 1 && filters.roomTypes[0] === preferred;
   const filtersKey = filterKey(filters);
   const hasStay = checkIn !== '' || checkOut !== '';
   const stay = useMemo<StayDates | null>(() => (hasStay ? { checkIn, checkOut } : null), [hasStay, checkIn, checkOut]);
@@ -99,6 +103,10 @@ export function SearchPage() {
         submitLabel={t('submit')}
         onSubmit={onSearch}
       />
+
+      {stayValid && showPrefilled && (
+        <Alert type="info" showIcon title={t('prefilled', { ns: 'preferences' })} className={styles.alert} />
+      )}
 
       {stayValid && (
         <RoomFiltersForm

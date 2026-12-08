@@ -279,7 +279,7 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
         DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>The API with one extra Guest demo user, <see cref="Username"/>, for a guest the test inserted.</summary>
-    private class PrivacyApiFactory(PostgresFixture database, Guid guestId) : BookingApiFactory(database)
+    internal class PrivacyApiFactory(PostgresFixture database, Guid guestId) : BookingApiFactory(database)
     {
         public const string Username = "privacy";
         public static readonly Guid UserId = Guid.Parse("01a24f44-0000-7000-8000-00000000f062");

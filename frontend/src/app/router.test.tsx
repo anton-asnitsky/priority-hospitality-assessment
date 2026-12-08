@@ -77,7 +77,17 @@ describe('routing and session', () => {
 
   it('declares the routes of the architecture document', () => {
     const paths = routes[0]?.children?.map((route) => route.path ?? '(index)');
-    expect(paths).toEqual(['(index)', 'login', 'search', 'booking/:id', 'guest/:id', 'analytics', 'me', '*']);
+    expect(paths).toEqual([
+      '(index)',
+      'login',
+      'search',
+      'booking/:id',
+      'guest/:id',
+      'guest/:id/preferences',
+      'analytics',
+      'me',
+      '*',
+    ]);
   });
 });
 

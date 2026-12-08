@@ -55,10 +55,12 @@ import type {
   GetGuestBookingsParams,
   GuestExport,
   GuestNotFoundResponse,
+  GuestPreferences,
   ProblemDetails,
   ServerErrorResponse,
   TooManyRequestsResponse,
   UnauthorizedResponse,
+  UpdateGuestPreferencesRequest,
   ValidationErrorResponse,
 } from '../model';
 
@@ -295,8 +297,8 @@ export const getExportGuestDataUrl = (id: string) => {
  * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
  * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
  * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
- * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
- * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` (F-70, null when
+ * none are saved), `loyalty` (null until F-71) and `activity`, the changes to the guest and their bookings from the event
  * store with the actor as a role only (staff identities are third-party data). After erasure the export
  * returns the anonymised record.
  * @summary Download everything the service holds about a guest (GDPR, F-62)
@@ -347,8 +349,8 @@ export type ExportGuestDataQueryError = ErrorType<
  * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
  * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
  * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
- * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
- * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` (F-70, null when
+ * none are saved), `loyalty` (null until F-71) and `activity`, the changes to the guest and their bookings from the event
  * store with the actor as a role only (staff identities are third-party data). After erasure the export
  * returns the anonymised record.
  * @summary Download everything the service holds about a guest (GDPR, F-62)
@@ -378,8 +380,8 @@ export function useExportGuestData<
  * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
  * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
  * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
- * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
- * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` (F-70, null when
+ * none are saved), `loyalty` (null until F-71) and `activity`, the changes to the guest and their bookings from the event
  * store with the actor as a role only (staff identities are third-party data). After erasure the export
  * returns the anonymised record.
  * @summary Download everything the service holds about a guest (GDPR, F-62)
@@ -409,8 +411,8 @@ export function useExportGuestData<
  * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
  * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
  * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
- * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
- * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` (F-70, null when
+ * none are saved), `loyalty` (null until F-71) and `activity`, the changes to the guest and their bookings from the event
  * store with the actor as a role only (staff identities are third-party data). After erasure the export
  * returns the anonymised record.
  * @summary Download everything the service holds about a guest (GDPR, F-62)
@@ -432,8 +434,8 @@ export function useExportGuestData<
  * GDPR Art. 15 and 20 (B-17, ADR 0015). The guest themself or an Admin; Staff and other guests get 403.
  * A JSON download (`Content-Disposition: attachment`), never cached (`Cache-Control: no-store`), at most
  * 3 per hour per user (429 with `Retry-After`). Every export is written to the security log.
- * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` and `loyalty`
- * (null until F-70 / F-71) and `activity`, the changes to the guest and their bookings from the event
+ * Schema version 1: the guest record, all bookings (newest check-in first), `preferences` (F-70, null when
+ * none are saved), `loyalty` (null until F-71) and `activity`, the changes to the guest and their bookings from the event
  * store with the actor as a role only (staff identities are third-party data). After erasure the export
  * returns the anonymised record.
  * @summary Download everything the service holds about a guest (GDPR, F-62)
@@ -565,4 +567,276 @@ export const useEraseGuest = <
   queryClient?: QueryClient,
 ): UseMutationResult<Awaited<ReturnType<typeof eraseGuest>>, TError, EraseGuestMutationVariables, TContext> => {
   return useMutation(getEraseGuestMutationOptions(options), queryClient);
+};
+export const getGetGuestPreferencesUrl = (id: string) => {
+  return `/api/guests/${id}/preferences`;
+};
+
+/**
+ * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
+ * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
+ * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
+ * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * @summary Read a guest's room and dietary preferences (F-70)
+ */
+export const getGuestPreferences = async (
+  id: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<GuestPreferences> => {
+  return apiFetch<GuestPreferences>(getGetGuestPreferencesUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetGuestPreferencesQueryKey = (id: string) => {
+  return [`/api/guests/${id}/preferences`] as const;
+};
+
+export const getGetGuestPreferencesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getGuestPreferences>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getGuestPreferences>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetGuestPreferencesQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getGuestPreferences>>> = ({ signal }) =>
+    getGuestPreferences(id, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getGuestPreferences>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetGuestPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getGuestPreferences>>>;
+export type GetGuestPreferencesQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse
+>;
+
+/**
+ * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
+ * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
+ * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
+ * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * @summary Read a guest's room and dietary preferences (F-70)
+ */
+export function useGetGuestPreferences<
+  TData = Awaited<ReturnType<typeof getGuestPreferences>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+>(
+  id: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getGuestPreferences>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGuestPreferences>>,
+          TError,
+          Awaited<ReturnType<typeof getGuestPreferences>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
+ * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
+ * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
+ * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * @summary Read a guest's room and dietary preferences (F-70)
+ */
+export function useGetGuestPreferences<
+  TData = Awaited<ReturnType<typeof getGuestPreferences>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getGuestPreferences>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGuestPreferences>>,
+          TError,
+          Awaited<ReturnType<typeof getGuestPreferences>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
+ * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
+ * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
+ * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * @summary Read a guest's room and dietary preferences (F-70)
+ */
+export function useGetGuestPreferences<
+  TData = Awaited<ReturnType<typeof getGuestPreferences>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getGuestPreferences>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * B-08. The guest themself and Admins; Staff only for a guest who has a booking at the hotel (ADR 0014, one
+ * hotel until F-72), otherwise 403. Another guest gets 403 without a lookup; an unknown or erased guest is 404
+ * for Staff and Admins. A guest who saved nothing gets empty preferences (`updatedAt` null). Never cached
+ * (`Cache-Control: no-store`): dietary restrictions are special-category data (T-20).
+ * @summary Read a guest's room and dietary preferences (F-70)
+ */
+export function useGetGuestPreferences<
+  TData = Awaited<ReturnType<typeof getGuestPreferences>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GuestNotFoundResponse | ServerErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getGuestPreferences>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetGuestPreferencesQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUpdateGuestPreferencesUrl = (id: string) => {
+  return `/api/guests/${id}/preferences`;
+};
+
+/**
+ * B-08. The guest themself only; Staff, Admins and other guests get 403. Replaces every preference: an absent
+ * or null field clears it, and saving nothing removes the stored row. Values are codes only (no free text,
+ * RR-14 condition): an unknown code or a repeated dietary code is 400 `invalid_value`. Dietary restrictions
+ * are kept only with `dietaryConsent: true` (400 `consent_required` on `dietaryConsent` otherwise); the first
+ * save records `dietaryConsentAt`, and clearing the restrictions clears it. Preferences are not published in
+ * events, logged or cached; they are in the GDPR export and deleted on erasure (ADR 0015).
+ * @summary Replace a guest's room and dietary preferences (F-70)
+ */
+export const updateGuestPreferences = async (
+  id: string,
+  updateGuestPreferencesRequest: UpdateGuestPreferencesRequest,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<GuestPreferences> => {
+  return apiFetch<GuestPreferences>(getUpdateGuestPreferencesUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateGuestPreferencesRequest),
+  });
+};
+
+export const getUpdateGuestPreferencesMutationKey = () => ['updateGuestPreferences'] as const;
+
+export const getUpdateGuestPreferencesMutationOptions = <
+  TError = ErrorType<
+    | ValidationErrorResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | GuestNotFoundResponse
+    | ProblemDetails
+    | ServerErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateGuestPreferences>>,
+    TError,
+    UpdateGuestPreferencesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateGuestPreferences>>,
+  TError,
+  UpdateGuestPreferencesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateGuestPreferencesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateGuestPreferences>>,
+    UpdateGuestPreferencesMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateGuestPreferences(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateGuestPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateGuestPreferences>>>;
+export type UpdateGuestPreferencesMutationBody = UpdateGuestPreferencesRequest;
+export type UpdateGuestPreferencesMutationError = ErrorType<
+  | ValidationErrorResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | GuestNotFoundResponse
+  | ProblemDetails
+  | ServerErrorResponse
+>;
+export type UpdateGuestPreferencesMutationVariables = { id: string; data: UpdateGuestPreferencesRequest };
+
+/**
+ * B-08. The guest themself only; Staff, Admins and other guests get 403. Replaces every preference: an absent
+ * or null field clears it, and saving nothing removes the stored row. Values are codes only (no free text,
+ * RR-14 condition): an unknown code or a repeated dietary code is 400 `invalid_value`. Dietary restrictions
+ * are kept only with `dietaryConsent: true` (400 `consent_required` on `dietaryConsent` otherwise); the first
+ * save records `dietaryConsentAt`, and clearing the restrictions clears it. Preferences are not published in
+ * events, logged or cached; they are in the GDPR export and deleted on erasure (ADR 0015).
+ * @summary Replace a guest's room and dietary preferences (F-70)
+ */
+export const useUpdateGuestPreferences = <
+  TError = ErrorType<
+    | ValidationErrorResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | GuestNotFoundResponse
+    | ProblemDetails
+    | ServerErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateGuestPreferences>>,
+      TError,
+      UpdateGuestPreferencesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateGuestPreferences>>,
+  TError,
+  UpdateGuestPreferencesMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateGuestPreferencesMutationOptions(options), queryClient);
 };

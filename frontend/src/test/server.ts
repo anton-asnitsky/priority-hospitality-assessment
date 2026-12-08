@@ -22,8 +22,26 @@ export function demoBooking(id: string) {
   };
 }
 
+/** F-70: what a guest who saved nothing gets. */
+export function emptyPreferences(guestId: string) {
+  return {
+    guestId,
+    roomType: null,
+    floor: null,
+    bedType: null,
+    dietaryRestrictions: [],
+    dietaryConsentAt: null,
+    updatedAt: null,
+  };
+}
+
 /** Demo users as the Booking API knows them (F-11); the password is `<user>-demo`. */
 export const handlers = [
+  http.get('*/api/guests/:id/preferences', ({ params, request }) =>
+    request.headers.get('Authorization')?.startsWith('Bearer ')
+      ? HttpResponse.json(emptyPreferences(String(params.id)))
+      : HttpResponse.json({ status: 401, code: 'unauthorized' }, { status: 401 }),
+  ),
   http.get('*/api/guests/:id/bookings', ({ request }) =>
     request.headers.get('Authorization')?.startsWith('Bearer ')
       ? HttpResponse.json({ items: [], page: 1, pageSize: 100, totalCount: 0 })

@@ -1,5 +1,6 @@
 using Booking.Application.Abstractions;
 using Booking.Application.Bookings;
+using Booking.Application.Preferences;
 using Booking.Application.Security;
 using Booking.Domain.Common;
 
@@ -11,13 +12,16 @@ namespace Booking.Application.Guests;
 /// </summary>
 public sealed record ExportGuest(Guid GuestId);
 
-/// <summary>Export schema version 1 (ADR 0015). <c>preferences</c> and <c>loyalty</c> stay null until F-70 / F-71.</summary>
+/// <summary>
+/// Export schema version 1 (ADR 0015). <c>preferences</c> is null when the guest saved none (F-70); <c>loyalty</c> stays
+/// null until F-71.
+/// </summary>
 public sealed record GuestExport(
     string SchemaVersion,
     DateTimeOffset ExportedAt,
     GuestExportProfile Guest,
     IReadOnlyList<BookingDto> Bookings,
-    object? Preferences,
+    GuestPreferencesDto? Preferences,
     object? Loyalty,
     IReadOnlyList<GuestActivity> Activity)
 {
@@ -45,7 +49,8 @@ public interface IGuestExportQuery
     Task<IReadOnlyList<GuestActivity>> FindActivityAsync(Guid guestId, IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken);
 }
 
-internal sealed class ExportGuestHandler(ICurrentUser currentUser, IGuestExportQuery export, IHotelClock clock)
+internal sealed class ExportGuestHandler(
+    ICurrentUser currentUser, IGuestExportQuery export, IGuestPreferencesQuery preferences, IHotelClock clock)
     : IQueryHandler<ExportGuest, GuestExport>
 {
     public async Task<Result<GuestExport>> HandleAsync(ExportGuest query, CancellationToken cancellationToken)
@@ -63,7 +68,8 @@ internal sealed class ExportGuestHandler(ICurrentUser currentUser, IGuestExportQ
 
         var bookings = await export.FindBookingsAsync(guest.Id, cancellationToken);
         var activity = await export.FindActivityAsync(guest.Id, bookings.Select(b => b.Id).ToList(), cancellationToken);
+        var saved = await preferences.FindAsync(guest.Id, cancellationToken);
         return Result.Success(new GuestExport(
-            GuestExport.CurrentSchemaVersion, clock.UtcNow.ToUniversalTime(), guest, bookings, Preferences: null, Loyalty: null, activity));
+            GuestExport.CurrentSchemaVersion, clock.UtcNow.ToUniversalTime(), guest, bookings, saved, Loyalty: null, activity));
     }
 }

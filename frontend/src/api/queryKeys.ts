@@ -7,4 +7,6 @@ export const queryKeys = {
     checkIn && checkOut ? (['availability', checkIn, checkOut, filters] as const) : (['availability'] as const),
   booking: (id: string) => ['booking', id] as const,
   guestBookings: (guestId: string) => ['guest', guestId, 'bookings'] as const,
+  /** F-70: never saved for offline use (special-category data, T-20); see `pwa/persistence.ts`. */
+  guestPreferences: (guestId: string) => ['guest', guestId, 'preferences'] as const,
 };

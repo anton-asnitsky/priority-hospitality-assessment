@@ -756,3 +756,43 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208191628_AddGuestPreferences') THEN
+    CREATE TABLE "GuestPreferences" (
+        "GuestId" uuid NOT NULL,
+        "RoomType" character varying(20),
+        "Floor" character varying(20),
+        "BedType" character varying(20),
+        "DietaryRestrictions" text[] NOT NULL,
+        "DietaryConsentAt" timestamp with time zone,
+        "UpdatedAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_GuestPreferences" PRIMARY KEY ("GuestId"),
+        CONSTRAINT "CK_GuestPreferences_BedType" CHECK ("BedType" IS NULL OR "BedType" IN ('King', 'Queen', 'Twin')),
+        CONSTRAINT "CK_GuestPreferences_Dietary_Codes" CHECK ("DietaryRestrictions" <@ ARRAY['Vegetarian', 'Vegan', 'GlutenFree', 'LactoseFree', 'NutAllergy', 'ShellfishAllergy', 'Halal', 'Kosher']::text[] AND array_position("DietaryRestrictions", NULL) IS NULL),
+        CONSTRAINT "CK_GuestPreferences_Dietary_Consent" CHECK (cardinality("DietaryRestrictions") = 0 OR "DietaryConsentAt" IS NOT NULL),
+        CONSTRAINT "CK_GuestPreferences_Floor" CHECK ("Floor" IS NULL OR "Floor" IN ('Low', 'Middle', 'High')),
+        CONSTRAINT "CK_GuestPreferences_RoomType" CHECK ("RoomType" IS NULL OR "RoomType" IN ('Standard', 'Deluxe', 'Suite')),
+        CONSTRAINT "FK_GuestPreferences_Guests_GuestId" FOREIGN KEY ("GuestId") REFERENCES "Guests" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208191628_AddGuestPreferences') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON "GuestPreferences" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208191628_AddGuestPreferences') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261208191628_AddGuestPreferences', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

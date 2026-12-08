@@ -1,4 +1,5 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Preferences;
 using Booking.Application.Security;
 using Booking.Domain.Common;
 using Booking.Domain.Guests;
@@ -68,6 +69,7 @@ internal sealed class EraseGuestHandler(
     ICurrentUser currentUser,
     IGuestRepository guests,
     IErasedGuests erasedGuests,
+    IGuestPreferencesRepository preferences,
     IUnitOfWork unitOfWork,
     IHotelClock clock) : ICommandHandler<EraseGuest, bool>
 {
@@ -107,6 +109,13 @@ internal sealed class EraseGuestHandler(
         var now = clock.UtcNow.ToUniversalTime();
         guest.Erase(now, role.ToString());
         guests.AddTombstone(guest.Id, now);
+
+        // ADR 0015 step 2: the preferences (F-70, dietary data among them) go with the personal data.
+        if (await preferences.FindAsync(guest.Id, cancellationToken) is { } saved)
+        {
+            preferences.Remove(saved);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await scope.CommitAsync(cancellationToken);
         erasedGuests.MarkErased(guest.Id);
