@@ -13,6 +13,7 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'src/api/generated',
+      'src/api/generated-analytics',
       'src/shared/styles/generated',
     ],
   },

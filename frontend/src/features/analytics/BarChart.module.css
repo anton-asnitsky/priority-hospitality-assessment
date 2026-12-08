@@ -1,0 +1,62 @@
+/* F-68: SVG bars that stretch to the card's width; time runs left to right in both languages. */
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart > svg {
+  inline-size: 100%;
+  block-size: 180px;
+}
+
+.axis {
+  stroke: var(--ant-color-border);
+  stroke-width: 1;
+}
+
+.ticks {
+  display: flex;
+}
+
+.tick {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--ant-color-text-secondary);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  inline-size: 10px;
+  block-size: 10px;
+}
+
+.primary {
+  fill: var(--ant-color-primary);
+}
+
+.error {
+  fill: var(--ant-color-error);
+}
+
+.success {
+  fill: var(--ant-color-success);
+}

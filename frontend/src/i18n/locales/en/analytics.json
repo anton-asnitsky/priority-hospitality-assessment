@@ -1,0 +1,59 @@
+{
+  "title": "Analytics",
+  "subtitle": "Occupancy, bookings and revenue of the Grand Hotel. Figures follow booking changes within seconds.",
+  "summary": "Summary",
+  "range": {
+    "label": "Date range",
+    "from": "From",
+    "to": "To",
+    "show": "Show",
+    "presets": {
+      "past30": "Last 30 days",
+      "next30": "Next 30 days",
+      "next90": "Next 90 days"
+    },
+    "invalidDate": "Enter real dates.",
+    "toBeforeFrom": "The end date must not be before the start date.",
+    "tooLong": "Choose at most {{days}} days."
+  },
+  "kpi": {
+    "occupancy": "Average occupancy",
+    "created": "Bookings made",
+    "cancelled": "Cancellations",
+    "revenue": "Revenue of nights in range"
+  },
+  "occupancy": {
+    "title": "Occupancy per night",
+    "chart": "Occupancy per night, average {{average}}",
+    "table": "Occupancy table",
+    "sold": "Rooms sold",
+    "available": "Rooms available",
+    "percent": "Occupancy"
+  },
+  "trend": {
+    "title": "Bookings and cancellations per day",
+    "chart": "Bookings and cancellations per day: {{created}} made, {{cancelled}} cancelled",
+    "table": "Bookings table",
+    "created": "Made",
+    "cancelled": "Cancelled"
+  },
+  "revenue": {
+    "title": "Revenue by room type",
+    "chart": "Revenue by room type",
+    "table": "Revenue table",
+    "roomType": "Room type",
+    "nights": "Nights sold",
+    "amount": "Revenue"
+  },
+  "table": {
+    "date": "Date"
+  },
+  "unavailable": {
+    "title": "Analytics is not running",
+    "body": "The dashboard needs analytics-api, which runs in full mode (docker compose --env-file deploy/full.env up). Try again once it is up."
+  },
+  "forbidden": {
+    "title": "Staff and admins only",
+    "body": "You cannot see the figures of this hotel."
+  }
+}

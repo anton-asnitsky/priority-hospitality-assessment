@@ -46,6 +46,20 @@ export const routes: RouteObject[] = [
         },
       },
       {
+        // F-68: Staff/Admin dashboard; analytics-api enforces the roles and the hotel (ADR 0014).
+        path: 'analytics',
+        lazy: async () => {
+          const { AnalyticsPage } = await import('../features/analytics/AnalyticsPage.tsx');
+          return {
+            Component: () => (
+              <RequireAuth roles={['Staff', 'Admin']}>
+                <AnalyticsPage />
+              </RequireAuth>
+            ),
+          };
+        },
+      },
+      {
         path: 'me',
         element: (
           <RequireAuth>
