@@ -105,6 +105,22 @@ forwarded) and with a failing one (booking made at $100, `Fallback`). In CI, `sc
 Suites on the full compose stack and checks the occupancy surcharge through the gateway, then checks that a booking is
 priced by pricing-api and that, with pricing-api stopped, it is still made at $100/night with `PriceSource` `Fallback`.
 
+**Analytics service** (F-68): `tests/Analytics.UnitTests` covers booking-event reading (each event type, malformed,
+foreign producer or version, nights that do not match the dates, implausible totals or currency), the fact's rules (the
+stream version decides the current state; the booking and cancellation times are kept from whichever event carries
+them, so a late creation still counts), the report maths (range limits, nights and revenue inside the range, cent
+rounding, hotel days across DST), who may read which hotel, the queues against `asyncapi.yaml`, and the layering rule.
+`tests/Analytics.IntegrationTests` runs analytics-api with `WebApplicationFactory` against real PostgreSQL 18 and
+RabbitMQ 4.4 and a stubbed JWKS: no token, forged, expired or foreign tokens 401; guests 403; staff read only their
+hotels and admin any, always `no-store`; identity headers from outside are ignored; every bad parameter is 400 with a
+stable code; 429 per user; bookings, date changes and cancellations over the broker move all three reports, a late
+creation still counts on its day and never reopens a cancelled booking, and a malformed event reaches the dead-letter
+queue; the mapped routes equal `analytics-api.yaml`; the database role has exactly its grants and no DDL;
+`db/scripts/analytics.sql` builds the same schema twice; the broker user cannot publish booking events or declare other
+services' queues. The gateway suite checks the `/api/analytics` route. In CI, `scripts/analytics-smoke.sh` books and
+cancels on the full compose stack and checks the three reports through the gateway, then `e2e/analytics.e2e.ts` signs in
+as staff, checks the charts and tables (axe clean) and sends a guest back to `/search`.
+
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
 
@@ -118,6 +134,7 @@ PostgreSQL), not a dev server:
 | Search and book | `search-and-book.e2e.ts` | Anonymous search, Book sends a visitor to sign in and back to the same results, the booking page opens with status, nights and room |
 | Edit and cancel | `edit-and-cancel.e2e.ts` | A guest moves a booking (one more night, total recalculated), cancels it through the confirmation dialog, and the page turns read-only |
 | Guest history | `guest-history.e2e.ts` | The new booking shows under Upcoming in "My bookings" and opens from there; back link returns |
+| Analytics dashboard (F-68, full mode only) | `analytics.e2e.ts` | Staff open the dashboard, set a range, and see occupancy, the trend and revenue as charts and tables; a guest is sent to `/search` with no Analytics link. Skipped unless `E2E_FULL_MODE` is set (runs on port 8080 after `analytics-smoke.sh`) |
 
 Every journey also checks, through an automatic fixture (`e2e/fixtures.ts`):
 

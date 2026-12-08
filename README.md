@@ -91,6 +91,14 @@ search results, new bookings and changes through pricing-api (`PRICING_URL`); ea
 (`Static`, `PricingService` or `Fallback`). If pricing-api is down or slow (1 s budget, 2 retries, circuit breaker),
 bookings still succeed at $100/night flagged `Fallback` and counted in `pricing_fallback_total`.
 
+**Analytics dashboard (F-68, B-15).** Full mode also starts `analytics-api` with its own database (`analytics`, created
+and migrated by `analytics-db-init` and `analytics-migrate`). Sign in at <http://localhost:8080> as `staff` / `staff-demo`
+or `admin` / `admin-demo` and open **Analytics**: occupancy % per day, bookings and cancellations per day, and revenue
+by room type for a date range (kept in the URL). analytics-api follows booking events from the broker and loads the room
+inventory from booking-api, so it counts bookings made after it started; seed data is not replayed yet. Guests get 403.
+`sh scripts/analytics-smoke.sh` books and cancels through the gateway and checks all three reports. In core mode the page
+says the service is not running.
+
 ### Development setup (API and frontend from source)
 
 **Prerequisites:** [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`),
@@ -343,6 +351,7 @@ npm run styles:antd && npm run lint && npm run typecheck && npm run test:coverag
 | `tests/Booking.UnitTests` | xUnit v3 + Shouldly; architecture tests enforce the dependency rule (NetArchTest) |
 | `tests/Booking.IntegrationTests` | `WebApplicationFactory` API tests (Testcontainers PostgreSQL from F-10) |
 | `src/Gateway`, `tests/Gateway.IntegrationTests` | YARP edge gateway (F-50, full mode) and its tests against a fake upstream |
+| `src/Analytics.Api`, `tests/Analytics.*Tests` | analytics-api read side (F-68, full mode): booking events -> `BookingFacts` -> dashboard reports |
 | `frontend/` | Vite + React 19 + strict TypeScript, Ant Design 6 (zero-runtime CSS), React Router, TanStack Query with an Orval-generated client, i18next, React Hook Form + Zod; ESLint + Prettier, Vitest + Testing Library + MSW |
 
 ### Demo users (mock authentication, A-05 / ADR 0014)

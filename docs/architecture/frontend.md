@@ -44,7 +44,7 @@ the same shell.
 | `/me` | redirect to `/guest/{guestId}` (the `guest_id` claim, a UUIDv7) | Guest | - | M2 |
 | `/guest/:id/preferences` | Preferences (F-70) | owner, staff | `['guest', id, 'preferences']` | M7 |
 | `/guest/:id/loyalty` | Points and tier (F-71) | owner, staff | `['loyalty', guestId]` | M7 |
-| `/staff/analytics` | Analytics dashboard (F-68) | Staff, Admin | `['analytics', kind, range]` | M6 |
+| `/analytics` | Analytics dashboard (F-68): occupancy, bookings and cancellations, revenue; range in the URL (`?from&to`) | Staff, Admin | `['analytics', kind, range]` | M6 |
 | `*` | Not found | public | - | M2 |
 
 - Search state lives **in the URL** (`/search?checkin=...&checkout=...`), so
@@ -248,7 +248,7 @@ frontend/
       guest/             # GuestDashboardPage, BookingList, hooks.ts
       preferences/       # M7
       loyalty/           # M7
-      analytics/         # M6 - staff dashboard (charts lazy-loaded)
+      analytics/         # M6 - staff dashboard: AnalyticsPage (route chunk), BarChart (plain SVG, no chart library), range.ts
     realtime/            # M6 - SignalR connection + query invalidation
     pwa/                 # M6 - SW registration, offline banner, persister config
     i18n/                # i18next setup, locales/en, locales/he (M6)
