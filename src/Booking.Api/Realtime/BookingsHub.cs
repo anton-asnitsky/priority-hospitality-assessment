@@ -1,6 +1,5 @@
 using Booking.Api.Auth;
 using Booking.Application.Security;
-using Booking.Domain.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -21,7 +20,7 @@ public sealed record BookingStatusChangedMessage(Guid BookingId, string Status, 
 /// <summary>
 /// F-66 (B-13) <c>/hubs/bookings</c>. Any signed-in role may connect; the server alone puts the connection in its group
 /// from the validated token on connect (ADR 0014 section 5, T-23): a guest joins <c>guest:{guest_id}</c> only, Staff
-/// <c>staff:{hotelId}</c> of their hotel (the single hotel until F-72 adds <c>hotel_ids</c>), Admin <c>staff:all</c>.
+/// <c>staff:{hotelId}</c> of each hotel in their <c>hotel_ids</c> (F-72), Admin <c>staff:all</c>.
 /// The hub has no methods a client can call, so a client can never name a group or another guest.
 /// </summary>
 [Authorize(Policy = AuthPolicies.GuestOrAbove)]
@@ -38,28 +37,37 @@ public sealed class BookingsHub : Hub<IBookingsClient>
     public override async Task OnConnectedAsync()
     {
         // Context.User is the connection's validated principal; there is no current HTTP request in a hub.
-        var group = GroupOf(new PrincipalCurrentUser(Context.User));
-        if (group is null)
+        var groups = GroupsOf(new PrincipalCurrentUser(Context.User));
+        if (groups.Count == 0)
         {
-            // A Guest token without a guest id: nothing this connection may receive.
+            // A Guest token without a guest id, or Staff without hotels: nothing this connection may receive.
             Context.Abort();
             return;
         }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+        foreach (var group in groups)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+        }
+
         await base.OnConnectedAsync();
     }
 
-    /// <summary>The one group a caller's connection belongs to, from claims only.</summary>
-    public static string? GroupOf(ICurrentUser user)
+    /// <summary>The groups a caller's connection belongs to, from claims only (none: the connection is closed).</summary>
+    public static IReadOnlyList<string> GroupsOf(ICurrentUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
+        if (!user.IsAuthenticated)
+        {
+            return [];
+        }
+
         return user.Role switch
         {
-            UserRole.Guest when user.GuestId is { } guestId => GuestGroup(guestId),
-            UserRole.Staff => StaffGroup(Room.DefaultHotelId),
-            UserRole.Admin => AllHotelsGroup,
-            _ => null,
+            UserRole.Guest when user.GuestId is { } guestId => [GuestGroup(guestId)],
+            UserRole.Staff => [.. user.HotelIds.Select(StaffGroup)],
+            UserRole.Admin => [AllHotelsGroup],
+            _ => [],
         };
     }
 }

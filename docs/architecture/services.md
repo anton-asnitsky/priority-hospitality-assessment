@@ -383,7 +383,8 @@ in four places:
 
 Days are hotel days (`Analytics:TimeZone`, default `Asia/Jerusalem`). Revenue is the booked total spread evenly over the
 nights inside the range, per room type and currency, cancelled bookings excluded. Staff see only the hotels in their
-`hotel_ids` claim (hotel 1 when the claim is empty); Admin sees every hotel. Every response is `Cache-Control: no-store`,
+`hotel_ids` claim (none when the claim is missing or malformed, F-72); a report without `hotelId` defaults
+to the Staff member's first hotel; Admin sees every hotel. Every response is `Cache-Control: no-store`,
 and calls are limited per user (60 a minute). `BookingFacts` hold no guest id or other personal data. analytics-api runs
 only in full mode (compose profile `analytics`/`full`, option B); in core mode the dashboard says the service is not
 running.

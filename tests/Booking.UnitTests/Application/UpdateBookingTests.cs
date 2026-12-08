@@ -120,6 +120,18 @@ public class UpdateBookingTests
     }
 
     [Fact]
+    public async Task F72_staff_of_another_hotel_are_forbidden_and_nothing_changes()
+    {
+        var (store, booking) = StoreWithBooking();
+
+        var result = await UpdateAsync(store, new FakeUser(UserRole.Staff, null, Hotels: [2]), new UpdateBooking(booking.Id, 7, new(2027, 1, 11), new(2027, 1, 15)));
+
+        result.Error.Type.ShouldBe(ErrorType.Forbidden);
+        booking.RoomId.ShouldBe(6);
+        store.Saves.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task F72_a_booking_cannot_move_to_a_room_of_another_hotel()
     {
         var (store, booking) = StoreWithBooking();

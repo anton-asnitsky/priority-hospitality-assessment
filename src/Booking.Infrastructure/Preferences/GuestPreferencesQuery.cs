@@ -14,7 +14,9 @@ internal sealed class GuestPreferencesQuery(BookingDbContext db) : IGuestPrefere
         return row is null ? null : GuestPreferencesDto.From(row);
     }
 
-    public Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, CancellationToken cancellationToken) =>
+    public Task<bool> GuestHasStaySinceAsync(
+        Guid guestId, DateOnly checkOutFrom, IReadOnlyCollection<int> hotelIds, CancellationToken cancellationToken) =>
         db.Bookings.AsNoTracking().AnyAsync(
-            b => b.GuestId == guestId && b.Status != BookingStatus.Cancelled && b.CheckOut >= checkOutFrom, cancellationToken);
+            b => b.GuestId == guestId && b.Status != BookingStatus.Cancelled && b.CheckOut >= checkOutFrom && hotelIds.Contains(b.HotelId),
+            cancellationToken);
 }

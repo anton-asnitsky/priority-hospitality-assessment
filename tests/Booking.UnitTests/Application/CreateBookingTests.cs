@@ -65,6 +65,20 @@ public class CreateBookingTests
     }
 
     [Fact]
+    public async Task F72_staff_book_on_behalf_only_at_their_own_hotels()
+    {
+        var store = new FakeBookingStore(Guest1, Guest2);
+        var hotel2Staff = new FakeUser(UserRole.Staff, null, Hotels: [2]);
+
+        var elsewhere = await HandleAsync(store, hotel2Staff, Valid with { GuestId = Guest2 });
+        var own = await HandleAsync(store, hotel2Staff, Valid with { GuestId = Guest2, RoomId = 16, HotelId = 2 });
+
+        elsewhere.Error.ShouldBe(BookingErrors.NotYourHotel);
+        own.Value.HotelId.ShouldBe(2);
+        store.Added.ShouldHaveSingleItem().HotelId.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Staff_must_name_a_guest()
     {
         var result = await HandleAsync(new FakeBookingStore(Guest1, Guest2), User(UserRole.Staff, null), Valid);

@@ -151,6 +151,12 @@ internal sealed class CreateBookingHandler(
         }
 
         var current = await bookings.FindAsync(stored.Booking.Id, cancellationToken);
+        // F-72: a replay answers only a caller who may see the booking now (defence in depth: a booking keeps its hotel).
+        if (current is not null && !GuestAccess.CanAccessBooking(currentUser, current.GuestId, current.HotelId))
+        {
+            return Result.Failure<BookingDto>(BookingErrors.NotYourHotel);
+        }
+
         var room = current is null ? null : await referenceData.FindRoomAsync(current.RoomId, cancellationToken);
         return Result.Success(current is null || room is null ? stored.Booking : BookingDto.From(current, room, stored.Booking.Currency));
     }
@@ -170,6 +176,12 @@ internal sealed class CreateBookingHandler(
 
         if (currentUser.Role is UserRole.Staff or UserRole.Admin)
         {
+            // F-72: Staff book on a guest's behalf only at their own hotels (T-19).
+            if (!GuestAccess.WorksAt(currentUser, command.HotelId))
+            {
+                return Result.Failure<Guid>(BookingErrors.NotYourHotel);
+            }
+
             if (command.GuestId is not { } guestId)
             {
                 return Result.Failure<Guid>(new ValidationError([new FieldError("guestId", "required", "Choose the guest to book for.")]));

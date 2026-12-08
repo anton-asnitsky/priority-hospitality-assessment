@@ -25,9 +25,9 @@ public interface IGuestPreferencesQuery
 
     /// <summary>
     /// True when the guest has a booking that is not cancelled and checks out on or after <paramref name="checkOutFrom"/>
-    /// (Staff's reason to see the preferences).
+    /// in one of <paramref name="hotelIds"/> (Staff's reason to see the preferences; F-72: at their own hotels).
     /// </summary>
-    Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, CancellationToken cancellationToken);
+    Task<bool> GuestHasStaySinceAsync(Guid guestId, DateOnly checkOutFrom, IReadOnlyCollection<int> hotelIds, CancellationToken cancellationToken);
 }
 
 internal sealed class GetGuestPreferencesHandler(
@@ -47,7 +47,9 @@ internal sealed class GetGuestPreferencesHandler(
         if (role == UserRole.Staff)
         {
             var from = clock.Today.AddDays(-GetGuestPreferences.StaffWindowDays);
-            if (!await preferences.GuestHasStaySinceAsync(query.GuestId, from, cancellationToken))
+            // F-72 (T-20): only a stay at one of the Staff member's hotels; a token without hotels reaches none.
+            if (currentUser.HotelIds.Count == 0
+                || !await preferences.GuestHasStaySinceAsync(query.GuestId, from, currentUser.HotelIds, cancellationToken))
             {
                 return Result.Failure<GuestPreferencesDto>(GuestErrors.Forbidden);
             }

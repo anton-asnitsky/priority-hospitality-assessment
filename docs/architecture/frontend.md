@@ -170,7 +170,8 @@ As built (F-66):
   change is that change coming back and is not announced. English and Hebrew.
 - Server side: with messaging off (core stack) booking-api pushes in process
   after the transaction commits; with messaging on, from its own
-  `booking.realtime-push` queue. Staff join `staff:1` until F-72 adds `hotel_ids`;
+  `booking.realtime-push` queue. Staff join `staff:{hotelId}` for each hotel in `hotel_ids` (F-72; none closes
+  the connection);
   Admin joins `staff:all`. nginx and the gateway route `/hubs/*` with WebSocket
   upgrade and 60 s idle timeouts (the hub pings every 15 s).
 

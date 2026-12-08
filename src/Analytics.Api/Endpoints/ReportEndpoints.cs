@@ -130,8 +130,9 @@ public static class ReportEndpoints
     {
         http.Response.Headers.CacheControl = "no-store";
         var errors = new Dictionary<string, (string Message, string Code)>(StringComparer.Ordinal);
+        var caller = AnalyticsAuth.CallerOf(http.User);
         var hotel = hotelId is null
-            ? AnalyticsAccess.DefaultHotelId
+            ? AnalyticsAccess.DefaultHotelFor(caller)
             : Parse(hotelId, "hotelId", "Hotel id must be a whole number.", errors,
                 static v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : (int?)null) ?? 0;
         var start = Required(from, "from", errors);
@@ -148,7 +149,7 @@ public static class ReportEndpoints
                 throw new ReportValidationException(errors);
             }
 
-            var result = await report(AnalyticsAuth.CallerOf(http.User), hotel, new DayRange(start!.Value, end!.Value));
+            var result = await report(caller, hotel, new DayRange(start!.Value, end!.Value));
             return TypedResults.Ok(result);
         }
         catch (ReportValidationException ex)

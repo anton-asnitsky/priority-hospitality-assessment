@@ -82,7 +82,7 @@ export const getIssueTokenUrl = () => {
 };
 
 /**
- * Hard-coded demo users only (A-05). Token claims per ADR 0014 - `sub` is the user id (UUID), `guest_id` the guest id for Guest users, `role` is Guest, Staff or Admin; lifetime 30 minutes. Rate limited (5/min per IP and per username).
+ * Hard-coded demo users only (A-05). Token claims per ADR 0014 - `sub` is the user id (UUID), `guest_id` the guest id for Guest users, `role` is Guest, Staff or Admin, `hotel_ids` the Staff member's hotels (F-72, ids as strings, Staff only); lifetime 30 minutes. Rate limited (5/min per IP and per username).
  * @summary Exchange demo credentials for a JWT
  */
 export const issueToken = async (
@@ -130,7 +130,7 @@ export type IssueTokenMutationError = ErrorType<
 export type IssueTokenMutationVariables = { data: TokenRequest };
 
 /**
- * Hard-coded demo users only (A-05). Token claims per ADR 0014 - `sub` is the user id (UUID), `guest_id` the guest id for Guest users, `role` is Guest, Staff or Admin; lifetime 30 minutes. Rate limited (5/min per IP and per username).
+ * Hard-coded demo users only (A-05). Token claims per ADR 0014 - `sub` is the user id (UUID), `guest_id` the guest id for Guest users, `role` is Guest, Staff or Admin, `hotel_ids` the Staff member's hotels (F-72, ids as strings, Staff only); lifetime 30 minutes. Rate limited (5/min per IP and per username).
  * @summary Exchange demo credentials for a JWT
  */
 export const useIssueToken = <

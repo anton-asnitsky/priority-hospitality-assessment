@@ -15,6 +15,12 @@ public interface ICurrentUser
 
     /// <summary>The caller's own guest id (<c>guest_id</c>); Guest role only.</summary>
     Guid? GuestId { get; }
+
+    /// <summary>
+    /// F-72: the hotels a Staff member works at (<c>hotel_ids</c>); empty for other roles and for a Staff token without
+    /// the claim or with a malformed one (which then reaches no hotel).
+    /// </summary>
+    IReadOnlyList<int> HotelIds => [];
 }
 
 /// <summary>One role per demo user (ADR 0014 section 2).</summary>

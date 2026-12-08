@@ -63,10 +63,11 @@ public class RealtimePushTests
     }
 
     [Theory]
-    [InlineData("Guest", true, "guest:")]
-    [InlineData("Staff", false, "staff:1")]
-    [InlineData("Admin", false, "staff:all")]
-    public void Each_role_joins_exactly_one_group_chosen_from_its_token(string role, bool withGuestId, string expected)
+    [InlineData("Guest", true, null, "guest:")]
+    [InlineData("Staff", false, "1", "staff:1")]
+    [InlineData("Staff", false, "2", "staff:2")]
+    [InlineData("Admin", false, null, "staff:all")]
+    public void Each_role_joins_the_groups_chosen_from_its_token(string role, bool withGuestId, string? hotel, string expected)
     {
         var claims = new List<Claim> { new("sub", Guid.CreateVersion7().ToString()), new(AuthClaims.Role, role) };
         if (withGuestId)
@@ -74,9 +75,26 @@ public class RealtimePushTests
             claims.Add(new Claim(AuthClaims.GuestId, GuestId.ToString()));
         }
 
-        var group = BookingsHub.GroupOf(new PrincipalCurrentUser(new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"))));
+        if (hotel is not null)
+        {
+            claims.Add(new Claim(AuthClaims.HotelIds, hotel));
+        }
 
-        group.ShouldBe(withGuestId ? expected + GuestId : expected);
+        var groups = BookingsHub.GroupsOf(new PrincipalCurrentUser(new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"))));
+
+        groups.ShouldBe([withGuestId ? expected + GuestId : expected]);
+    }
+
+    [Fact]
+    public void F72_staff_of_two_hotels_join_both_and_a_malformed_hotel_claim_joins_none()
+    {
+        static ClaimsPrincipal Staff(params string[] hotels) => new(new ClaimsIdentity(
+            [new Claim(AuthClaims.Role, "Staff"), .. hotels.Select(h => new Claim(AuthClaims.HotelIds, h))], "Bearer"));
+
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(Staff("1", "2"))).ShouldBe(["staff:1", "staff:2"]);
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(Staff("1", "x"))).ShouldBeEmpty();
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(Staff("0"))).ShouldBeEmpty();
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(Staff())).ShouldBeEmpty();
     }
 
     [Fact]
@@ -85,9 +103,9 @@ public class RealtimePushTests
         var guestWithoutId = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AuthClaims.Role, "Guest")], "Bearer"));
         var anonymous = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AuthClaims.Role, "Admin")]));
 
-        BookingsHub.GroupOf(new PrincipalCurrentUser(guestWithoutId)).ShouldBeNull();
-        BookingsHub.GroupOf(new PrincipalCurrentUser(anonymous)).ShouldBeNull("not authenticated");
-        BookingsHub.GroupOf(new PrincipalCurrentUser(null)).ShouldBeNull();
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(guestWithoutId)).ShouldBeEmpty();
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(anonymous)).ShouldBeEmpty("not authenticated");
+        BookingsHub.GroupsOf(new PrincipalCurrentUser(null)).ShouldBeEmpty();
         new PrincipalCurrentUser(guestWithoutId).Role.ShouldBe(UserRole.Guest);
     }
 

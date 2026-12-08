@@ -116,7 +116,7 @@ export const getCreateBookingUrl = () => {
 
 /**
  * Creates a `Confirmed` booking. `guestId` comes from the token for Guest users;
- * Staff/Admin (F-45) must pass `guestId`. `totalAmount = nights x nightly rate` ($100, A-02).
+ * Staff/Admin (F-45) must pass `guestId`; Staff book only at a hotel in their `hotel_ids` (F-72, 403 otherwise). `totalAmount = nights x nightly rate` ($100, A-02).
  * Two concurrent requests for the same room and overlapping dates: exactly one gets 201,
  * the other 409 (database exclusion constraint, ADR 0005). Writes an AuditLog `Created` entry.
  * From M4 a guest is limited to 5 active future bookings (409 `booking_limit_reached`) and
@@ -188,7 +188,7 @@ export type CreateBookingMutationVariables = { data: CreateBookingRequest };
 
 /**
  * Creates a `Confirmed` booking. `guestId` comes from the token for Guest users;
- * Staff/Admin (F-45) must pass `guestId`. `totalAmount = nights x nightly rate` ($100, A-02).
+ * Staff/Admin (F-45) must pass `guestId`; Staff book only at a hotel in their `hotel_ids` (F-72, 403 otherwise). `totalAmount = nights x nightly rate` ($100, A-02).
  * Two concurrent requests for the same room and overlapping dates: exactly one gets 201,
  * the other 409 (database exclusion constraint, ADR 0005). Writes an AuditLog `Created` entry.
  * From M4 a guest is limited to 5 active future bookings (409 `booking_limit_reached`) and
@@ -224,7 +224,7 @@ export const getGetBookingUrl = (id: string) => {
 };
 
 /**
- * Owner guest, Staff or Admin. Reads the write model (always up to date).
+ * Owner guest, Staff of the booking's hotel (F-72, `hotel_ids`) or Admin; other Staff get 403. Reads the write model (always up to date).
  * @summary Get a booking
  */
 export const getBooking = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<Booking> => {
@@ -268,7 +268,7 @@ export type GetBookingQueryError = ErrorType<
 >;
 
 /**
- * Owner guest, Staff or Admin. Reads the write model (always up to date).
+ * Owner guest, Staff of the booking's hotel (F-72, `hotel_ids`) or Admin; other Staff get 403. Reads the write model (always up to date).
  * @summary Get a booking
  */
 export function useGetBooking<
@@ -291,7 +291,7 @@ export function useGetBooking<
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Owner guest, Staff or Admin. Reads the write model (always up to date).
+ * Owner guest, Staff of the booking's hotel (F-72, `hotel_ids`) or Admin; other Staff get 403. Reads the write model (always up to date).
  * @summary Get a booking
  */
 export function useGetBooking<
@@ -314,7 +314,7 @@ export function useGetBooking<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Owner guest, Staff or Admin. Reads the write model (always up to date).
+ * Owner guest, Staff of the booking's hotel (F-72, `hotel_ids`) or Admin; other Staff get 403. Reads the write model (always up to date).
  * @summary Get a booking
  */
 export function useGetBooking<
@@ -329,7 +329,7 @@ export function useGetBooking<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Owner guest, Staff or Admin. Reads the write model (always up to date).
+ * Owner guest, Staff of the booking's hotel (F-72, `hotel_ids`) or Admin; other Staff get 403. Reads the write model (always up to date).
  * @summary Get a booking
  */
 export function useGetBooking<

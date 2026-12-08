@@ -53,6 +53,10 @@ public static class BookingErrors
     public static readonly Domain.Common.DomainError IdempotencyKeyReused =
         Domain.Common.DomainError.Unprocessable("idempotency_key_reused", "Idempotency key reused with a different request");
 
+    /// <summary>F-72: Staff acting at a hotel outside their <c>hotel_ids</c> (HTTP 403).</summary>
+    public static readonly Domain.Common.DomainError NotYourHotel =
+        Domain.Common.DomainError.Forbidden("forbidden", "Forbidden");
+
     public static readonly Domain.Common.DomainError RoomNotFound =
         Domain.Common.DomainError.NotFound("room_not_found", "Room not found");
 

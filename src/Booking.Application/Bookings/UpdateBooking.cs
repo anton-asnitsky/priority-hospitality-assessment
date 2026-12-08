@@ -40,7 +40,7 @@ internal sealed class UpdateBookingHandler(
             return Result.Failure<BookingDto>(BookingErrors.BookingNotFound);
         }
 
-        if (!GuestAccess.CanAccess(currentUser, booking.GuestId))
+        if (!GuestAccess.CanAccessBooking(currentUser, booking.GuestId, booking.HotelId))
         {
             return Result.Failure<BookingDto>(BookingErrors.NotYourBooking);
         }

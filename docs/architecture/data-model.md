@@ -138,6 +138,10 @@ erDiagram
   `Index Only Scan using "PK_RoomNightOccupancy"` per room; execution 0.06 ms, 25 shared buffers. Rooms stay a
   sequential scan only because the table has 20 rows; as rooms grow, the existing unique index
   `IX_Rooms_HotelId_RoomNumber`, which leads with `HotelId`, serves the hotel filter, so no new index is needed.
+- **Staff scoping** (F-72 part 2): guest history (`read.GuestBookingHistory`) and the preferences recent-stay check
+  (`Bookings`) add `"HotelId" = ANY (@hotelIds)` (one `int[]` parameter, one cached plan) on top of the existing
+  `GuestId` indexes; an empty array matches nothing. No index was added: the hotel filter runs on one guest's few
+  rows. A `(GuestId, HotelId, CheckIn DESC, BookingId DESC)` index pays off only if a guest ever has hundreds of rows.
 
 ## `GuestPreferences` (F-70)
 

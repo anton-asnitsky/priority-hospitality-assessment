@@ -70,8 +70,12 @@ internal sealed class GetGuestBookingsHandler(ICurrentUser currentUser, IReferen
             return Result.Failure<BookingPage>(BookingErrors.GuestNotFound);
         }
 
+        // F-72: Staff list only their hotels' bookings; a hotel filter narrows that further, never widens it.
+        IReadOnlyCollection<int>? hotels = GuestAccess.HotelScope(currentUser) is { } scope
+            ? (query.HotelId is { } wanted ? [.. scope.Where(h => h == wanted)] : scope)
+            : query.HotelId is { } hotelId ? [hotelId] : null;
         var (items, total) = await bookings.FindAsync(
-            query.GuestId, query.Status, query.HotelId is { } hotelId ? [hotelId] : null, (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
+            query.GuestId, query.Status, hotels, (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
         return Result.Success(new BookingPage(items, query.Page, query.PageSize, total));
     }
 }
