@@ -1,7 +1,5 @@
+using BuildingBlocks.Observability;
 using Gateway.Edge;
-using Serilog;
-using Serilog.Events;
-using Serilog.Formatting.Compact;
 
 // F-50 (B-02, ADR 0010): the single public entry point in full mode. Routes /api/** to booking-api and everything
 // else to the SPA; internal paths are never routed. Edge policy lives here once: trusted client address, token
@@ -16,12 +14,9 @@ builder.WebHost.ConfigureKestrel(kestrel =>
     kestrel.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
 });
 
-builder.Services.AddSerilog((services, logger) => logger
-    .ReadFrom.Configuration(builder.Configuration)
-    .ReadFrom.Services(services)
-    .Enrich.FromLogContext()
-    .Enrich.WithProperty("service.name", "gateway")
-    .WriteTo.Console(new CompactJsonFormatter()));
+builder.AddPlatformObservability("gateway");
+// The browser's traceparent is not trusted (ADR 0012 section 2): the gateway starts a new root trace.
+builder.Services.DistrustInboundTraceContext();
 builder.Services.AddEdge(builder.Configuration);
 
 var app = builder.Build();
@@ -29,14 +24,7 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseEdgeHygiene();
 app.UseAmbiguousPathGuard();
-app.UseSerilogRequestLogging(options =>
-{
-    options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0} ms";
-    options.GetLevel = (httpContext, _, exception) =>
-        exception is not null || httpContext.Response.StatusCode >= 500 ? LogEventLevel.Error
-        : httpContext.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase) ? LogEventLevel.Verbose
-        : LogEventLevel.Information;
-});
+app.UsePlatformRequestLogging();
 app.UseRouting();
 app.UseCors();
 app.UseAuthentication();

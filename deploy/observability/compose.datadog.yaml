@@ -1,0 +1,12 @@
+# F-64 (ADR 0012 section 5, deployment.md 7.5): Datadog - supported but not configured. Off unless this overlay is
+# added, and compose refuses to start without a key:
+#   DD_API_KEY=... DD_SITE=datadoghq.eu docker compose -f compose.yaml -f deploy/observability/compose.datadog.yaml \
+#     --env-file deploy/full.env up -d --wait
+# Only the collector receives the key; the services never know whether Datadog is on. Files keep being written.
+# Never put DD_API_KEY in deploy/*.env or any committed file (gitleaks, threat model T-56).
+services:
+  otel-collector:
+    command: ["--config=/etc/otelcol/base.yaml", "--config=/etc/otelcol/file.yaml", "--config=/etc/otelcol/datadog.yaml"]
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?DD_API_KEY is required for the Datadog overlay}
+      DD_SITE: ${DD_SITE:-datadoghq.com}

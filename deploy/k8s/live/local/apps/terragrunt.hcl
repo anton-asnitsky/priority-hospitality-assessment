@@ -9,7 +9,7 @@ terraform {
 }
 
 dependencies {
-  paths = ["../data"]
+  paths = ["../data", "../observability"]
 }
 
 inputs = {

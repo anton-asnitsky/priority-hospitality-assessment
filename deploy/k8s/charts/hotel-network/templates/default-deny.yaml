@@ -1,5 +1,5 @@
 {{- /* Every namespace starts closed: no ingress, no egress except DNS to kube-dns. */}}
-{{- range $ns := list .Values.namespaces.apps .Values.namespaces.data }}
+{{- range $ns := list .Values.namespaces.apps .Values.namespaces.data .Values.namespaces.observability }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

@@ -31,6 +31,8 @@
 *.env
 # Non-secret compose mode switch (F-50)
 !deploy/full.env
+# Non-secret compose mode switch (F-64)
+!deploy/observability.env
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
@@ -591,3 +593,6 @@ aidlc/diagnostics/
 .aidlc/worktree-meta.json
 .aidlc/base-source-listing.tsv
 .claude/settings.local.json
+
+# F-64: telemetry files written by the otel-collector (operational data with personal-data residue, ADR 0012 rule 3)
+/observability/data/

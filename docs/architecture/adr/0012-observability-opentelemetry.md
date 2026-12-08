@@ -1,6 +1,7 @@
 # ADR-0012: Observability with OpenTelemetry - file exporter first, Datadog supported but not configured
 
 - **Status:** Accepted (G2, 2026-12-06) - backend D-07; logging library D-18 (Serilog kept, deviation from the `ILogger` -> OTel recommendation); local viewer D-19 (opt-in Aspire dashboard profile)
+- **Implemented:** F-64 (2026-12-08) - as built and its differences: [deployment view 7.6](../deployment.md#76-as-built-f-64-2026-12-08) and 10.11; reading guide [docs/quality/observability.md](../../quality/observability.md). Pinned: collector contrib 0.166.0, Aspire dashboard 13.6.5, OpenTelemetry .NET 1.21.0, Serilog.Sinks.OpenTelemetry 4.3.1
 - **Date:** 2026-12-06 (rewritten the same day after the human decision below; amended at G2 for D-18 and D-19)
 - **Deciders:** Anton (human, decision driver below), arch-architecture-lead (approver), arch-cloud-architect (author), devops-tech-leader (implements), arch-security-architect (redaction, retention, third-party transfer)
 - **Traces:** B-05, B-25, B-20, R-14 - F-18, F-42, F-63, F-64 - [deployment view](../deployment.md) section 7

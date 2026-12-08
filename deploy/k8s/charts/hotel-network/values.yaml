@@ -2,6 +2,10 @@
 namespaces:
   apps: hotel
   data: hotel-data
+  observability: hotel-observability  # F-64
+
+# F-64: `k8s.ps1 up -Datadog` sets this (platform unit): the collector may reach the internet on 443.
+datadogEgress: false
 
 # Workloads reachable from outside the cluster through their NodePort (compose: published ports on `edge`).
 # kube-proxy SNATs NodePort traffic to the node, so the source is not a pod: any source, this port only.
@@ -36,3 +40,11 @@ flows:
   - { from: notification-worker, to: rabbitmq, port: 5672, toData: true }
   - { from: pricing-api, to: rabbitmq, port: 5672, toData: true }
   - { from: notification-worker, to: mailpit, port: 1025, toData: true }
+  - { from: otel-collector, fromNs: observability, to: rabbitmq, port: 15692, toData: true }  # F-64: broker metrics
+  # observability (F-64, compose network `observability`): OTLP gRPC from every .NET service to the collector, and the
+  # collector to the opt-in viewer. The viewer UI has no ingress rule: only `kubectl port-forward` reaches it.
+  - { from: booking-api, to: otel-collector, port: 4317, toNs: observability }
+  - { from: gateway, to: otel-collector, port: 4317, toNs: observability }
+  - { from: pricing-api, to: otel-collector, port: 4317, toNs: observability }
+  - { from: notification-worker, to: otel-collector, port: 4317, toNs: observability }
+  - { from: otel-collector, fromNs: observability, to: aspire-dashboard, port: 18889, toNs: observability }

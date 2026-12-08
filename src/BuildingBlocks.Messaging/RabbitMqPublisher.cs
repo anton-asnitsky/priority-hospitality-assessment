@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using RabbitMQ.Client;
 
@@ -42,6 +43,9 @@ public sealed class RabbitMqPublisher(RabbitMqConnection connection) : IAsyncDis
     public async Task PublishAsync(string exchange, OutgoingMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
+        // F-64 (ADR 0006/0012): the relay runs outside the request, so the span continues the trace captured in the
+        // outbox row; RabbitMQ.Client's own publish span is its child and writes a traceparent of the same trace.
+        using var activity = StartPublishActivity(exchange, message);
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -70,8 +74,9 @@ public sealed class RabbitMqPublisher(RabbitMqConnection connection) : IAsyncDis
             {
                 await channel.BasicPublishAsync(exchange, message.RoutingKey, mandatory: true, properties, Encoding.UTF8.GetBytes(message.Body), cancellationToken);
             }
-            catch
+            catch (Exception ex)
             {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
                 // A failed channel is replaced on the next call.
                 await ResetAsync();
                 throw;
@@ -133,5 +138,22 @@ public sealed class RabbitMqPublisher(RabbitMqConnection connection) : IAsyncDis
 
             _channel = null;
         }
+    }
+
+    private static Activity? StartPublishActivity(string exchange, OutgoingMessage message)
+    {
+        ActivityContext parent = default;
+        if (message.Headers.TryGetValue(MessageHeaders.TraceParent, out var traceParent))
+        {
+            message.Headers.TryGetValue(MessageHeaders.TraceState, out var traceState);
+            ActivityContext.TryParse(traceParent, traceState, isRemote: true, out parent);
+        }
+
+        var activity = RabbitMqConsumerHost.ActivitySource.StartActivity("outbox.publish", ActivityKind.Producer, parent);
+        activity?.SetTag("messaging.system", "rabbitmq");
+        activity?.SetTag("messaging.destination.name", exchange);
+        activity?.SetTag("messaging.rabbitmq.destination.routing_key", message.RoutingKey);
+        activity?.SetTag("messaging.message.id", message.EventId.ToString());
+        return activity;
     }
 }

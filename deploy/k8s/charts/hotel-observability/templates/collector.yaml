@@ -1,0 +1,155 @@
+{{- /* F-64: the collector. Services push OTLP to otel-collector.<namespace>:4317; files go to the host folder. */}}
+{{- $c := .Values.collector }}
+{{- $labels := dict "name" "otel-collector" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+data:
+  {{- range $file, $content := .Values.fragments }}
+  {{ $file }}: |
+    {{- $content | nindent 4 }}
+  {{- end }}
+---
+# Static binding of the host folder (no provisioner): the pod spec holds only a PVC, so Pod Security `restricted` holds.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ .Release.Namespace }}-telemetry
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+spec:
+  capacity:
+    storage: {{ $c.storage }}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: {{ .Release.Namespace }}
+    name: telemetry
+  hostPath:
+    path: {{ $c.hostPath }}
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: telemetry
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: {{ .Release.Namespace }}-telemetry
+  resources:
+    requests:
+      storage: {{ $c.storage }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: otel-collector
+  ports:
+    - { name: otlp-grpc, port: 4317, targetPort: otlp-grpc }
+    - { name: otlp-http, port: 4318, targetPort: otlp-http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  # One writer of the files at a time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+  template:
+    metadata:
+      labels:
+        {{- include "hotel-observability.labels" $labels | nindent 8 }}
+      annotations:
+        # A changed fragment or switch rolls the pod.
+        hotel.io/config: {{ printf "%v%v%v" .Values.fragments .Values.datadog .Values.viewer.enabled | sha256sum | quote }}
+    spec:
+      serviceAccountName: otel-collector
+      {{- include "hotel-observability.podSecurity" $c | nindent 6 }}
+      containers:
+        - name: otel-collector
+          image: {{ $c.image }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config=/etc/otelcol/base.yaml
+            - --config=/etc/otelcol/file.yaml
+            {{- if .Values.datadog.enabled }}
+            - --config=/etc/otelcol/datadog.yaml
+            {{- end }}
+            {{- if .Values.viewer.enabled }}
+            - --config=/etc/otelcol/viewer.yaml
+            {{- end }}
+          env:
+            - name: RABBITMQ_METRICS_TARGET
+              value: {{ $c.rabbitmqTarget | quote }}
+            {{- if .Values.datadog.enabled }}
+            - name: DD_SITE
+              value: {{ .Values.datadog.site | quote }}
+            - name: DD_API_KEY
+              valueFrom:
+                secretKeyRef: { name: otel-datadog, key: DD_API_KEY }
+            {{- end }}
+            {{- if .Values.viewer.enabled }}
+            - name: VIEWER_OTLP_ENDPOINT
+              value: aspire-dashboard:18889
+            - name: VIEWER_OTLP_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.viewer.keySecret }}, key: VIEWER_OTLP_KEY }
+            {{- end }}
+          ports:
+            - { name: otlp-grpc, containerPort: 4317 }
+            - { name: otlp-http, containerPort: 4318 }
+            - { name: health, containerPort: 13133 }
+          {{- include "hotel-observability.containerSecurity" . | nindent 10 }}
+          startupProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/otelcol, readOnly: true }
+            - { name: telemetry, mountPath: /data }
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-config
+        - name: telemetry
+          persistentVolumeClaim:
+            claimName: telemetry
