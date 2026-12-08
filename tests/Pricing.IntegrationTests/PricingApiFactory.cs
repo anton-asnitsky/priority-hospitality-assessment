@@ -6,12 +6,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pricing.Api.Application;
 using Pricing.Api.Domain;
+using Pricing.Api.Infrastructure.Auth;
 
 namespace Pricing.IntegrationTests;
 
 /// <summary>
 /// pricing-api on the fixture's database. <paramref name="occupancy"/> also switches on the occupancy rule, the
-/// RabbitMQ consumer and the inventory sync, with booking-api replaced by <see cref="FakeInventory"/>.
+/// RabbitMQ consumer and the inventory sync, with booking-api replaced by <see cref="FakeInventory"/>. <paramref name="members"/>
+/// (F-71) switches on the loyalty rule, the consumer and token validation, with booking-api's JWKS replaced by
+/// <see cref="TestTokens"/>' public key (the real HTTP client, only its handler is a stub).
 /// <paramref name="startHost"/> false builds the host but holds it before start-up, to check start-up validation
 /// deterministically (a failed start can surface as <c>ObjectDisposedException</c> from the deferred host instead).
 /// </summary>
@@ -22,7 +25,7 @@ namespace Pricing.IntegrationTests;
 /// services on its own, and disposal always takes the "not started" path of <c>Host.StopAsync</c>.
 /// </remarks>
 public sealed class PricingApiFactory(
-    PricingFixture fixture, bool occupancy = false, IReadOnlyDictionary<string, string>? settings = null, bool startHost = true)
+    PricingFixture fixture, bool occupancy = false, IReadOnlyDictionary<string, string>? settings = null, bool startHost = true, bool members = false)
     : WebApplicationFactory<Program>
 {
     protected override IHost CreateHost(IHostBuilder builder)
@@ -55,6 +58,18 @@ public sealed class PricingApiFactory(
             builder.ConfigureTestServices(services => services.AddScoped<IRoomInventorySource>(_ => Inventory));
         }
 
+        if (members)
+        {
+            builder.UseSetting("Pricing:Loyalty:Enabled", "true");
+            builder.UseSetting("RabbitMq:Host", fixture.BrokerHost);
+            builder.UseSetting("RabbitMq:Port", fixture.BrokerPort.ToString(CultureInfo.InvariantCulture));
+            builder.UseSetting("RabbitMq:Username", "pricing");
+            builder.UseSetting("RabbitMq:Password", PricingFixture.PricingBrokerPassword);
+            builder.UseSetting("Jwt:JwksUrl", "http://booking-api.test/.well-known/jwks.json");
+            builder.ConfigureTestServices(services =>
+                services.AddHttpClient(SigningKeyCache.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new JwksHandler()));
+        }
+
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);
@@ -64,6 +79,18 @@ public sealed class PricingApiFactory(
         {
             builder.ConfigureTestServices(services => services.AddSingleton<IHostLifetime>(new HeldLifetime()));
         }
+    }
+
+    /// <summary>Serves the test key set, as booking-api's <c>/.well-known/jwks.json</c> does.</summary>
+    private sealed class JwksHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(request.RequestUri?.AbsolutePath == "/.well-known/jwks.json"
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(TestTokens.Jwks, System.Text.Encoding.UTF8, "application/json"),
+                }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
     }
 
     /// <summary>Holds <c>Host.StartAsync</c> until the application stops, which disposing the factory requests.</summary>

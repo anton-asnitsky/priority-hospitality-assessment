@@ -23,6 +23,8 @@ public sealed class PricingOptions
 
     public OccupancyRule Occupancy { get; set; } = new();
 
+    public LoyaltyRule Loyalty { get; set; } = new();
+
     /// <summary>Configuration problems, empty when the rate card is usable.</summary>
     public IEnumerable<string> Validate()
     {
@@ -62,6 +64,16 @@ public sealed class PricingOptions
         if (Occupancy.ThresholdPercent is < 0 or >= 100 || Occupancy.Percent is < -90 or > 300)
         {
             yield return "Pricing:Occupancy: ThresholdPercent must be 0..99 and Percent -90..300.";
+        }
+
+        if (Loyalty.Tiers.Keys.Any(tier => LoyaltyTiers.Known(tier) is null))
+        {
+            yield return "Pricing:Loyalty:Tiers may only name Silver, Gold and Platinum.";
+        }
+
+        if (Loyalty.Tiers.Values.Any(percent => percent is < -90 or > 0))
+        {
+            yield return "Pricing:Loyalty:Tiers: each Percent must be -90..0 (a discount).";
         }
     }
 }
@@ -125,4 +137,29 @@ public sealed class OccupancyRule
     public decimal ThresholdPercent { get; set; } = 80;
 
     public decimal Percent { get; set; } = 20;
+}
+
+/// <summary>
+/// The member discount (F-71, ADR 0008): a guest's tier from the <see cref="MemberTier"/> projection adds its percentage,
+/// e.g. Gold -5 %. Applied only when the quote names a guest and the caller may ask for that guest (services.md 6.2).
+/// The defaults are loyalty-api's benefits (<c>GET /api/loyalty/tiers</c>); Pricing owns the rate card, so a change of
+/// benefit is made in both places. Off unless <see cref="Enabled"/>.
+/// </summary>
+public sealed class LoyaltyRule
+{
+    public const string Prefix = "loyalty:";
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Tier -> percent (negative = discount). A tier missing here gets nothing.</summary>
+    public Dictionary<string, decimal> Tiers { get; } = new(StringComparer.Ordinal)
+    {
+        ["Silver"] = -2,
+        ["Gold"] = -5,
+        ["Platinum"] = -10,
+    };
+
+    /// <summary>The percentage for <paramref name="tier"/>, or null when the rule is off or the tier earns nothing.</summary>
+    public decimal? PercentFor(string? tier) =>
+        Enabled && tier is not null && Tiers.TryGetValue(tier, out var percent) && percent != 0 ? percent : null;
 }

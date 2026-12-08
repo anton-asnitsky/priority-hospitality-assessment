@@ -83,7 +83,7 @@ Fallback policy = **authenticated user required**; anonymous endpoints are expli
 |----------|-----------|-------|-------|-------|
 | `POST /api/auth/token` | yes | - | - | - |
 | `GET /api/rooms/availability`, `GET /api/prices/quote` | yes (rate-limited) | yes | yes | yes |
-| `GET /api/prices/quote` with `guestId` (tier discount) | ignored | self only | ignored | ignored (service token from booking-api: honoured) |
+| `GET /api/prices/quote` with `guestId` (tier discount) | ignored | ignored (F-71: the gateway strips `Authorization` on this route; the guest gets the member price on the booking) | ignored | ignored (booking-api's own token, `aud` `pricing-api`, scope `prices.member`: honoured) |
 | `POST /api/bookings` | - | self only (`guestId` from token) | on behalf (`guestId` required, own hotel) | on behalf |
 | `GET/PUT/DELETE /api/bookings/{id}` | - | **owner only** | own hotel | all |
 | `GET /api/guests/{id}/bookings` | - | **self only** | own hotel | all |

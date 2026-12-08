@@ -85,7 +85,10 @@ migrated by `pricing-db-init` and `pricing-migrate`). `GET http://localhost:8080
 (through the gateway, anonymous, 60/min) returns a per-night breakdown. Every night is $100 until you switch a rule on in
 `.env`: `PRICING_SUMMER_SEASON=true` (+25 % in July and August), `PRICING_HOLIDAY_SEASON=true` (+30 % from 20 December to
 5 January) or `PRICING_OCCUPANCY_RULE=true` (+20 % on nights when more than 80 % of that room type is booked; pricing-api
-follows bookings from the broker and loads the room inventory from booking-api). Rules add up, never compound.
+follows bookings from the broker and loads the room inventory from booking-api). Rules add up, never compound. With
+loyalty (F-71, full mode) a member's booking also gets their tier discount: Silver -2 %, Gold -5 %, Platinum -10 %
+(`appliedRules` `loyalty:{tier}`). Search shows the public price; the booking is charged the member price, which
+booking-api asks for with its own short-lived token, so the anonymous quote route never reveals a guest's tier.
 `sh scripts/pricing-smoke.sh` books all Suites for a night and checks the surcharge. In full mode booking-api prices
 search results, new bookings and changes through pricing-api (`PRICING_URL`); each booking records `PriceSource`
 (`Static`, `PricingService` or `Fallback`). If pricing-api is down or slow (1 s budget, 2 retries, circuit breaker),

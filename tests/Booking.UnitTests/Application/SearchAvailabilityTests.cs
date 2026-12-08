@@ -215,7 +215,7 @@ public class SearchAvailabilityTests
 
         public int Calls => _calls;
 
-        public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, CancellationToken cancellationToken)
+        public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, Guid? guestId, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _calls);
             var nightly = roomType == RoomType.Suite ? rate * 2 : rate;

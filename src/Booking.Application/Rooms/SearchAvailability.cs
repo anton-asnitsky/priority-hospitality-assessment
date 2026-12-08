@@ -96,7 +96,7 @@ internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability,
         var rooms = await availability.FindAvailableRoomsAsync(Room.DefaultHotelId, stay, cancellationToken);
         // One indicative quote per room type in the result (at most three), requested in parallel (ADR 0008).
         var types = rooms.Select(room => room.RoomType).Distinct().ToList();
-        var quotes = await Task.WhenAll(types.Select(type => pricing.QuoteAsync(Room.DefaultHotelId, type, stay, cancellationToken)));
+        var quotes = await Task.WhenAll(types.Select(type => pricing.QuoteAsync(Room.DefaultHotelId, type, stay, guestId: null, cancellationToken)));
         var byType = types.Zip(quotes).ToDictionary(pair => pair.First, pair => pair.Second);
         var offers = rooms
             .Select(room => new AvailableRoom(room.Id, room.RoomNumber, room.RoomType, byType[room.RoomType].NightlyRate, byType[room.RoomType].Total))

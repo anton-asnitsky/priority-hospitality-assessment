@@ -12,7 +12,7 @@ namespace Pricing.UnitTests;
 public partial class TopologyContractTests
 {
     /// <summary>Described in the contract, declared by the features that consume them.</summary>
-    private static readonly string[] Later = ["pricing.guest-erased.v1", "pricing.loyalty-tier-changed.v1", "pricing.room-inventory-changed.v1"];
+    private static readonly string[] Later = ["pricing.room-inventory-changed.v1"];
 
     [Fact]
     public void Declared_work_queues_match_the_contract()

@@ -55,13 +55,15 @@ public sealed partial class ContractAndPrivilegeTests(PricingFixture fixture)
             }
         }
 
-        grants.ShouldBe(["BookedStays:DELETE,INSERT,SELECT,UPDATE", "RoomInventory:DELETE,INSERT,SELECT,UPDATE"]);
+        // MemberTiers (F-71): no DELETE, erasure keeps a tombstone without tier.
+        grants.ShouldBe(["BookedStays:DELETE,INSERT,SELECT,UPDATE", "MemberTiers:INSERT,SELECT,UPDATE", "RoomInventory:DELETE,INSERT,SELECT,UPDATE"]);
     }
 
     [Theory]
     [InlineData("CREATE TABLE sneaky (id int)")]
     [InlineData("ALTER TABLE \"BookedStays\" ADD COLUMN x int")]
     [InlineData("TRUNCATE \"RoomInventory\"")]
+    [InlineData("DELETE FROM \"MemberTiers\"")]
     [InlineData("SELECT * FROM \"__EFMigrationsHistory\"")]
     public async Task Database_role_cannot_change_the_schema_or_read_the_history(string sql)
     {
@@ -129,6 +131,19 @@ public sealed partial class ContractAndPrivilegeTests(PricingFixture fixture)
 
         var error = await Should.ThrowAsync<Exception>(() =>
             channel.BasicPublishAsync(BookingEvents.Exchange, BookingEvents.CreatedRoutingKey, "{}"u8.ToArray(), Ct).AsTask());
+
+        error.Message.ShouldContain("ACCESS_REFUSED");
+    }
+
+    [Fact]
+    public async Task Broker_user_cannot_publish_loyalty_events()
+    {
+        await using var connection = await fixture.ConnectAsync("pricing", PricingFixture.PricingBrokerPassword, Ct);
+        await using var channel = await connection.CreateChannelAsync(
+            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), Ct);
+
+        var error = await Should.ThrowAsync<Exception>(() =>
+            channel.BasicPublishAsync(LoyaltyEvents.Exchange, LoyaltyEvents.TierChangedRoutingKey, "{}"u8.ToArray(), Ct).AsTask());
 
         error.Message.ShouldContain("ACCESS_REFUSED");
     }

@@ -271,6 +271,12 @@ jobs:
           done
           docker compose exec -T -e PGPASSWORD=dev-only-pricing db \
             psql -h 127.0.0.1 -U pricing_app -d pricing -Atc 'SELECT count(*) FROM "BookedStays"' | grep -qx 0
+          # F-71: MemberTiers readable, never deletable by pricing_app (erasure keeps a tombstone).
+          docker compose exec -T -e PGPASSWORD=dev-only-pricing db \
+            psql -h 127.0.0.1 -U pricing_app -d pricing -Atc 'SELECT count(*) FROM "MemberTiers"' | grep -qx 0
+          refused=$(docker compose exec -T -e PGPASSWORD=dev-only-pricing db \
+            psql -h 127.0.0.1 -U pricing_app -d pricing -v ON_ERROR_STOP=1 -c 'DELETE FROM "MemberTiers"' 2>&1 || true)
+          echo "$refused" | grep -q 'permission denied for table MemberTiers'
       - name: Apply db/scripts/analytics.sql twice as analytics_migrator (F-68)
         run: |
           for run in 1 2; do

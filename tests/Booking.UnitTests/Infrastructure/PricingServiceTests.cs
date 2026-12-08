@@ -26,7 +26,7 @@ public sealed class PricingServiceTests
         var stub = new StubPricingApi(_ => Json(QuoteJson()));
         await using var provider = Provider(stub);
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
 
         quote.ShouldBe(new PriceQuote(112.50m, 225.00m, "USD", PriceSource.PricingService));
         stub.Calls.ShouldBe(1);
@@ -34,11 +34,48 @@ public sealed class PricingServiceTests
     }
 
     [Fact]
+    public async Task A_quote_for_a_guest_carries_the_guest_and_booking_apis_token()
+    {
+        var guest = Guid.Parse("0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3");
+        var stub = new StubPricingApi(_ => Json(QuoteJson()));
+        await using var provider = Provider(stub, new FixedToken("service-token"));
+
+        await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, guest, Ct);
+
+        stub.LastUri!.Query.ShouldContain($"guestId={guest}");
+        stub.LastAuthorization.ShouldBe("Bearer service-token");
+    }
+
+    [Fact]
+    public async Task A_quote_without_a_guest_is_anonymous()
+    {
+        var stub = new StubPricingApi(_ => Json(QuoteJson()));
+        await using var provider = Provider(stub, new FixedToken("service-token"));
+
+        await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
+
+        stub.LastUri!.Query.ShouldNotContain("guestId");
+        stub.LastAuthorization.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Without_a_token_source_the_guest_is_left_out()
+    {
+        var stub = new StubPricingApi(_ => Json(QuoteJson()));
+        await using var provider = Provider(stub);
+
+        await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Guid.CreateVersion7(), Ct);
+
+        stub.LastUri!.Query.ShouldNotContain("guestId");
+        stub.LastAuthorization.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Without_a_base_url_the_static_rate_is_used_and_nothing_is_called()
     {
         await using var provider = new ServiceCollection().AddPricing(Configuration()).BuildServiceProvider();
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Suite, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Suite, Stay, null, Ct);
 
         quote.ShouldBe(new PriceQuote(100m, 200m, "USD", PriceSource.Static));
     }
@@ -57,7 +94,7 @@ public sealed class PricingServiceTests
         var stub = new StubPricingApi(call => call == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Json(QuoteJson()));
         await using var provider = Provider(stub);
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
 
         quote.Source.ShouldBe(PriceSource.PricingService);
         stub.Calls.ShouldBe(2);
@@ -70,7 +107,7 @@ public sealed class PricingServiceTests
         await using var provider = Provider(stub);
         using var fallbacks = new FallbackCounter();
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
 
         quote.ShouldBe(new PriceQuote(100m, 200m, "USD", PriceSource.Fallback));
         stub.Calls.ShouldBe(3);
@@ -83,7 +120,7 @@ public sealed class PricingServiceTests
         var stub = new StubPricingApi(_ => throw new HttpRequestException("connection refused"));
         await using var provider = Provider(stub);
 
-        (await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct)).Source.ShouldBe(PriceSource.Fallback);
+        (await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct)).Source.ShouldBe(PriceSource.Fallback);
     }
 
     [Fact]
@@ -97,7 +134,7 @@ public sealed class PricingServiceTests
         await using var provider = Provider(stub);
         var started = TimeProvider.System.GetTimestamp();
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
 
         quote.Source.ShouldBe(PriceSource.Fallback);
         TimeProvider.System.GetElapsedTime(started).ShouldBeLessThan(TimeSpan.FromSeconds(3));
@@ -111,12 +148,12 @@ public sealed class PricingServiceTests
         var pricing = Pricing(provider);
         for (var i = 0; i < 6; i++)
         {
-            (await pricing.QuoteAsync(1, RoomType.Deluxe, Stay, Ct)).Source.ShouldBe(PriceSource.Fallback);
+            (await pricing.QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct)).Source.ShouldBe(PriceSource.Fallback);
         }
 
         var calls = stub.Calls;
         using var fallbacks = new FallbackCounter();
-        (await pricing.QuoteAsync(1, RoomType.Deluxe, Stay, Ct)).Source.ShouldBe(PriceSource.Fallback);
+        (await pricing.QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct)).Source.ShouldBe(PriceSource.Fallback);
 
         calls.ShouldBeLessThan(18);
         stub.Calls.ShouldBe(calls);
@@ -138,7 +175,7 @@ public sealed class PricingServiceTests
         await using var provider = Provider(stub);
         using var fallbacks = new FallbackCounter();
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
 
         quote.Source.ShouldBe(PriceSource.Fallback);
         stub.Calls.ShouldBe(1);
@@ -157,7 +194,7 @@ public sealed class PricingServiceTests
         await using var provider = Provider(stub);
         using var fallbacks = new FallbackCounter();
 
-        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, Ct);
+        var quote = await Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, Ct);
 
         quote.Source.ShouldBe(PriceSource.Fallback);
         stub.Calls.ShouldBe(1);
@@ -182,16 +219,21 @@ public sealed class PricingServiceTests
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         cancel.CancelAfter(TimeSpan.FromMilliseconds(50));
 
-        await Should.ThrowAsync<OperationCanceledException>(() => Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, cancel.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => Pricing(provider).QuoteAsync(1, RoomType.Deluxe, Stay, null, cancel.Token));
     }
 
     private static IPricingProvider Pricing(ServiceProvider provider) => provider.GetRequiredService<IPricingProvider>();
 
-    private static ServiceProvider Provider(StubPricingApi stub)
+    private static ServiceProvider Provider(StubPricingApi stub, IPricingServiceToken? token = null)
     {
         var services = new ServiceCollection()
             .AddLogging()
             .AddPricing(Configuration(("PricingService:BaseUrl", "http://pricing-api:8080"), ("PricingService:BreakMinimumThroughput", "4")));
+        if (token is not null)
+        {
+            services.AddSingleton(token);
+        }
+
         services.AddHttpClient<PricingServiceClient>().ConfigurePrimaryHttpMessageHandler(() => stub);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
@@ -236,11 +278,19 @@ public sealed class PricingServiceTests
 
         public Uri? LastUri { get; private set; }
 
+        public string? LastAuthorization { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastUri = request.RequestUri;
+            LastAuthorization = request.Headers.Authorization?.ToString();
             return respond(Interlocked.Increment(ref _calls), cancellationToken);
         }
+    }
+
+    private sealed class FixedToken(string value) : IPricingServiceToken
+    {
+        public string GetToken() => value;
     }
 
     /// <summary>Records <c>pricing_fallback_total</c> increments by reason while alive.</summary>

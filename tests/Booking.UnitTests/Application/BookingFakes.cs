@@ -50,7 +50,7 @@ internal sealed record FakeUser(UserRole? Role, Guid? GuestId) : ICurrentUser
 /// <summary>$100 per night in every room type, as quoted by pricing-api (so tests see the source is carried through).</summary>
 internal sealed class FlatPricing : IPricingProvider
 {
-    public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, CancellationToken cancellationToken) =>
+    public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, Guid? guestId, CancellationToken cancellationToken) =>
         Task.FromResult(new PriceQuote(100m, 100m * stay.Nights, "USD", PriceSource.PricingService));
 }
 

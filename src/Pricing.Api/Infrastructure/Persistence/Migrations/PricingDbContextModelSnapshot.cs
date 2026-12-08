@@ -98,6 +98,38 @@ namespace Pricing.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_RoomInventory_Status", "\"Status\" IN ('Active', 'Maintenance', 'OutOfService')");
                         });
                 });
+
+            modelBuilder.Entity("Pricing.Api.Domain.MemberTier", b =>
+                {
+                    b.Property<Guid>("GuestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Erased")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("StreamVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Tier")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GuestId");
+
+                    b.ToTable("MemberTiers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MemberTiers_Erased", "NOT \"Erased\" OR \"Tier\" IS NULL");
+
+                            t.HasCheckConstraint("CK_MemberTiers_StreamVersion", "\"StreamVersion\" >= 1 OR (\"Erased\" AND \"StreamVersion\" = 0)");
+
+                            t.HasCheckConstraint("CK_MemberTiers_Tier", "\"Tier\" IS NULL OR \"Tier\" IN ('Silver', 'Gold', 'Platinum')");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

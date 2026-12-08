@@ -151,6 +151,9 @@ public static class ServiceAuthSetup
             // Read from configuration, not IOptions<JwtOptions>, so a bad Jwt section reports its own error first.
             .Validate(o => !string.IsNullOrWhiteSpace(o.Audience) && !string.Equals(o.Audience, configuration["Jwt:Audience"], StringComparison.Ordinal),
                 "ServiceAuth:Audience must be set and differ from Jwt:Audience, or service tokens would open the public API.")
+            // F-71: pricing-api's audience belongs to booking-api's own token for member prices only.
+            .Validate(o => o.Audience != PricingServiceToken.Audience && configuration["Jwt:Audience"] != PricingServiceToken.Audience,
+                "Neither ServiceAuth:Audience nor Jwt:Audience may be pricing-api: that audience is reserved for booking-api's member-price token.")
             .Validate(o => o.TokenLifetimeMinutes is >= 1 and <= 60 && o.TokenPermitLimit >= 1 && o.ClientPermitLimit >= 1,
                 "ServiceAuth:TokenLifetimeMinutes must be 1..60 and the permit limits at least 1.")
             .Validate(o => environment.IsDevelopment() || o.AllowDemoClientSecret
