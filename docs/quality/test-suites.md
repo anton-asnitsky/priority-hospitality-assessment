@@ -50,6 +50,15 @@ published `eventId` is the stored event's. `GrantMatrixTests` give `booking_app`
 `Booking.UnitTests/Infrastructure/BookingReplayerTests` cover the fold (imported baseline, gaps, a wrong first event,
 another booking's event, an empty stream), the payload round trip and the unknown type or version errors.
 
+**Read models** (F-55, ADR 0007): `Persistence/ReadModelTests` books, moves and cancels through the API and checks
+after each step that `read.RoomNightOccupancy` holds exactly the booked nights, that `read.GuestBookingHistory` follows
+(room, dates, nights, status, timestamps), that search and `GET /api/guests/{id}/bookings` answer from them, and that a
+fresh database migrated across F-54 and F-55 backfills rows equal to a replay of the events; injected drift is reported
+by `ReadModelRebuilder.VerifyAsync` and repaired by `RebuildAsync`; a night of a booking that does not exist is rejected by the foreign key; `booking_app` cannot delete history. `GrantMatrixTests`
+pin the read-model grants and the `read` schema (`USAGE`, no `CREATE`). `Booking.UnitTests` cover `ReadModelRows`,
+the `projections` command line, the occupancy-key translation (409 `room_unavailable`) and `Architecture/CqrsTests`
+(commands use no read port, queries never commit).
+
 **Gateway** (F-50): `tests/Gateway.IntegrationTests` hosts the YARP gateway with `WebApplicationFactory`
 in front of a fake booking-api and SPA on a real loopback port (JWKS, readiness, an `/api` echo and an HTML
 page with its own CSP). It covers routing and the never-routed paths, the token pre-check (valid, wrong key,

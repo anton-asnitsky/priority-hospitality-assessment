@@ -9,6 +9,7 @@ using Booking.Domain.Common;
 using Booking.Infrastructure.EventStore;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
+using Booking.Infrastructure.ReadModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using BookingEntity = Booking.Domain.Bookings.Booking;
@@ -71,6 +72,8 @@ public sealed class AuditInterceptor(
             return [];
         }
 
+        // F-55: the read models follow the same change in the same transaction (ADR 0007 inline projections).
+        await ReadModelProjector.ProjectAsync(context, bookings, sync, cancellationToken);
         var versions = await CurrentVersionsAsync(context, bookings, sync, cancellationToken);
         var userId = currentUser?.UserId?.ToString();
         var role = currentUser?.Role?.ToString();

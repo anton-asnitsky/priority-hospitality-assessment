@@ -2,9 +2,7 @@ using Booking.Application.Abstractions;
 using Booking.Application.Security;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
-using Booking.Domain.Rooms;
 using FluentValidation;
-using BookingEntity = Booking.Domain.Bookings.Booking;
 
 namespace Booking.Application.Bookings;
 
@@ -21,11 +19,14 @@ public sealed record GetGuestBookings(Guid GuestId, BookingStatus? Status = null
 /// <summary>OpenAPI <c>BookingPage</c>.</summary>
 public sealed record BookingPage(IReadOnlyList<BookingDto> Items, int Page, int PageSize, int TotalCount);
 
-/// <summary>Read port for booking lists (ADR 0003: queries bypass the repository).</summary>
+/// <summary>
+/// Read port for booking lists (ADR 0003: queries bypass the repository). F-55: served by the denormalised guest
+/// history read model, so the answer is already in the shape of the contract.
+/// </summary>
 public interface IGuestBookingsQuery
 {
     /// <returns>One page ordered by check-in descending, then id descending (stable paging), and the total count.</returns>
-    Task<(IReadOnlyList<(BookingEntity Booking, Room Room)> Items, int TotalCount)> FindAsync(
+    Task<(IReadOnlyList<BookingDto> Items, int TotalCount)> FindAsync(
         Guid guestId, BookingStatus? status, int skip, int take, CancellationToken cancellationToken);
 }
 
@@ -60,7 +61,6 @@ internal sealed class GetGuestBookingsHandler(ICurrentUser currentUser, IReferen
 
         var (items, total) = await bookings.FindAsync(
             query.GuestId, query.Status, (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
-        return Result.Success(new BookingPage(
-            [.. items.Select(item => BookingDto.From(item.Booking, item.Room))], query.Page, query.PageSize, total));
+        return Result.Success(new BookingPage(items, query.Page, query.PageSize, total));
     }
 }

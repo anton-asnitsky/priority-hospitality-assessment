@@ -155,7 +155,8 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     {
         var stay = StayPeriod.Create(DateOnly.Parse(checkIn, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(checkOut, System.Globalization.CultureInfo.InvariantCulture)).Value;
         var booking = BookingEntity.Create(SeedData.DemoGuest1Id, roomId, stay, 100m * stay.Nights, Now);
-        await using var context = database.CreateAppContext();
+        // Through the interceptor, so the occupancy read model that search probes is written too (F-55).
+        await using var context = database.CreateWriterContext();
         context.Add(booking);
         await context.SaveChangesAsync(Ct);
         return booking;
@@ -163,9 +164,11 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
 
     private async Task CancelAsync(BookingEntity booking)
     {
-        // Cancel (F-15) is not in the domain yet; the status is what the availability predicate reads.
-        await using var context = database.CreateAppContext();
-        await context.Database.ExecuteSqlAsync($"""UPDATE "Bookings" SET "Status" = 'Cancelled' WHERE "Id" = {booking.Id}""", Ct);
+        // The domain cancellation (F-15), so the freed nights leave the occupancy read model (F-55).
+        await using var context = database.CreateWriterContext();
+        var tracked = await context.Bookings.SingleAsync(b => b.Id == booking.Id, Ct);
+        tracked.Cancel(DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow).IsSuccess.ShouldBeTrue();
+        await context.SaveChangesAsync(Ct);
     }
 
     private async Task SetRoomStatusAsync(int roomId, RoomStatus status)

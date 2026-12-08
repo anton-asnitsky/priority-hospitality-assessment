@@ -55,4 +55,13 @@ public class PersistenceErrorTranslatorTests
 
         _translator.Translate(new DbUpdateException("save failed", taken)).ShouldBe(PersistenceErrors.ConcurrencyConflict);
     }
+
+    [Fact]
+    public void A_taken_room_night_is_room_unavailable()
+    {
+        var taken = new PostgresException(
+            "duplicate key", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: BookingConstraints.RoomNight);
+
+        _translator.Translate(new DbUpdateException("save failed", taken)).ShouldBe(PersistenceErrors.RoomUnavailable);
+    }
 }

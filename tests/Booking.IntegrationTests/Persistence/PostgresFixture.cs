@@ -123,6 +123,17 @@ public class PostgresFixture : IAsyncLifetime
     /// <summary>Context as the runtime role, as booking-api connects.</summary>
     public BookingDbContext CreateAppContext() => CreateContext(AppConnectionString);
 
+    /// <summary>
+    /// Context as the runtime role with the interceptor the API registers (no acting user, as in tools), so a save
+    /// appends its events, audit rows and read-model rows (F-54, F-55) as a booking change through the API does.
+    /// </summary>
+    public BookingDbContext CreateWriterContext() => CreateWriterContext(AppConnectionString);
+
+    /// <inheritdoc cref="CreateWriterContext()"/>
+    public static BookingDbContext CreateWriterContext(string connectionString) =>
+        new(new DbContextOptionsBuilder<BookingDbContext>()
+            .UseNpgsql(connectionString).AddInterceptors(new Infrastructure.Auditing.AuditInterceptor(currentUser: null)).Options);
+
     /// <summary>Context as the DDL owner, as the migrate step connects.</summary>
     public BookingDbContext CreateMigratorContext() => CreateContext(MigratorConnectionString);
 

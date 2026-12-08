@@ -57,6 +57,47 @@ public class GrantMatrixTests(PostgresFixture database)
         actual.ShouldBe(expected, $"booking_app {privilege} on {table}");
     }
 
+    /// <summary>F-55: the read models in the <c>read</c> schema, kept by the inline projection.</summary>
+    public static TheoryData<string, string, bool> ReadModelMatrix => new()
+    {
+        // A booking change updates its history row; history is never deleted (cancelled rows stay).
+        { "GuestBookingHistory", "SELECT", true },
+        { "GuestBookingHistory", "INSERT", true },
+        { "GuestBookingHistory", "UPDATE", true },
+        { "GuestBookingHistory", "DELETE", false },
+        // A change or cancellation removes the nights a booking no longer holds; a night never changes owner in place.
+        { "RoomNightOccupancy", "SELECT", true },
+        { "RoomNightOccupancy", "INSERT", true },
+        { "RoomNightOccupancy", "UPDATE", false },
+        { "RoomNightOccupancy", "DELETE", true },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReadModelMatrix))]
+    public async Task Booking_app_has_exactly_the_granted_privileges_on_the_read_models(string table, string privilege, bool expected)
+    {
+        await using var context = database.CreateAppContext();
+        var qualified = $"read.{table}";
+
+        var actual = await context.Database
+            .SqlQuery<bool>($"""SELECT has_table_privilege('booking_app', quote_ident('read') || '.' || quote_ident({table}), {privilege}) AS "Value" """)
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        actual.ShouldBe(expected, $"booking_app {privilege} on {qualified}");
+    }
+
+    [Fact]
+    public async Task Booking_app_may_use_the_read_schema_but_not_create_in_it()
+    {
+        await using var context = database.CreateAppContext();
+
+        var privileges = await context.Database.SqlQuery<string>($"""
+            SELECT p AS "Value" FROM unnest(ARRAY['USAGE', 'CREATE']) AS p WHERE has_schema_privilege('booking_app', 'read', p)
+            """).ToListAsync(TestContext.Current.CancellationToken);
+
+        privileges.ShouldBe(["USAGE"]);
+    }
+
     [Theory]
     [InlineData("TRUNCATE")]
     [InlineData("REFERENCES")]
@@ -67,7 +108,7 @@ public class GrantMatrixTests(PostgresFixture database)
 
         var tables = await context.Database.SqlQuery<string>($"""
             SELECT c.relname AS "Value" FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind = 'r' AND has_table_privilege('booking_app', c.oid, {privilege})
+            WHERE n.nspname IN ('public', 'read') AND c.relkind = 'r' AND has_table_privilege('booking_app', c.oid, {privilege})
             """).ToListAsync(TestContext.Current.CancellationToken);
 
         tables.ShouldBeEmpty();

@@ -82,13 +82,13 @@ internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepositor
     /// <summary>The last list query, to check the paging arithmetic.</summary>
     public (Guid GuestId, BookingStatus? Status, int Skip, int Take)? LastQuery { get; private set; }
 
-    public Task<(IReadOnlyList<(BookingEntity Booking, Room Room)> Items, int TotalCount)> FindAsync(
+    public Task<(IReadOnlyList<BookingDto> Items, int TotalCount)> FindAsync(
         Guid guestId, BookingStatus? status, int skip, int take, CancellationToken cancellationToken)
     {
         LastQuery = (guestId, status, skip, take);
         var matching = Added.Where(b => b.GuestId == guestId && (status is null || b.Status == status))
             .OrderByDescending(b => b.CheckIn).ThenByDescending(b => b.Id).ToList();
-        IReadOnlyList<(BookingEntity, Room)> page = [.. matching.Skip(skip).Take(take).Select(b => (b, _rooms[b.RoomId]))];
+        IReadOnlyList<BookingDto> page = [.. matching.Skip(skip).Take(take).Select(b => BookingDto.From(b, _rooms[b.RoomId]))];
         return Task.FromResult((page, matching.Count));
     }
 

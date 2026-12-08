@@ -119,7 +119,7 @@ seal on the PII tables if a trigger occurs.
 | `AuditLog`, `BookingEvents` | `SELECT, INSERT` + `USAGE` on identity sequences; trigger rejects `UPDATE`/`DELETE` (T-32) | M1 / M5 |
 | `OutboxMessage` | `SELECT, INSERT, UPDATE` (publish marks, attempts); purge of published rows via a migrator-owned job or `DELETE` granted only on this table | M5 |
 | `ProcessedMessage`, `IdempotencyKeys` | `SELECT, INSERT, DELETE` (TTL purge) | M5 |
-| `read.*` projections, `ProjectionCheckpoints` | `SELECT, INSERT, UPDATE, DELETE` (rebuildable, ADR 0007) | M5 |
+| `read.*` projections (F-55) | Narrower than planned: `read.GuestBookingHistory` `SELECT, INSERT, UPDATE` (history is never deleted); `read.RoomNightOccupancy` `SELECT, INSERT, DELETE` (nights are replaced, never updated); `USAGE` on schema `read`, no `CREATE`. Rebuilds run as `booking_migrator` (ADR 0007) | M5 |
 | `Hotels`, `GuestPreferences` | `SELECT` / `SELECT, INSERT, UPDATE, DELETE` | M7 |
 | Own routines | In the migration that creates each one: `REVOKE ALL ON FUNCTION <signature> FROM PUBLIC` + `GRANT EXECUTE ... TO booking_app` - `available_rooms` (M1), `outbox_claim` and purge functions (M5). `btree_gist` is installed in its own schema `extensions` so revokes and default privileges on `public` never touch extension functions | M1 / M5 |
 
