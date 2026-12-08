@@ -6,6 +6,7 @@ using Booking.Application.Security;
 using Booking.Contracts;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
+using Booking.Domain.Guests;
 using Booking.Infrastructure.EventStore;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
@@ -125,33 +126,40 @@ public sealed class AuditInterceptor(
 
     private async ValueTask<List<PendingEvents>> RecordAsync(DbContext context, bool sync, CancellationToken cancellationToken)
     {
-        var bookings = context.ChangeTracker.Entries<IHasDomainEvents>()
+        var aggregates = context.ChangeTracker.Entries<IHasDomainEvents>()
             .Select(entry => entry.Entity)
             .Where(aggregate => aggregate.DomainEvents.Count > 0)
-            .Select(aggregate => aggregate as BookingEntity
-                ?? throw new NotSupportedException($"No event stream for {aggregate.GetType().Name}."))
+            .Select(aggregate => aggregate is BookingEntity or Guest
+                ? aggregate
+                : throw new NotSupportedException($"No event stream for {aggregate.GetType().Name}."))
             .ToList();
-        if (bookings.Count == 0)
+        if (aggregates.Count == 0)
         {
             return [];
         }
 
+        var bookings = aggregates.OfType<BookingEntity>().ToList();
         // F-55: the read models follow the same change in the same transaction (ADR 0007 inline projections).
-        await ReadModelProjector.ProjectAsync(context, bookings, sync, cancellationToken);
-        var versions = await CurrentVersionsAsync(context, bookings, sync, cancellationToken);
+        // Guest events (F-62) change no read model: the history rows hold ids, never personal data.
+        if (bookings.Count > 0)
+        {
+            await ReadModelProjector.ProjectAsync(context, bookings, sync, cancellationToken);
+        }
+
+        var versions = await CurrentVersionsAsync(context, aggregates, sync, cancellationToken);
         var userId = currentUser?.UserId?.ToString();
         var role = currentUser?.Role?.ToString();
         // The request's X-Correlation-ID (F-42); the trace id outside a request (tools, tests).
         var traceId = Activity.Current?.TraceId.ToString();
         var correlationId = CorrelationIds.Bounded(correlation?.CorrelationId) ?? traceId;
         var metadata = JsonSerializer.Serialize(new { userId, role, correlationId, traceId }, StoredEventSerializer.Json);
-        var pending = new List<PendingEvents>(bookings.Count);
-        foreach (var booking in bookings)
+        var pending = new List<PendingEvents>(aggregates.Count);
+        foreach (var aggregate in aggregates)
         {
-            var streamId = BookingEvents.StreamId(booking.Id);
+            var streamId = StreamIdOf(aggregate);
             var version = versions.GetValueOrDefault(streamId);
-            var recorded = new List<RecordedEvent>(booking.DomainEvents.Count);
-            foreach (var domainEvent in booking.DomainEvents)
+            var recorded = new List<RecordedEvent>(aggregate.DomainEvents.Count);
+            foreach (var domainEvent in aggregate.DomainEvents)
             {
                 version++;
                 var occurredAt = DomainEventTimes.OccurredAt(domainEvent).ToUniversalTime();
@@ -174,12 +182,19 @@ public sealed class AuditInterceptor(
                 recorded.Add(new RecordedEvent(domainEvent, eventId, version));
             }
 
-            pending.Add(new PendingEvents(booking, recorded));
-            booking.ClearDomainEvents();
+            pending.Add(new PendingEvents(aggregate, recorded));
+            aggregate.ClearDomainEvents();
         }
 
         return pending;
     }
+
+    private static string StreamIdOf(IHasDomainEvents aggregate) => aggregate switch
+    {
+        BookingEntity booking => BookingEvents.StreamId(booking.Id),
+        Guest guest => GuestEvents.StreamId(guest.Id),
+        _ => throw new NotSupportedException($"No event stream for {aggregate.GetType().Name}."),
+    };
 
     /// <summary>
     /// The last stream version of each existing booking (a new booking, whose first event is <c>BookingCreated</c>,
@@ -187,11 +202,11 @@ public sealed class AuditInterceptor(
     /// (<c>StreamId</c>, <c>StreamVersion</c>) index and the booking's own row version reject the second.
     /// </summary>
     private static async ValueTask<Dictionary<string, int>> CurrentVersionsAsync(
-        DbContext context, List<BookingEntity> bookings, bool sync, CancellationToken cancellationToken)
+        DbContext context, List<IHasDomainEvents> aggregates, bool sync, CancellationToken cancellationToken)
     {
-        var existing = bookings
-            .Where(b => b.DomainEvents[0] is not BookingCreated)
-            .Select(b => BookingEvents.StreamId(b.Id))
+        var existing = aggregates
+            .Where(a => a.DomainEvents[0] is not BookingCreated)
+            .Select(StreamIdOf)
             .ToList();
         if (existing.Count == 0)
         {
@@ -215,6 +230,7 @@ public static class DomainEventTimes
         BookingCreated created => created.OccurredAt,
         BookingUpdated updated => updated.OccurredAt,
         BookingCancelled cancelled => cancelled.OccurredAt,
+        GuestErased erased => erased.OccurredAt,
         _ => throw new NotSupportedException($"No time for {domainEvent?.GetType().Name}."),
     };
 }
@@ -223,6 +239,8 @@ public static class DomainEventTimes
 public static class AuditProjection
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static readonly string[] ErasedFields = ["firstName", "lastName", "email", "phone"];
 
     public static AuditLogEntry ToEntry(IDomainEvent domainEvent, string? userId, string? correlationId)
     {
@@ -269,6 +287,17 @@ public static class AuditProjection
                 Changes = JsonSerializer.Serialize(new { status = new { from = "Confirmed", to = "Cancelled" } }, Json),
                 CorrelationId = correlationId,
             },
+            GuestErased erased => new AuditLogEntry
+            {
+                Action = AuditActions.Erased,
+                EntityType = AuditEntityTypes.Guest,
+                EntityId = erased.GuestId.ToString(),
+                UserId = userId,
+                Timestamp = erased.OccurredAt,
+                // ADR 0015 rule 3: the names of the anonymised fields, never their values.
+                Changes = JsonSerializer.Serialize(new { anonymised = ErasedFields, erased.RequestedByRole }, Json),
+                CorrelationId = correlationId,
+            },
             _ => throw new NotSupportedException($"No audit projection for {domainEvent.GetType().Name}."),
         };
     }
@@ -301,10 +330,14 @@ public static class AuditActions
     public const string Created = nameof(Created);
     public const string Updated = nameof(Updated);
     public const string Cancelled = nameof(Cancelled);
+
+    /// <summary>F-62: a guest's personal data was anonymised (GDPR Art. 17).</summary>
+    public const string Erased = nameof(Erased);
 }
 
 /// <summary>Values of <c>AuditLog.EntityType</c>.</summary>
 public static class AuditEntityTypes
 {
     public const string Booking = nameof(Booking);
+    public const string Guest = nameof(Guest);
 }

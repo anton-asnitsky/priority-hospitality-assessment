@@ -30,6 +30,9 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
     /// <summary>D-08: stored responses of <c>POST /api/bookings</c> per user and <c>Idempotency-Key</c>.</summary>
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
 
+    /// <summary>F-62: tombstones of erased guests (ADR 0015).</summary>
+    public DbSet<Guests.ErasedGuest> ErasedGuests => Set<Guests.ErasedGuest>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

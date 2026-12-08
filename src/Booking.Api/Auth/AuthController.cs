@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Booking.Api.Errors;
+using Booking.Application.Guests;
 using Booking.Application.Security;
 using Booking.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
@@ -24,11 +25,14 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-    public IActionResult IssueToken(
+    public async Task<IActionResult> IssueToken(
         [FromBody] TokenRequest request,
         [FromServices] TokenIssuer issuer,
-        [FromServices] UsernameRateLimiter usernameLimiter)
+        [FromServices] UsernameRateLimiter usernameLimiter,
+        [FromServices] IErasedGuests erasedGuests,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(erasedGuests);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(issuer);
         ArgumentNullException.ThrowIfNull(usernameLimiter);
@@ -40,7 +44,8 @@ public sealed class AuthController : ControllerBase
         }
 
         var token = issuer.Issue(request.Username, request.Password);
-        if (token is null)
+        // F-62 (ADR 0015 step 4): an erased guest's demo login is disabled, with the same answer as a wrong password.
+        if (token is null || (token.GuestId is { } guestId && await erasedGuests.IsErasedAsync(guestId, cancellationToken)))
         {
             return this.Problem(InvalidCredentials);
         }

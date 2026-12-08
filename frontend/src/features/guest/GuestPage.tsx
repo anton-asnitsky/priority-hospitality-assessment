@@ -15,6 +15,7 @@ import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useRealtime } from '../../realtime/context.ts';
 import { LiveStatus } from '../../realtime/LiveStatus.tsx';
 import { useAuth } from '../auth/session.ts';
+import { GuestDataSection } from './GuestDataSection.tsx';
 import styles from './GuestPage.module.css';
 import { groupHistory, type HistoryGroup } from './history.ts';
 
@@ -64,6 +65,8 @@ export function GuestPage() {
   if (query.error?.status === 403) return <GuestProblem kind="forbidden" />;
 
   const ownName = session?.guestId === id ? session.username : null;
+  // F-62: only on the guest's own page; an Admin uses the API (ADR 0015).
+  const dataSection = ownName ? <GuestDataSection guestId={id} /> : null;
   const header = (
     <header className={styles.header}>
       <h1 className={styles.title}>{ownName ? t('titleOwn', { username: ownName }) : t('titleStaff')}</h1>
@@ -124,6 +127,7 @@ export function GuestPage() {
             {t('searchCta')}
           </Button>
         </Empty>
+        {dataSection}
       </div>
     );
   }
@@ -153,6 +157,7 @@ export function GuestPage() {
           </Button>
         </div>
       )}
+      {dataSection}
     </div>
   );
 }

@@ -697,3 +697,62 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    ALTER TABLE "Guests" ADD "ErasedAt" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    CREATE TABLE "ErasedGuests" (
+        "GuestId" uuid NOT NULL,
+        "ErasedAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_ErasedGuests" PRIMARY KEY ("GuestId")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    UPDATE "Guests" SET "ErasedAt" = NULL
+    WHERE "Id" = '0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    UPDATE "Guests" SET "ErasedAt" = NULL
+    WHERE "Id" = '0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    ALTER TABLE "Guests" ADD CONSTRAINT "CK_Guests_Erased_Anonymised" CHECK ("ErasedAt" IS NULL OR ("FirstName" = 'Erased' AND "LastName" = 'Guest' AND "Phone" = '' AND "Email" = 'erased+' || replace("Id"::text, '-', '') || '@invalid.local'));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    GRANT SELECT, INSERT ON "ErasedGuests" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208141644_AddGuestErasure') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261208141644_AddGuestErasure', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

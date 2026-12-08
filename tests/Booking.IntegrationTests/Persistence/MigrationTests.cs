@@ -50,6 +50,13 @@ public class MigrationTests(PostgresFixture database)
         await using var context = database.CreateMigratorContext();
         var migrator = context.GetService<IMigrator>();
 
+        // F-62: the rollback refuses to drop erasure tombstones; an operator exports and clears them first.
+        await context.Database.ExecuteSqlAsync(
+            $"""INSERT INTO "ErasedGuests" ("GuestId", "ErasedAt") VALUES ({Guid.CreateVersion7()}, now()) ON CONFLICT DO NOTHING""", ct);
+        var refused = await Should.ThrowAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync("AddReadModels", cancellationToken: ct));
+        refused.SqlState.ShouldBe("P0001");
+        await context.Database.ExecuteSqlAsync($"""DELETE FROM "ErasedGuests" """, ct);
+
         await migrator.MigrateAsync(Migration.InitialDatabase, cancellationToken: ct);
 
         (await ObjectsLeftAsync(context, ct)).ShouldBe(["__EFMigrationsHistory"]);

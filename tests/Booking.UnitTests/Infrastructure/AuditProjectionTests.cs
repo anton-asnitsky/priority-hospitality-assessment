@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
+using Booking.Domain.Guests;
 using Booking.Infrastructure.Auditing;
 
 namespace Booking.UnitTests.Infrastructure;
@@ -30,6 +31,23 @@ public class AuditProjectionTests
         changes.RootElement.GetProperty("guestId").GetGuid().ShouldBe(guestId);
         changes.RootElement.GetProperty("checkIn").GetString().ShouldBe("2027-01-10");
         changes.RootElement.GetProperty("totalAmount").GetDecimal().ShouldBe(300m);
+    }
+
+    [Fact]
+    public void Guest_erased_records_the_field_names_and_the_role_only()
+    {
+        var guestId = Guid.CreateVersion7();
+
+        var entry = AuditProjection.ToEntry(new GuestErased(guestId, Now, "Admin"), "user-1", "trace-1");
+
+        entry.Action.ShouldBe("Erased");
+        entry.EntityType.ShouldBe("Guest");
+        entry.EntityId.ShouldBe(guestId.ToString());
+        entry.Timestamp.ShouldBe(Now);
+        using var changes = JsonDocument.Parse(entry.Changes!);
+        changes.RootElement.GetProperty("anonymised").EnumerateArray().Select(e => e.GetString())
+            .ShouldBe(["firstName", "lastName", "email", "phone"]);
+        changes.RootElement.GetProperty("requestedByRole").GetString().ShouldBe("Admin");
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Booking.Api.Auth;
+using Booking.Application.Guests;
 using Booking.Application.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -33,7 +34,11 @@ public class AuthApiFactory : WebApplicationFactory<Program>
         // A known ES256 key, so BearerValidationTests can forge tokens with exactly one parameter wrong.
         builder.UseSetting("Jwt:SigningKey", TestKeys.IssuerPem);
         builder.ConfigureTestServices(services =>
-            services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly));
+        {
+            services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly);
+            // No database here: the F-62 deny-list answers "not erased" (GuestPrivacyEndpointTests cover erased guests).
+            services.AddSingleton<IErasedGuests>(new NoErasedGuests());
+        });
     }
 
     public async Task<HttpClient> CreateClientAsAsync(string username, string password)
@@ -68,3 +73,13 @@ public sealed class ProbeController(ICurrentUser currentUser) : ControllerBase
 }
 
 public sealed record ProbeResponse(Guid? UserId, UserRole? Role, Guid? GuestId);
+
+/// <summary>The F-62 deny-list without a database: nobody is erased.</summary>
+internal sealed class NoErasedGuests : IErasedGuests
+{
+    public Task<bool> IsErasedAsync(Guid guestId, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public void MarkErased(Guid guestId)
+    {
+    }
+}

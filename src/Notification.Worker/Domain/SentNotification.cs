@@ -14,7 +14,7 @@ public enum NotificationOutcome
     /// <summary>Handed to the SMTP server.</summary>
     Sent,
 
-    /// <summary>booking-api no longer knows the guest (erased, ADR 0015): nothing to send.</summary>
+    /// <summary>booking-api no longer knows the guest or erased them (404 / 410, ADR 0015): nothing to send.</summary>
     SkippedGuestNotFound,
 }
 

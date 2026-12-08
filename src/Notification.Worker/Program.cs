@@ -68,6 +68,7 @@ builder.Services.AddHttpClient<IGuestContactClient, BookingContactClient>((servi
 
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<NotifyGuest>();
+builder.Services.AddScoped<PurgeErasedGuest>();
 
 // RabbitMQ consumer host (ADR 0006).
 builder.Services.AddSingleton(services => new RabbitMqConnection(services.GetRequiredService<IOptions<RabbitMqOptions>>(), "notification-worker"));

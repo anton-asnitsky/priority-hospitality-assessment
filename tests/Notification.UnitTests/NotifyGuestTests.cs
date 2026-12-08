@@ -88,11 +88,13 @@ public class NotifyGuestTests
         _store.Disposed.ShouldBe(1);
     }
 
-    private sealed class FakeStore : INotificationStore
+    internal sealed class FakeStore : INotificationStore
     {
         public HashSet<Guid> Processed { get; } = [];
 
         public List<SentNotification> Completed { get; } = [];
+
+        public List<Guid> Purged { get; } = [];
 
         public int Disposed { get; private set; }
 
@@ -108,6 +110,12 @@ public class NotifyGuestTests
                 notification.SourceEventId.ShouldBe(eventId);
                 store.Completed.Add(notification);
                 return Task.CompletedTask;
+            }
+
+            public Task<int> CompletePurgeAsync(Guid guestId, CancellationToken cancellationToken)
+            {
+                store.Purged.Add(guestId);
+                return Task.FromResult(2);
             }
 
             public ValueTask DisposeAsync()
