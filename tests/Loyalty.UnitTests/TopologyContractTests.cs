@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Loyalty.Api.Infrastructure.Messaging;
 using BuildingBlocks.Messaging;
+using Loyalty.Api.Infrastructure.Messaging;
 
 namespace Loyalty.UnitTests;
 

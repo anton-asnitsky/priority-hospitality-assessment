@@ -179,6 +179,6 @@ public sealed partial class ContractAndPrivilegeTests(LoyaltyFixture fixture)
         return rows;
     }
 
-    [GeneratedRegex(@"^  (/[^:\s]+):\n    (get|put|post|delete|patch):", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^  (/[^:\s]+):\r?\n    (get|put|post|delete|patch):", RegexOptions.Multiline)]
     private static partial Regex PathBlock();
 }

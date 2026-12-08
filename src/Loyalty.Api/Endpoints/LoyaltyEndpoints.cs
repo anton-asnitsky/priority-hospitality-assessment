@@ -148,17 +148,18 @@ public static partial class LoyaltyEndpoints
         RunAsync(guestId, http, null, async (caller, id) =>
         {
             var logger = loggers.CreateLogger(typeof(LoyaltyEndpoints));
+            var actor = Subject(http);
             try
             {
                 var export = await queries.ExportAsync(caller, id, cancellationToken);
-                LogExport(logger, Subject(http), caller.Role, id, allowed: true);
+                LogExport(logger, actor, caller.Role, id, allowed: true);
                 http.Response.Headers.ContentDisposition = $"attachment; filename=\"loyalty-export-{export.ExportedAt.UtcDateTime:yyyy-MM-dd}.json\"";
                 return TypedResults.Ok(new ExportResponse("1", export.ExportedAt, MemberResponse.From(export.Member),
                     [.. export.Ledger.Select(LedgerEntryResponse.From)]));
             }
             catch (Exception ex) when (ex is LoyaltyForbiddenException or MemberNotFoundException)
             {
-                LogExport(logger, Subject(http), caller.Role, id, allowed: false);
+                LogExport(logger, actor, caller.Role, id, allowed: false);
                 throw;
             }
         });

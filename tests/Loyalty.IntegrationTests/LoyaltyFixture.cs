@@ -1,10 +1,10 @@
 using System.Text.Json;
-using Loyalty.Api.Infrastructure.Persistence;
 using Booking.Contracts;
 using BuildingBlocks.Messaging;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
+using Loyalty.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using RabbitMQ.Client;

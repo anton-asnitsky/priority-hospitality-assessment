@@ -4,7 +4,6 @@ using Booking.Contracts;
 using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using RabbitMQ.Client;
 
 namespace Loyalty.IntegrationTests;
 
@@ -34,7 +33,7 @@ public sealed class PointsFlowTests(LoyaltyFixture fixture) : IAsyncLifetime
         // Stands in for notification-worker's queue, so tier changes are routable.
         await using var connection = await fixture.ConnectAsync("admin", "test-only-admin", Ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
-        await channel.QueueDeclareAsync(TierQueue, durable: false, exclusive: false, autoDelete: false, cancellationToken: Ct);
+        await channel.QueueDeclareAsync(TierQueue, durable: true, exclusive: false, autoDelete: false, cancellationToken: Ct);
         await channel.QueueBindAsync(TierQueue, LoyaltyEvents.Exchange, LoyaltyEvents.TierChangedRoutingKey, cancellationToken: Ct);
     }
 
