@@ -50,6 +50,7 @@ services:
       PricingService__BaseUrl: ""
       ServiceAuth__Clients__notification__Scopes__0: guests.contact
       ServiceAuth__Clients__pricing__Scopes__0: rooms.read
+      ServiceAuth__Clients__analytics__Scopes__0: rooms.read
       ServiceAuth__AllowDemoClientSecret: "false"
 
   frontend:
@@ -110,6 +111,27 @@ services:
       Pricing__Seasons__1__Enabled: "false"
       Pricing__Occupancy__Enabled: "false"
 
+  analytics-api:
+    enabled: false
+    zone: internal
+    port: 8080
+    service: ClusterIP
+    secretEnv: true
+    uid: 1654
+    probes: { live: /health/live, ready: /health/ready }
+    resources:
+      requests: { cpu: 250m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      Analytics__TimeZone: Asia/Jerusalem
+      RabbitMq__Host: ""
+      RabbitMq__Username: analytics
+      BookingApi__BaseUrl: http://booking-api:8080
+      BookingApi__ClientId: analytics
+      BookingApi__AllowDemoClientSecret: "false"
+
   notification-worker:
     enabled: false
     zone: internal
@@ -131,7 +153,7 @@ services:
       Smtp__Host: mailpit
       Smtp__Port: "1025"
 
-# One-shot schema Jobs (compose `migrate`, `notification-migrate`, `pricing-migrate`): Helm pre-install/pre-upgrade
+# One-shot schema Jobs (compose `migrate`, `notification-migrate`, `pricing-migrate`, `analytics-migrate`): Helm pre-install/pre-upgrade
 # hooks, so the release fails (and rolls back) unless the schema is applied before any service starts.
 migrations:
   migrate:
@@ -149,3 +171,8 @@ migrations:
     user: pricing_migrator
     database: pricing
     script: pricing.sql
+  analytics-migrate:
+    enabled: false
+    user: analytics_migrator
+    database: analytics
+    script: analytics.sql

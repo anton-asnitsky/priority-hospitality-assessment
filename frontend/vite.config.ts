@@ -71,7 +71,14 @@ export default defineConfig({
       reporter: ['text', 'html', 'lcov', 'cobertura', 'json-summary'],
       reportsDirectory: './coverage',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.d.ts', 'src/**/*.d.css.ts', 'src/api/generated/**'],
+      exclude: [
+        'src/main.tsx',
+        'src/test/**',
+        'src/**/*.d.ts',
+        'src/**/*.d.css.ts',
+        'src/api/generated/**',
+        'src/api/generated-analytics/**',
+      ],
       // Regression floor a few points under the F-33 baseline (docs/quality/coverage.md).
       thresholds: { lines: 90, statements: 90, functions: 85, branches: 80 },
     },

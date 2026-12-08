@@ -113,9 +113,10 @@ jobs:
           dotnet ef migrations has-pending-model-changes --project src/Booking.Infrastructure --startup-project src/Booking.Infrastructure --configuration Release --no-build
           dotnet ef migrations has-pending-model-changes --project src/Notification.Worker --startup-project src/Notification.Worker --configuration Release --no-build
           dotnet ef migrations has-pending-model-changes --project src/Pricing.Api --startup-project src/Pricing.Api --configuration Release --no-build
+          dotnet ef migrations has-pending-model-changes --project src/Analytics.Api --startup-project src/Analytics.Api --configuration Release --no-build
           sh db/generate-script.sh --check
       - name: Verify the Kiota clients match the provider contracts (D-15)
-        # F-52, F-53: notification-worker's and pricing-api's booking-api clients are generated from
+        # F-52, F-53, F-68: notification-worker's, pricing-api's and analytics-api's booking-api clients are generated from
         # docs/api/booking-internal.yaml and committed.
         run: sh scripts/generate-clients.sh --check
       - name: Test with coverage
@@ -159,13 +160,14 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # Script names are a contract with F-01: lint, typecheck, test:coverage, build.
       - run: npm ci
-      # F-20 (D-15): the typed client is generated from docs/api/openapi.yaml and committed; it must not drift.
-      - name: Generated API client matches the contract
+      # F-20 (D-15): the typed clients are generated from docs/api/openapi.yaml and (F-68) docs/api/analytics-api.yaml
+      # and committed; they must not drift.
+      - name: Generated API clients match the contracts
         run: |
           npm run api:generate
-          if [ -n "$(git status --porcelain -- src/api/generated)" ]; then
-            git status --porcelain -- src/api/generated
-            echo "::error::src/api/generated is out of date. Run 'npm run api:generate' in frontend/ and commit the result."
+          if [ -n "$(git status --porcelain -- src/api/generated src/api/generated-analytics)" ]; then
+            git status --porcelain -- src/api/generated src/api/generated-analytics
+            echo "::error::src/api/generated* is out of date. Run 'npm run api:generate' in frontend/ and commit the result."
             exit 1
           fi
       # Zero-runtime AntD (ADR 0009): themed CSS is extracted at build time (git-ignored output).
@@ -268,6 +270,14 @@ jobs:
           done
           docker compose exec -T -e PGPASSWORD=dev-only-pricing db \
             psql -h 127.0.0.1 -U pricing_app -d pricing -Atc 'SELECT count(*) FROM "BookedStays"' | grep -qx 0
+      - name: Apply db/scripts/analytics.sql twice as analytics_migrator (F-68)
+        run: |
+          for run in 1 2; do
+            docker compose exec -T -e PGPASSWORD=dev-only-analytics-migrator db \
+              psql -h 127.0.0.1 -U analytics_migrator -d analytics -v ON_ERROR_STOP=1 --no-psqlrc -q < db/scripts/analytics.sql
+          done
+          docker compose exec -T -e PGPASSWORD=dev-only-analytics db \
+            psql -h 127.0.0.1 -U analytics_app -d analytics -Atc 'SELECT count(*) FROM "BookingFacts"' | grep -qx 0
       - name: Database logs
         if: ${{ failure() }}
         run: docker compose logs db
@@ -289,13 +299,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Build images
-        # --profile full: the gateway (F-50), notification-worker (F-52) and pricing-api (F-53) are built and scanned too.
+        # --profile full: the gateway (F-50), notification-worker (F-52), pricing-api (F-53) and analytics-api (F-68) are
+        # built and scanned too.
         run: docker compose --profile full build
       - name: Install scanners (pinned, checksum-verified)
         run: sh scripts/ci/install-scanners.sh
       - name: Trivy image scan (HIGH/CRITICAL with a fix available fails, F-43)
         run: |
-          for image in booking-api frontend gateway notification-worker pricing-api; do
+          for image in booking-api frontend gateway notification-worker pricing-api analytics-api; do
             trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "ghcr.io/local/$image:dev"
           done
       - name: Start the stack
@@ -352,6 +363,17 @@ jobs:
       - name: Price quotes and the occupancy rule in full mode (F-53)
         # Quotes through the gateway ($100 by default), validation, and the occupancy rule fed by booking events.
         run: sh scripts/pricing-smoke.sh
+      - name: Analytics dashboard data in full mode (F-68)
+        # Staff/Admin only through the gateway, no-store, inventory loaded, and a booking and its cancellation reaching
+        # occupancy, the trend and revenue through booking-api -> RabbitMQ -> analytics-api.
+        run: sh scripts/analytics-smoke.sh
+      - name: Analytics dashboard E2E in full mode (F-68)
+        # Staff sees the three charts (axe clean) for a range with known data; a guest is sent to /search.
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          E2E_FULL_MODE: '1'
+        run: npx playwright test e2e/analytics.e2e.ts
       - name: Telemetry files (F-64)
         # Every service exports traces, metrics and logs; one trace crosses gateway -> booking-api -> RabbitMQ ->
         # notification-worker; logs share trace ids and carry correlation.id; a forged traceparent is not trusted;
@@ -387,7 +409,7 @@ jobs:
           echo "ready 503 while db was down, live stayed 200, ready recovered"
       - name: Containers run as non-root
         run: |
-          for service in booking-api frontend gateway redis rabbitmq notification-worker mailpit pricing-api; do
+          for service in booking-api frontend gateway redis rabbitmq notification-worker mailpit pricing-api analytics-api; do
             uid=$(docker compose exec -T "$service" id -u)
             echo "$service runs as uid $uid"
             [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }

@@ -3,6 +3,7 @@
   "nav": {
     "search": "חיפוש חדר",
     "myBookings": "ההזמנות שלי",
+    "analytics": "ניתוח נתונים",
     "signIn": "כניסה",
     "signOut": "יציאה",
     "signedInAs": "חשבון: {{username}}"
@@ -24,7 +25,8 @@
   "pages": {
     "search": "חיפוש חדר",
     "booking": "הזמנה",
-    "guest": "הזמנות האורח"
+    "guest": "הזמנות האורח",
+    "analytics": "ניתוח נתונים"
   },
   "supportId": "מזהה לתמיכה: {{id}}",
   "dataErased": "הנתונים האישיים שלך נמחקו ובוצע ניתוק מהחשבון.",

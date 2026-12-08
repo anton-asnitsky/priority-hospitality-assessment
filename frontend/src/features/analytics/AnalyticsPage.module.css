@@ -1,0 +1,76 @@
+/* F-68: mobile-first (R-23): one column at 360 px, KPI tiles wrap; logical properties for RTL (F-60). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 64rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.range {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 12px;
+}
+
+.details {
+  margin-block-start: 12px;
+}
+
+.details summary {
+  cursor: pointer;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  margin-block-start: 8px;
+}
+
+.table th,
+.table td {
+  padding-block: 4px;
+  padding-inline: 8px;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

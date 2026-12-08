@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- F-68 (B-15, services.md 6.4, ADR 0004 D-10): analytics-api, the Staff/Admin read side. One project with Domain /
+       Application / Infrastructure / Endpoints folders like pricing-api (ADR 0003 "proportionate size"); an architecture
+       test keeps the dependency rule on namespaces. Projects booking events (RabbitMQ) into booking facts, mirrors the room
+       inventory from booking-api /internal/rooms (Kiota client, D-15) and serves occupancy, booking trend and revenue. -->
+  <ItemGroup>
+    <ProjectReference Include="..\BuildingBlocks.Observability\BuildingBlocks.Observability.csproj" />
+    <ProjectReference Include="..\Booking.Contracts\Booking.Contracts.csproj" />
+    <ProjectReference Include="..\BuildingBlocks.Messaging\BuildingBlocks.Messaging.csproj" />
+    <ProjectReference Include="..\BuildingBlocks.ServiceClients\BuildingBlocks.ServiceClients.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Analytics.UnitTests" />
+    <InternalsVisibleTo Include="Analytics.IntegrationTests" />
+  </ItemGroup>
+</Project>

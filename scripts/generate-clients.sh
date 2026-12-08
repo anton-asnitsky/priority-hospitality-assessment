@@ -1,5 +1,5 @@
 #!/bin/sh
-# F-52, F-53 (D-15, ADR 0008): regenerates the Kiota C# clients that consumers build from provider-owned OpenAPI
+# F-52, F-53, F-68 (D-15, ADR 0008): regenerates the Kiota C# clients that consumers build from provider-owned OpenAPI
 # documents.
 #   sh scripts/generate-clients.sh           regenerate the committed clients
 #   sh scripts/generate-clients.sh --check   fail if a committed client is stale (CI)
@@ -54,6 +54,9 @@ generate src/Notification.Worker/Infrastructure/Contacts/Generated docs/api/book
 # pricing-api -> booking-api GET /internal/rooms (F-53)
 generate src/Pricing.Api/Infrastructure/Inventory/Generated docs/api/booking-internal.yaml '/internal/rooms' \
   BookingInternalClient Pricing.Api.Infrastructure.Inventory.Generated
+# analytics-api -> booking-api GET /internal/rooms (F-68)
+generate src/Analytics.Api/Infrastructure/Inventory/Generated docs/api/booking-internal.yaml '/internal/rooms' \
+  BookingInternalClient Analytics.Api.Infrastructure.Inventory.Generated
 # booking-api -> pricing-api GET /api/prices/quote (F-53, ADR 0008)
 generate src/Booking.Infrastructure/Pricing/Generated docs/api/pricing-api.yaml '/api/prices/quote' \
   PricingApiClient Booking.Infrastructure.Pricing.Generated

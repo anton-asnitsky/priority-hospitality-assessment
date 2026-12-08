@@ -3,6 +3,7 @@
   "nav": {
     "search": "Find a room",
     "myBookings": "My bookings",
+    "analytics": "Analytics",
     "signIn": "Sign in",
     "signOut": "Sign out",
     "signedInAs": "Signed in as {{username}}"
@@ -24,7 +25,8 @@
   "pages": {
     "search": "Find a room",
     "booking": "Booking",
-    "guest": "Guest bookings"
+    "guest": "Guest bookings",
+    "analytics": "Analytics"
   },
   "supportId": "Support reference: {{id}}",
   "dataErased": "Your personal data has been erased and you have been signed out.",

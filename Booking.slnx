@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Analytics.Api/Analytics.Api.csproj" />
     <Project Path="src/Booking.Api/Booking.Api.csproj" />
     <Project Path="src/Booking.Application/Booking.Application.csproj" />
     <Project Path="src/Booking.Contracts/Booking.Contracts.csproj" />
@@ -13,6 +14,8 @@
     <Project Path="src/Pricing.Api/Pricing.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Analytics.IntegrationTests/Analytics.IntegrationTests.csproj" />
+    <Project Path="tests/Analytics.UnitTests/Analytics.UnitTests.csproj" />
     <Project Path="tests/Booking.IntegrationTests/Booking.IntegrationTests.csproj" />
     <Project Path="tests/Booking.UnitTests/Booking.UnitTests.csproj" />
     <Project Path="tests/Gateway.IntegrationTests/Gateway.IntegrationTests.csproj" />

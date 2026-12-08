@@ -29,6 +29,14 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
       OTEL_TRACES_SAMPLER: parentbased_always_on
       RabbitMq__Host: rabbitmq
+  analytics-api:
+    enabled: true
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.hotel-observability.svc.cluster.local:4317
+      OTEL_SERVICE_NAME: analytics-api
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
+      OTEL_TRACES_SAMPLER: parentbased_always_on
+      RabbitMq__Host: rabbitmq
   notification-worker:
     enabled: true
     env:
@@ -41,4 +49,6 @@ migrations:
   notification-migrate:
     enabled: true
   pricing-migrate:
+    enabled: true
+  analytics-migrate:
     enabled: true

@@ -347,6 +347,29 @@ grant (new migration) together with the `GuestErased` consumer.
 | Store | PostgreSQL `analytics` - `BookingFacts` upserted per booking (last applied `streamVersion` stored, older events ignored), `RoomInventory`, `OccupancyDaily` materialised view |
 | Rebuild | Truncate and replay from Booking's `/internal/events` feed, then resume the queue |
 
+Implementation (F-68): `src/Analytics.Api`, one project with Domain / Application / Infrastructure / Endpoints folders
+and an architecture test (ADR 0003), contract `docs/api/analytics-api.yaml`. As built, it differs from the design above
+in four places:
+
+- **No `OccupancyDaily` view.** Occupancy is computed per request from `BookingFacts` (active stays overlapping the
+  range, filtered index `IX_BookingFacts_ActiveStays`) and the count of sellable rooms. A range is at most 366 days and
+  one hotel has tens of rooms, so this stays in milliseconds; the view is the next step if a range or a hotel grows.
+- **No rebuild yet.** Booking has no `/internal/events` feed, so bookings made before the `analytics.*` queues existed
+  (seed data included) are not counted. The feed and a replay come with a follow-up; until then the dashboard counts
+  from the first event it received.
+- **`RoomInventoryChanged` is not consumed** because Booking does not publish it yet. Like Pricing, analytics-api
+  reloads the room list every 10 minutes from `GET /internal/rooms` (`rooms.read`, client `analytics`).
+- **One-time facts survive reordering.** The three queues are independent, so a cancellation can arrive before the
+  creation. The stream version decides the current state (dates, room type, total, cancelled); the booking time and the
+  cancellation time are kept from whichever event carries them, so the trend counts both however they arrive.
+
+Days are hotel days (`Analytics:TimeZone`, default `Asia/Jerusalem`). Revenue is the booked total spread evenly over the
+nights inside the range, per room type and currency, cancelled bookings excluded. Staff see only the hotels in their
+`hotel_ids` claim (hotel 1 when the claim is empty); Admin sees every hotel. Every response is `Cache-Control: no-store`,
+and calls are limited per user (60 a minute). `BookingFacts` hold no guest id or other personal data. analytics-api runs
+only in full mode (compose profile `analytics`/`full`, option B); in core mode the dashboard says the service is not
+running.
+
 ### 6.5 Loyalty (B-09, M7)
 
 | Aspect | Detail |

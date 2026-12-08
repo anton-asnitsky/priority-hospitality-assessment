@@ -33,6 +33,11 @@ export function AppLayout() {
                   {t('nav.myBookings')}
                 </NavLink>
               )}
+              {(session?.role === 'Staff' || session?.role === 'Admin') && (
+                <NavLink to="/analytics" className={styles.link}>
+                  {t('nav.analytics')}
+                </NavLink>
+              )}
               {session ? (
                 <>
                   <span className={styles.user}>{t('nav.signedInAs', { username: session.username })}</span>

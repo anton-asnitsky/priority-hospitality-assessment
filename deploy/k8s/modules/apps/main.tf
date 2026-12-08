@@ -65,7 +65,7 @@ provider "helm" {
 
 locals {
   full     = var.profile == "full"
-  services = local.full ? ["booking-api", "frontend", "gateway", "notification-worker", "pricing-api"] : ["booking-api", "frontend"]
+  services = local.full ? ["booking-api", "frontend", "gateway", "notification-worker", "pricing-api", "analytics-api"] : ["booking-api", "frontend"]
   images   = [for s in local.services : "${var.image_registry}/${s}:${var.image_tag}"]
 }
 

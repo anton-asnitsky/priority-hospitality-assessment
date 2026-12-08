@@ -42,14 +42,15 @@ locals {
   full     = var.profile == "full"
   apps_ns  = "hotel"
   data_ns  = "hotel-data"
-  db_names = ["postgres", "booking_migrator", "booking_app", "notification_migrator", "notification_app", "pricing_migrator", "pricing_app"]
-  mq_users = ["admin", "booking", "notification", "pricing"]
+  db_names = ["postgres", "booking_migrator", "booking_app", "notification_migrator", "notification_app", "pricing_migrator", "pricing_app", "analytics_migrator", "analytics_app"]
+  mq_users = ["admin", "booking", "notification", "pricing", "analytics"]
 
   db = { for name in local.db_names : name => random_password.db[name].result }
   mq = { for name in local.mq_users : name => random_password.rabbitmq[name].result }
   client = {
     notification = random_password.client["notification"].result
     pricing      = random_password.client["pricing"].result
+    analytics    = random_password.client["analytics"].result
   }
 
   # Connection strings: the compose strings, with the generated password (alphanumeric, so no escaping is needed).
@@ -58,6 +59,7 @@ locals {
     booking      = "Host=db;Port=5432;Database=booking;Username=booking_app;Password=${local.db.booking_app};Maximum Pool Size=20;GSS Encryption Mode=Disable"
     notification = "Host=db;Port=5432;Database=notification;Username=notification_app;Password=${local.db.notification_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
     pricing      = "Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${local.db.pricing_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
+    analytics    = "Host=db;Port=5432;Database=analytics;Username=analytics_app;Password=${local.db.analytics_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
     # compose: ${REDIS_HOST:+...}, so empty unless the cache is on (profile full).
     redis = local.full ? "redis:6379,user=booking,password=${random_password.redis.result}" : ""
   }
@@ -74,6 +76,8 @@ locals {
       NOTIFICATION_DB_PASSWORD       = local.db.notification_app
       PRICING_MIGRATOR_PASSWORD      = local.db.pricing_migrator
       PRICING_DB_PASSWORD            = local.db.pricing_app
+      ANALYTICS_MIGRATOR_PASSWORD    = local.db.analytics_migrator
+      ANALYTICS_DB_PASSWORD          = local.db.analytics_app
     }
     "${local.data_ns}/redis-env" = {
       REDIS_PASSWORD = random_password.redis.result
@@ -84,17 +88,20 @@ locals {
       RABBITMQ_BOOKING_PASSWORD      = local.mq.booking
       RABBITMQ_NOTIFICATION_PASSWORD = local.mq.notification
       RABBITMQ_PRICING_PASSWORD      = local.mq.pricing
+      RABBITMQ_ANALYTICS_PASSWORD    = local.mq.analytics
     }
     # --- hotel: one Secret per workload, only what that workload reads ---
     "${local.apps_ns}/migrate-env"              = { PGPASSWORD = local.db.booking_migrator }
     "${local.apps_ns}/notification-migrate-env" = { PGPASSWORD = local.db.notification_migrator }
     "${local.apps_ns}/pricing-migrate-env"      = { PGPASSWORD = local.db.pricing_migrator }
+    "${local.apps_ns}/analytics-migrate-env"    = { PGPASSWORD = local.db.analytics_migrator }
     "${local.apps_ns}/booking-api-env" = {
       ConnectionStrings__BookingDb                     = local.conn.booking
       ConnectionStrings__Redis                         = local.conn.redis
       RabbitMq__Password                               = local.mq.booking
       ServiceAuth__Clients__notification__SecretSha256 = sha256(local.client.notification)
       ServiceAuth__Clients__pricing__SecretSha256      = sha256(local.client.pricing)
+      ServiceAuth__Clients__analytics__SecretSha256    = sha256(local.client.analytics)
     }
     "${local.apps_ns}/notification-worker-env" = {
       ConnectionStrings__NotificationDb = local.conn.notification
@@ -105,6 +112,11 @@ locals {
       ConnectionStrings__PricingDb = local.conn.pricing
       RabbitMq__Password           = local.mq.pricing
       BookingApi__ClientSecret     = local.client.pricing
+    }
+    "${local.apps_ns}/analytics-api-env" = {
+      ConnectionStrings__AnalyticsDb = local.conn.analytics
+      RabbitMq__Password             = local.mq.analytics
+      BookingApi__ClientSecret       = local.client.analytics
     }
   }
 }
@@ -129,7 +141,7 @@ resource "random_password" "redis" {
 
 # Service-client secrets of /internal/* (ADR 0014 section 6): booking-api gets only their SHA-256.
 resource "random_password" "client" {
-  for_each = toset(["notification", "pricing"])
+  for_each = toset(["notification", "pricing", "analytics"])
   length   = 40
   special  = false
 }

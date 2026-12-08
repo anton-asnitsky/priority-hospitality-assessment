@@ -21,4 +21,20 @@ export default defineConfig({
       },
     },
   },
+  // F-68: analytics-api's own contract (Staff/Admin dashboard), in its own folder so each target can clean its output.
+  analytics: {
+    input: { target: '../docs/api/analytics-api.yaml' },
+    output: {
+      mode: 'single',
+      target: 'src/api/generated-analytics/analytics.ts',
+      schemas: 'src/api/generated-analytics/model',
+      client: 'fetch',
+      clean: true,
+      formatter: 'prettier',
+      override: {
+        mutator: { path: 'src/api/http.ts', name: 'apiFetch' },
+        fetch: { includeHttpResponseReturnType: false },
+      },
+    },
+  },
 });

@@ -17,7 +17,7 @@
   **Kiota C#** for typed .NET service-to-service clients from M5 (**D-15**, approved by Anton
   at G2 2026-12-06, [ADR 0008](../architecture/adr/0008-pricing-integration.md)). Each provider
   publishes its own OpenAPI document that consumers generate from: `pricing-api.yaml`
-  (pricing-api, F-53) and [`booking-internal.yaml`](booking-internal.yaml) (booking `/internal/*`, F-52, present), added next
+  (pricing-api, F-53), [`analytics-api.yaml`](analytics-api.yaml) (analytics-api, F-68; the SPA's Orval client) and [`booking-internal.yaml`](booking-internal.yaml) (booking `/internal/*`, F-52, present), added next
   to this file when those features land and linted by the same `contracts-lint` job;
   `/internal/*` paths never go into the public `openapi.yaml`.
 - Time (D-09): timestamps are UTC; "today" in date rules is the hotel's time zone
