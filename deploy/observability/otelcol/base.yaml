@@ -1,0 +1,83 @@
+# F-64 (ADR 0012 section 4): shared receivers, processors and extensions. No pipelines here: each exporter fragment
+# (file.yaml by default, datadog.yaml, viewer.yaml) adds its own, so merging fragments only adds pipelines.
+# The same files run in compose (deploy/observability/compose*.yaml) and in option B (charts/hotel-observability).
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  # Services push OTLP: traces and metrics from the OpenTelemetry SDK, logs from Serilog's OTLP sink (D-18).
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        max_recv_msg_size_mib: 4
+      http:
+        endpoint: 0.0.0.0:4318
+  # RabbitMQ's own Prometheus endpoint (queue depth, DLQ size). Only meaningful with the broker (profile full);
+  # without it the scrape fails quietly (`up` = 0).
+  prometheus/rabbitmq:
+    config:
+      scrape_configs:
+        - job_name: rabbitmq
+          scrape_interval: 30s
+          static_configs:
+            - targets: ["${env:RABBITMQ_METRICS_TARGET:-rabbitmq:15692}"]
+        # Per-queue depth (label `queue`), so the dead-letter queues ({consumer}.dead-letter) can be told apart.
+        - job_name: rabbitmq-queues
+          scrape_interval: 30s
+          metrics_path: /metrics/detailed
+          params:
+            family: [queue_coarse_metrics]
+          static_configs:
+            - targets: ["${env:RABBITMQ_METRICS_TARGET:-rabbitmq:15692}"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  # Second line of redaction for every exporter (ADR 0012 section 3, threat model T-43): credentials, contact data and
+  # tokens never leave the collector, whatever a service sent. The first line is the code (typed log methods, no
+  # header capture, no query on sign-in and hub routes).
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - delete_key(attributes, "http.request.header.authorization")
+          - delete_key(attributes, "http.request.header.cookie")
+          - delete_matching_keys(attributes, "(?i).*\\.(email|phone)$")
+          - delete_key(attributes, "url.query") where IsMatch(attributes["url.path"], "^/(api/auth|hubs)(/|$)")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+          - replace_pattern(status.message, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_pattern(status.message, "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+      # Exception events (exception.message, exception.stacktrace) carry free text too.
+      - context: spanevent
+        statements:
+          - delete_matching_keys(attributes, "(?i).*\\.(email|phone)$")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+    log_statements:
+      - context: log
+        statements:
+          - delete_matching_keys(attributes, "(?i).*\\.(email|phone)$")
+          - delete_matching_keys(attributes, "(?i)^(email|phone|password|token|access_token|authorization)$")
+          - delete_matching_keys(attributes, "(?i)^(guest|first|last|full)_?name$")
+          - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+  batch:
+    send_batch_size: 512
+    timeout: 1s
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+      encoding: json
+    metrics:
+      level: none

@@ -4,6 +4,7 @@
        Quotes a stay per night (base $100, opt-in season and occupancy rules), keeps occupancy from booking events
        (RabbitMQ) and the room inventory from booking-api /internal/rooms (Kiota client, D-15). -->
   <ItemGroup>
+    <ProjectReference Include="..\BuildingBlocks.Observability\BuildingBlocks.Observability.csproj" />
     <ProjectReference Include="..\Booking.Contracts\Booking.Contracts.csproj" />
     <ProjectReference Include="..\BuildingBlocks.Messaging\BuildingBlocks.Messaging.csproj" />
     <ProjectReference Include="..\BuildingBlocks.ServiceClients\BuildingBlocks.ServiceClients.csproj" />
@@ -14,7 +15,6 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pricing.UnitTests" />

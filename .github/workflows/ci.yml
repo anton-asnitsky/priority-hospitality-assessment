@@ -231,7 +231,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate compose file
-        run: docker compose config --quiet && docker compose --env-file deploy/full.env config --quiet
+        run: |
+          docker compose config --quiet && docker compose --env-file deploy/full.env config --quiet
+          docker compose --env-file deploy/observability.env config --quiet
+          docker compose -f compose.yaml -f deploy/observability/compose.viewer.yaml --env-file deploy/full.env --profile full --profile viewer config --quiet
+          DD_API_KEY=ci-dummy docker compose -f compose.yaml -f deploy/observability/compose.datadog.yaml --env-file deploy/full.env config --quiet
+      - name: Validate every collector fragment combination with the pinned image (F-64, ADR 0012 rule 2)
+        run: sh scripts/otelcol-validate.sh
+      - name: Datadog dashboard and monitors as code parse (F-64, no account needed)
+        run: pwsh scripts/datadog-apply.ps1 -Validate
       - name: Start database
         run: docker compose up -d --wait --wait-timeout 120 db
       - name: Smoke test roles and database
@@ -327,7 +335,11 @@ jobs:
       - name: Full mode through the gateway (F-50)
         # Same stack plus the gateway and Redis; the frontend's /api goes through it too. The whole smoke test runs through
         # port 8080, then the gateway's own checks (allow-list, token pre-check, headers, correlation id).
+        # F-64: the collector (in `full`) writes observability/data as the runner's user.
         run: |
+          mkdir -p observability/data
+          echo "OTELCOL_USER=$(id -u):$(id -g)" >> "$GITHUB_ENV"
+          export OTELCOL_USER="$(id -u):$(id -g)"
           docker compose --env-file deploy/full.env up -d --wait --wait-timeout 180
           SMOKE_BASE_URL=http://localhost:8080 sh scripts/compose-smoke.sh
           sh scripts/gateway-smoke.sh
@@ -340,6 +352,25 @@ jobs:
       - name: Price quotes and the occupancy rule in full mode (F-53)
         # Quotes through the gateway ($100 by default), validation, and the occupancy rule fed by booking events.
         run: sh scripts/pricing-smoke.sh
+      - name: Telemetry files (F-64)
+        # Every service exports traces, metrics and logs; one trace crosses gateway -> booking-api -> RabbitMQ ->
+        # notification-worker; logs share trace ids and carry correlation.id; a forged traceparent is not trusted;
+        # no contact data, token or seeded name in the files or in stdout.
+        run: sh scripts/telemetry-smoke.sh
+      - name: Telemetry report (F-64, scripts/telemetry-report.ps1)
+        run: |
+          pwsh scripts/telemetry-report.ps1 -Out "$RUNNER_TEMP/telemetry-report.md"
+          cat "$RUNNER_TEMP/telemetry-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload telemetry files and report (F-64, 14 days)
+        # Only after the PII check passed: the repository is public (RR-20, ADR 0012 rule 3).
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: telemetry-compose
+          path: |
+            observability/data/*.jsonl
+            ${{ runner.temp }}/telemetry-report.md
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Availability search rate limit through the frontend (F-46)
         # Last of the browser-path checks: it spends this runner's search budget for a minute.
         run: sh scripts/rate-limit-smoke.sh
@@ -361,6 +392,10 @@ jobs:
             echo "$service runs as uid $uid"
             [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }
           done
+          # The collector image has no shell: read the configured user (F-64).
+          user=$(docker inspect --format '{{.Config.User}}' "$(docker compose ps -q otel-collector)")
+          echo "otel-collector runs as $user"
+          case "$user" in "" | 0 | 0:* | root*) echo "::error::otel-collector runs as root"; exit 1 ;; esac
       - name: Stack logs
         if: ${{ failure() }}
         run: docker compose --profile full logs --no-color

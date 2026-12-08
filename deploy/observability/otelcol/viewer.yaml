@@ -1,0 +1,24 @@
+# F-64 (ADR 0012 section 6, D-19): the opt-in live viewer. Loaded only by deploy/observability/compose.viewer.yaml
+# (profile viewer; option B: -Viewer). The Aspire dashboard keeps telemetry in memory; the files stay the record.
+exporters:
+  otlp/viewer:
+    endpoint: ${env:VIEWER_OTLP_ENDPOINT:-aspire-dashboard:18889}
+    tls:
+      insecure: true  # the `viewer` network only; the dashboard's OTLP port is never published
+    headers:
+      x-otlp-api-key: ${env:VIEWER_OTLP_KEY}
+
+service:
+  pipelines:
+    traces/viewer:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp/viewer]
+    metrics/viewer:
+      receivers: [otlp, prometheus/rabbitmq]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/viewer]
+    logs/viewer:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp/viewer]

@@ -9,6 +9,13 @@
 # are bound to 127.0.0.1, so the demo credentials never face the network. No signing key is committed.
 name: grand-hotel
 
+# F-64 (ADR 0012 section 1, deployment.md 4.2): the only telemetry settings a service knows. OTLP export is on only when
+# OTLP_ENDPOINT is set (deploy/full.env, deploy/observability.env); empty = stdout JSON logs only.
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
+  OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=${TAG:-dev},deployment.environment.name=${DEPLOY_ENV:-local}
+  OTEL_TRACES_SAMPLER: parentbased_always_on
+
 services:
   db:
     # Minor version pinned here; the digest is pinned in CI with F-40.
@@ -81,6 +88,8 @@ services:
       dockerfile: src/Booking.Api/Dockerfile
     image: ghcr.io/${GHCR_OWNER:-local}/booking-api:${TAG:-dev}
     environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: booking-api
       # Production settings: the documented development signing key is refused (F-11), and Swagger UI
       # is served only when SWAGGER_UI=true (below).
       ASPNETCORE_ENVIRONMENT: Production
@@ -135,6 +144,8 @@ services:
       # Optional (P5): booking-api starts without it and reports Degraded readiness while it is down.
       redis: { condition: service_healthy, required: false }
       rabbitmq: { condition: service_healthy, required: false }
+      # F-64: started first when its profile is on, so start-up logs and spans are not lost.
+      otel-collector: { condition: service_started, required: false }
     healthcheck:
       # Ready = the migrated schema is readable as booking_app (F-34).
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
@@ -142,7 +153,7 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
-    networks: [edge, internal]
+    networks: [edge, internal, otlp]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -198,6 +209,8 @@ services:
       dockerfile: src/Gateway/Dockerfile
     image: ghcr.io/${GHCR_OWNER:-local}/gateway:${TAG:-dev}
     environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: gateway
       ASPNETCORE_ENVIRONMENT: Production
       Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
       # The frontend's nginx forwards the browser's address when port 3000 is used in full mode.
@@ -210,6 +223,7 @@ services:
       booking-api: { condition: service_healthy }
       # Optional (P5): without pricing-api the gateway answers /api/prices/* with 503 and booking falls back to $100.
       pricing-api: { condition: service_healthy, required: false }
+      otel-collector: { condition: service_started, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
       interval: 10s
@@ -220,6 +234,8 @@ services:
       # Edge only, at a fixed address: booking-api trusts exactly this hop (ForwardedHeaders__KnownProxies__1).
       edge:
         ipv4_address: ${GATEWAY_EDGE_IP:-172.28.250.20}
+      # F-64: its own link to the collector only, so the edge tier reaches nothing else through it.
+      otlp-edge: {}
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -306,7 +322,8 @@ services:
       timeout: 10s
       retries: 6
       start_period: 30s
-    networks: [internal]
+    # metrics-rabbitmq: only the collector, scraping the Prometheus endpoint (:15692, F-64); AMQP stays on internal.
+    networks: [internal, metrics-rabbitmq]
     read_only: true
     tmpfs: ["/tmp:uid=100,gid=101", "/run/rabbitmq:uid=100,gid=101,mode=0700"]
     security_opt: ["no-new-privileges:true"]
@@ -410,6 +427,8 @@ services:
       dockerfile: src/Notification.Worker/Dockerfile
     image: ghcr.io/${GHCR_OWNER:-local}/notification-worker:${TAG:-dev}
     environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: notification-worker
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__NotificationDb: Host=db;Port=5432;Database=notification;Username=notification_app;Password=${NOTIFICATION_DB_PASSWORD:-dev-only-notification};Maximum Pool Size=8;GSS Encryption Mode=Disable
       RabbitMq__Host: rabbitmq
@@ -427,13 +446,14 @@ services:
       rabbitmq: { condition: service_healthy }
       mailpit: { condition: service_healthy }
       booking-api: { condition: service_healthy }
+      otel-collector: { condition: service_started, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 20s
-    networks: [internal]
+    networks: [internal, otlp]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -508,6 +528,8 @@ services:
       dockerfile: src/Pricing.Api/Dockerfile
     image: ghcr.io/${GHCR_OWNER:-local}/pricing-api:${TAG:-dev}
     environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: pricing-api
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__PricingDb: Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${PRICING_DB_PASSWORD:-dev-only-pricing};Maximum Pool Size=8;GSS Encryption Mode=Disable
       # Occupancy projection from booking events: only with the broker (profiles messaging / full).
@@ -528,6 +550,7 @@ services:
       pricing-migrate: { condition: service_completed_successfully }
       booking-api: { condition: service_healthy }
       rabbitmq: { condition: service_healthy, required: false }
+      otel-collector: { condition: service_started, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
       interval: 10s
@@ -535,7 +558,7 @@ services:
       retries: 5
       start_period: 20s
     # edge: the gateway's upstream; internal: booking-api's east-west calls, the database and the broker.
-    networks: [edge, internal]
+    networks: [edge, internal, otlp]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -543,6 +566,30 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 256M }
+    restart: unless-stopped
+
+  otel-collector:
+    # F-64 (B-25, ADR 0012 section 4): one pinned contrib collector. Services push OTLP (gRPC 4317) over the
+    # otlp / otlp-edge networks; the default exporter writes OTLP JSON lines per signal to ./observability/data
+    # (git-ignored, 20 MB x 14 files, 14 days). Not in the core stack: `--env-file deploy/full.env` or
+    # `--env-file deploy/observability.env`. Overlays add Datadog (compose.datadog.yaml) or the live viewer
+    # (compose.viewer.yaml) - deploy/observability/README.md. No published port.
+    profiles: [observability, full]
+    image: otel/opentelemetry-collector-contrib:${OTELCOL_VERSION:-0.166.0}
+    # The image's user by default. On Linux the bind mount belongs to you: OTELCOL_USER="$(id -u):$(id -g)".
+    user: "${OTELCOL_USER:-10001:10001}"
+    command: ["--config=/etc/otelcol/base.yaml", "--config=/etc/otelcol/file.yaml"]
+    volumes:
+      - ./deploy/observability/otelcol:/etc/otelcol:ro
+      - ./observability/data:/data
+    # One network per peer group, so the collector is the only shared member (no new east-west paths).
+    networks: [otlp, otlp-edge, metrics-rabbitmq]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 256M }
     restart: unless-stopped
 
 networks:
@@ -554,6 +601,12 @@ networks:
         - subnet: ${EDGE_SUBNET:-172.28.250.0/24}
   # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
   internal: {}
+  # F-64: telemetry links, each joining the otel-collector to one peer group only (security review of F-64):
+  # otlp = booking-api, pricing-api, notification-worker (already together on `internal`); otlp-edge = gateway;
+  # metrics-rabbitmq = rabbitmq's :15692 scrape. The viewer overlay adds `viewer` (collector + dashboard).
+  otlp: {}
+  otlp-edge: {}
+  metrics-rabbitmq: {}
 
 volumes:
   # `docker compose --profile "*" down -v` resets the demo data.

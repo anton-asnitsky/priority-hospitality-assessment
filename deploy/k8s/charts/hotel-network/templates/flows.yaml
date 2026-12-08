@@ -1,14 +1,16 @@
 {{- /* One egress policy on the client and one ingress policy on the server per allowed flow. */}}
+{{- /* fromNs / toNs name a zone of .Values.namespaces (default apps); toData: true is short for toNs: data. */}}
 {{- $apps := .Values.namespaces.apps }}
-{{- $data := .Values.namespaces.data }}
+{{- $namespaces := .Values.namespaces }}
 {{- range .Values.flows }}
-{{- $toNs := ternary $data $apps (default false .toData) }}
+{{- $fromNs := get $namespaces (default "apps" .fromNs) }}
+{{- $toNs := get $namespaces (default (ternary "data" "apps" (default false .toData)) .toNs) }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: egress-{{ .from }}-to-{{ .to }}-{{ .port }}
-  namespace: {{ $apps }}
+  namespace: {{ $fromNs }}
   labels:
     {{- include "hotel-network.labels" $ | nindent 4 }}
 spec:
@@ -43,7 +45,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ $apps }}
+              kubernetes.io/metadata.name: {{ $fromNs }}
           podSelector:
             matchLabels:
               app.kubernetes.io/name: {{ .from }}
@@ -67,4 +69,28 @@ spec:
   ingress:
     - ports:
         - { protocol: TCP, port: {{ .port }} }
+{{- end }}
+{{- if .Values.datadogEgress }}
+---
+# F-64 (deployment.md 10.4, threat model T-56): only with `k8s.ps1 up -Datadog` - the collector alone may reach the
+# internet on 443 (the Datadog intake), never the cluster, the node or private ranges.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-otel-collector-to-datadog-443
+  namespace: {{ .Values.namespaces.observability }}
+  labels:
+    {{- include "hotel-network.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4]
+      ports:
+        - { protocol: TCP, port: 443 }
 {{- end }}

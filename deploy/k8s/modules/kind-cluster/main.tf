@@ -13,6 +13,10 @@ variable "kubeconfig_path" {
   type = string
 }
 
+variable "repo_root" {
+  type = string
+}
+
 resource "kind_cluster" "hotel" {
   name            = var.cluster_name
   node_image      = var.node_image
@@ -44,6 +48,13 @@ resource "kind_cluster" "hotel" {
         host_port      = 8080
         listen_address = "127.0.0.1"
         protocol       = "TCP"
+      }
+
+      # F-64 (deployment.md 10.6): the collector's files land in the same host folder as compose's, through a static
+      # hostPath PersistentVolume on this mount. scripts/k8s.ps1 creates the folder first.
+      extra_mounts {
+        host_path      = abspath("${var.repo_root}/observability/data")
+        container_path = "/telemetry"
       }
     }
   }

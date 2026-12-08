@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Observability;
 using BuildingBlocks.ServiceClients;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
@@ -10,19 +11,12 @@ using Pricing.Api.Endpoints;
 using Pricing.Api.Infrastructure.Inventory;
 using Pricing.Api.Infrastructure.Messaging;
 using Pricing.Api.Infrastructure.Persistence;
-using Serilog;
-using Serilog.Formatting.Compact;
 
 // F-53 (B-06): pricing-api. Composition root: rate card, persistence, the occupancy projection (RabbitMQ) and the
 // inventory bootstrap (booking-api /internal/rooms). Each adapter is on only when configured (P3).
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSerilog((services, logger) => logger
-    .ReadFrom.Configuration(builder.Configuration)
-    .ReadFrom.Services(services)
-    .Enrich.FromLogContext()
-    .Enrich.WithProperty("service.name", "pricing-api")
-    .WriteTo.Console(new CompactJsonFormatter()));
+builder.AddPlatformObservability("pricing-api");
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOptions<PricingOptions>()
@@ -101,6 +95,7 @@ builder.Services.AddProblemDetails();
 
 var app = builder.Build();
 app.UseMiddleware<CorrelationMiddleware>();
+app.UsePlatformRequestLogging();
 app.Use(async (context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";

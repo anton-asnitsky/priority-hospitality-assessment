@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "deploy/k8s/**"
+      - "deploy/observability/**"
       - "deploy/rabbitmq/**"
       - "db/init/**"
       - "db/scripts/**"
@@ -19,6 +20,7 @@ on:
       - "**/Dockerfile"
       - "scripts/k8s.ps1"
       - "scripts/k8s-smoke.sh"
+      - "scripts/telemetry-smoke.sh"
       - "scripts/compose-smoke.sh"
       - "scripts/gateway-smoke.sh"
       - "scripts/ci/install-k8s-tools.sh"
@@ -95,11 +97,14 @@ jobs:
           helm lint --strict hotel-data --set redis.enabled=true --set rabbitmq.enabled=true --set mailpit.enabled=true
           helm lint --strict hotel
           helm lint --strict hotel -f hotel/values-full.yaml
+          helm lint --strict hotel-observability --set viewer.enabled=true --set datadog.enabled=true
           {
             helm template hotel-network hotel-network -n hotel
             helm template hotel-data hotel-data -n hotel-data --set redis.enabled=true --set rabbitmq.enabled=true --set mailpit.enabled=true
             helm template hotel hotel -n hotel
             helm template hotel hotel -n hotel -f hotel/values-full.yaml
+            helm template hotel-network hotel-network -n hotel --set datadogEgress=true
+            helm template hotel-observability hotel-observability -n hotel-observability --set viewer.enabled=true --set datadog.enabled=true
           } > "$RUNNER_TEMP/rendered.yaml"
           kubeconform -strict -summary -kubernetes-version 1.37.0 "$RUNNER_TEMP/rendered.yaml"
       - name: Every rendered pod is hardened, hook Jobs included (threat model T-55)
@@ -147,6 +152,24 @@ jobs:
           SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh" sh scripts/gateway-smoke.sh
       - name: NetworkPolicy enforcement, pod hardening, generated secrets, pricing and e-mail (scripts/k8s-smoke.sh)
         run: sh scripts/k8s-smoke.sh
+      - name: Telemetry files on the host, same checks as compose (F-64, scripts/telemetry-smoke.sh)
+        env:
+          SMOKE_LOGS_CMD: sh scripts/ci/k8s-logs.sh
+        run: sh scripts/telemetry-smoke.sh
+      - name: Telemetry report (F-64, scripts/telemetry-report.ps1)
+        run: |
+          pwsh scripts/telemetry-report.ps1 -Out "$RUNNER_TEMP/telemetry-report.md"
+          cat "$RUNNER_TEMP/telemetry-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload telemetry files and report (F-64, 14 days)
+        # Only after the PII check passed: the repository is public (RR-20, ADR 0012 rule 3).
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: telemetry-k8s
+          path: |
+            observability/data/*.jsonl
+            ${{ runner.temp }}/telemetry-report.md
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Re-apply is idempotent (no build, no changes needed)
         env:
           HOTEL_SKIP_BUILD: "true"
@@ -156,7 +179,7 @@ jobs:
         run: |
           kubectl get all,networkpolicy,pvc -A -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -n 80 || true
-          for ns in hotel hotel-data; do
+          for ns in hotel hotel-data hotel-observability; do
             for pod in $(kubectl -n "$ns" get pods -o name 2>/dev/null); do
               echo "::group::$ns $pod"
               kubectl -n "$ns" describe "$pod" | tail -n 40 || true

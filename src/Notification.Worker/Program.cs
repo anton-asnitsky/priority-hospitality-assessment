@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Observability;
 using BuildingBlocks.ServiceClients;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
@@ -9,19 +10,12 @@ using Notification.Worker.Infrastructure.Contacts;
 using Notification.Worker.Infrastructure.Email;
 using Notification.Worker.Infrastructure.Messaging;
 using Notification.Worker.Infrastructure.Persistence;
-using Serilog;
-using Serilog.Formatting.Compact;
 
 // F-52 (B-07): notification-worker. Composition root: options, persistence, the booking-api contact client, SMTP and
 // the RabbitMQ consumer host. HTTP serves /health/* only.
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSerilog((services, logger) => logger
-    .ReadFrom.Configuration(builder.Configuration)
-    .ReadFrom.Services(services)
-    .Enrich.FromLogContext()
-    .Enrich.WithProperty("service.name", "notification-worker")
-    .WriteTo.Console(new CompactJsonFormatter()));
+builder.AddPlatformObservability("notification-worker");
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOptions<NotificationOptions>()

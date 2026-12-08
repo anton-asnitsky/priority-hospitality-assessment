@@ -1,0 +1,18 @@
+{
+  "name": "[Grand Hotel] Availability search p95 above 200 ms",
+  "type": "query alert",
+  "query": "avg(last_5m):p95:http.server.request.duration{service:booking-api,http.route:api/rooms/availability} > 0.2",
+  "message": "Availability search p95 is above the 200 ms budget (deployment.md 8.1) for 5 minutes. Check the cache hit ratio and the database p95.",
+  "tags": [
+    "service:grand-hotel",
+    "managed-by:datadog-apply",
+    "feature:F-64"
+  ],
+  "options": {
+    "thresholds": {
+      "critical": 0.2,
+      "warning": 0.15
+    },
+    "notify_no_data": false
+  }
+}

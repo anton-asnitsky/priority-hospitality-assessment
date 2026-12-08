@@ -1,0 +1,18 @@
+{
+  "name": "[Grand Hotel] Messages waiting in {{queue.name}} for more than a minute",
+  "type": "query alert",
+  "query": "min(last_1m):max:rabbitmq_detailed_queue_messages_ready{!queue:*.dead-letter} by {queue} > 100",
+  "message": "More than 100 messages have been ready for a minute: a consumer is down or slow (outbox age budget 60 s, deployment.md 7.4).",
+  "tags": [
+    "service:grand-hotel",
+    "managed-by:datadog-apply",
+    "feature:F-64"
+  ],
+  "options": {
+    "thresholds": {
+      "critical": 100,
+      "warning": 20
+    },
+    "notify_no_data": false
+  }
+}
