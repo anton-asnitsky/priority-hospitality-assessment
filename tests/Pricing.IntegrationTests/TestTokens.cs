@@ -16,6 +16,7 @@ public static class TestTokens
     public const string ServiceAudience = "pricing-api";
 
     private static readonly ECDsaSecurityKey Key = new(ECDsa.Create(ECCurve.NamedCurves.nistP256)) { KeyId = "test-issuer-key" };
+    private static readonly string[] StaffHotels = ["1"];
     private static readonly ECDsaSecurityKey OtherKey = new(ECDsa.Create(ECCurve.NamedCurves.nistP256)) { KeyId = "test-issuer-key" };
 
     public static string Jwks { get; } = System.Text.Json.JsonSerializer.Serialize(new
@@ -37,7 +38,7 @@ public static class TestTokens
         Create(new Dictionary<string, object> { ["sub"] = Guid.CreateVersion7().ToString(), ["role"] = "Guest", ["guest_id"] = guestId.ToString() }, UserAudience);
 
     public static string Staff() =>
-        Create(new Dictionary<string, object> { ["sub"] = Guid.CreateVersion7().ToString(), ["role"] = "Staff", ["hotel_ids"] = new[] { "1" } }, UserAudience);
+        Create(new Dictionary<string, object> { ["sub"] = Guid.CreateVersion7().ToString(), ["role"] = "Staff", ["hotel_ids"] = StaffHotels }, UserAudience);
 
     public static HttpClient Authorize(this HttpClient client, string token)
     {

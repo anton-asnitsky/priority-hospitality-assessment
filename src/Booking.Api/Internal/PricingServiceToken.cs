@@ -22,7 +22,7 @@ public sealed class PricingServiceToken(IOptions<JwtOptions> jwt, JwtSigningKey 
 
     private volatile Issued? _current;
 
-    public string Get()
+    public string GetToken()
     {
         var now = time.GetUtcNow();
         if (_current is { } current && current.ExpiresAt - RenewBefore > now)

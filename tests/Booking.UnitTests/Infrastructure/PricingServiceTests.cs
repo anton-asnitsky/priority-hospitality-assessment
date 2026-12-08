@@ -290,7 +290,7 @@ public sealed class PricingServiceTests
 
     private sealed class FixedToken(string value) : IPricingServiceToken
     {
-        public string Get() => value;
+        public string GetToken() => value;
     }
 
     /// <summary>Records <c>pricing_fallback_total</c> increments by reason while alive.</summary>

@@ -90,7 +90,7 @@ internal sealed partial class SigningKeyCache(
         try
         {
             using var client = httpClients.CreateClient(HttpClientName);
-            var json = await client.GetStringAsync(new Uri(options.Value.JwksUrl), cancellationToken);
+            var json = await client.GetStringAsync(new Uri(options.Value.JwksUrl ?? throw new InvalidOperationException("Jwt:JwksUrl is not set.")), cancellationToken);
             var set = new JsonWebKeySet(json);
             // Only the issuer's key type is trusted (security review F-50, L2): an RSA or other-curve key slipped into the
             // document is ignored even though ES256 pinning would refuse it later.

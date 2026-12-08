@@ -13,7 +13,7 @@ public sealed record MemberErased(Guid GuestId) : MemberEvent(GuestId);
 /// <summary>
 /// Reads <c>LoyaltyTierChanged</c> (producer <c>loyalty</c>, stream <c>member-{guestId}</c>) and <c>GuestErased</c>
 /// (producer <c>booking</c>, stream <c>guest-{guestId}</c>) for the <c>MemberTiers</c> projection (F-71). Each queue
-/// accepts only its own event type (<paramref name="expectedType"/>), so a publisher on one exchange cannot forge the
+/// accepts only its own event type (<c>expectedType</c> of <see cref="Read"/>), so a publisher on one exchange cannot forge the
 /// other's events, and the stream must belong to the guest in the data. Anything malformed is permanent
 /// (<c>schema_invalid</c>, <c>unknown_event_type</c>) and goes to the dead-letter queue without retries.
 /// </summary>

@@ -7,7 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Pricing.Api.Infrastructure.Auth;
 
 /// <summary>
-/// <c>Jwt:*</c> (F-71): booking-api's own token for pricing-api (<see cref="ServiceAudience"/>), validated with the public
+/// <c>Jwt:*</c> (F-71): booking-api's own token for pricing-api (<see cref="PricingAuth.ServiceAudience"/>), validated with the public
 /// key from booking-api's JWKS. User tokens (another audience) are refused, and the gateway strips <c>Authorization</c>
 /// on the public quote route anyway. Off without <see cref="JwksUrl"/>: then every quote is anonymous.
 /// </summary>
@@ -17,7 +17,6 @@ public sealed class JwtValidationOptions
 
     [Required]
     public string Issuer { get; set; } = string.Empty;
-
 
     /// <summary>Internal URL of booking-api's <c>/.well-known/jwks.json</c> (never routed publicly); empty = no tokens.</summary>
     [Url]

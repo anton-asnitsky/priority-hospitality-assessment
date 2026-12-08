@@ -217,7 +217,7 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
     [Fact]
     public async Task The_pricing_token_is_for_pricing_api_only_and_opens_nothing_here()
     {
-        var token = _factory.Services.GetRequiredService<Booking.Infrastructure.Pricing.IPricingServiceToken>().Get();
+        var token = _factory.Services.GetRequiredService<Booking.Infrastructure.Pricing.IPricingServiceToken>().GetToken();
         var jwt = new JsonWebToken(token);
         jwt.Audiences.ShouldBe(["pricing-api"]);
         jwt.Subject.ShouldBe("client:booking-api");
@@ -225,7 +225,7 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
         jwt.TryGetClaim("role", out _).ShouldBeFalse();
         jwt.TryGetClaim("guest_id", out _).ShouldBeFalse();
         (jwt.ValidTo - jwt.IssuedAt).ShouldBe(TimeSpan.FromMinutes(5));
-        _factory.Services.GetRequiredService<Booking.Infrastructure.Pricing.IPricingServiceToken>().Get().ShouldBe(token);
+        _factory.Services.GetRequiredService<Booking.Infrastructure.Pricing.IPricingServiceToken>().GetToken().ShouldBe(token);
 
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

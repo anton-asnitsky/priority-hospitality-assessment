@@ -83,10 +83,12 @@ internal sealed partial class StayProjectionHandler(IStayStore stays, IMemberTie
         switch (memberEvent)
         {
             case MemberTierChanged changed:
-                LogTierApplied(logger, changed.GuestId, changed.Change.StreamVersion, await tiers.ApplyAsync(changed.Change, cancellationToken));
+                var applied = await tiers.ApplyAsync(changed.Change, cancellationToken);
+                LogTierApplied(logger, changed.GuestId, changed.Change.StreamVersion, applied);
                 break;
             case MemberErased erased:
-                LogErased(logger, erased.GuestId, await tiers.EraseAsync(erased.GuestId, cancellationToken));
+                var erasedNow = await tiers.EraseAsync(erased.GuestId, cancellationToken);
+                LogErased(logger, erased.GuestId, erasedNow);
                 break;
             default:
                 throw new PermanentMessageException("unknown_event_type", "This consumer does not handle the event type.", null);

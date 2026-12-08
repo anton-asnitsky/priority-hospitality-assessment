@@ -96,7 +96,7 @@ public sealed class PricingMetrics
 public interface IPricingServiceToken
 {
     /// <summary>A valid bearer token (cached until shortly before it expires).</summary>
-    string Get();
+    string GetToken();
 }
 
 /// <summary>A response that parsed but is not a quote for the asked stay (ADR 0008: treated as a failure).</summary>
@@ -138,7 +138,7 @@ public sealed class PricingServiceClient(
                 if (member is { } guest)
                 {
                     request.QueryParameters.GuestId = guest;
-                    request.Headers.Add("Authorization", $"Bearer {token!.Get()}");
+                    request.Headers.Add("Authorization", $"Bearer {token!.GetToken()}");
                 }
             },
             cancellationToken);
