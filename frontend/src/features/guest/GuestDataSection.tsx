@@ -5,6 +5,7 @@ import { eraseGuest, exportGuestData } from '../../api/generated/guests/guests.t
 import { isApiError, type ApiError } from '../../api/problem.ts';
 import { errorMessage } from '../../shared/lib/errors.ts';
 import { useAuth } from '../auth/session.ts';
+import { useOnline } from '../../pwa/online.ts';
 import styles from './GuestDataSection.module.css';
 
 /** The word the API wants in the body of `DELETE /api/guests/{id}` (ADR 0015). */
@@ -17,6 +18,7 @@ export const ERASE_CONFIRMATION = 'ERASE';
 export function GuestDataSection({ guestId }: { readonly guestId: string }) {
   const { t } = useTranslation('guest');
   const { signOut } = useAuth();
+  const online = useOnline();
   const headingId = useId();
   const confirmId = useId();
   const [downloading, setDownloading] = useState(false);
@@ -80,9 +82,10 @@ export function GuestDataSection({ guestId }: { readonly guestId: string }) {
         />
       )}
       {eraseError && <Alert type="error" showIcon role="alert" title={eraseMessage(eraseError)} />}
+      {!online && <p className={styles.intro}>{t('offline.unavailable', { ns: 'common' })}</p>}
       <div className={styles.actions}>
         <Button
-          disabled={downloading}
+          disabled={downloading || !online}
           onClick={() => {
             void download();
           }}
@@ -91,6 +94,7 @@ export function GuestDataSection({ guestId }: { readonly guestId: string }) {
         </Button>
         <Button
           danger
+          disabled={!online}
           onClick={() => {
             setEraseError(null);
             setTyped('');

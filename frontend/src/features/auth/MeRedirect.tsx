@@ -1,8 +1,8 @@
 import { Navigate } from 'react-router';
-import { useAuth } from './session.ts';
+import { useViewer } from '../../pwa/context.ts';
 
-/** `/me` -> the signed-in guest's dashboard; Staff/Admin have no guest id and go to search. */
+/** `/me`: a guest's own history (also the owner of the saved bookings offline, F-67); anyone else goes to search. */
 export function MeRedirect() {
-  const { session } = useAuth();
-  return <Navigate to={session?.guestId ? `/guest/${session.guestId}` : '/search'} replace />;
+  const viewer = useViewer();
+  return <Navigate to={viewer?.guestId ? `/guest/${viewer.guestId}` : '/search'} replace />;
 }

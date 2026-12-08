@@ -65,6 +65,19 @@ server {
         return 200 "ok\n";
     }
 
+    # F-67 (T-29): the service worker and the web app manifest are revalidated on every request, so a fixed or
+    # withdrawn worker reaches every browser on its next navigation. The worker controls scope / only.
+    location ~ ^/(sw\.js|manifest\.webmanifest)$ {
+        # The base image's mime.types has no .webmanifest entry, and nosniff would leave it as octet-stream.
+        types {
+            text/javascript js;
+            application/manifest+json webmanifest;
+        }
+        try_files $uri =404;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.inc;
+    }
+
     # Hashed Vite assets never change.
     location /assets/ {
         try_files $uri =404;

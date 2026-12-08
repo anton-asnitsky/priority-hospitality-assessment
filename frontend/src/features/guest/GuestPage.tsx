@@ -15,6 +15,9 @@ import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useRealtime } from '../../realtime/context.ts';
 import { LiveStatus } from '../../realtime/LiveStatus.tsx';
 import { useAuth } from '../auth/session.ts';
+import { useViewer } from '../../pwa/context.ts';
+import { useOnline } from '../../pwa/online.ts';
+import { OfflineUnavailable, SavedAt } from '../../pwa/OfflineNotes.tsx';
 import { GuestDataSection } from './GuestDataSection.tsx';
 import styles from './GuestPage.module.css';
 import { groupHistory, type HistoryGroup } from './history.ts';
@@ -35,6 +38,8 @@ export function GuestPage() {
   const validId = isUuid(id);
   const { t } = useTranslation('guest');
   const { session } = useAuth();
+  const viewer = useViewer();
+  const online = useOnline();
   const navigate = useNavigate();
   const today = useMemo(() => hotelToday(), []);
   const [tab, setTab] = useState<HistoryGroup>('upcoming');
@@ -64,14 +69,16 @@ export function GuestPage() {
   if (!validId || query.error?.status === 404) return <GuestProblem kind="notFound" />;
   if (query.error?.status === 403) return <GuestProblem kind="forbidden" />;
 
-  const ownName = session?.guestId === id ? session.username : null;
-  // F-62: only on the guest's own page; an Admin uses the API (ADR 0015).
-  const dataSection = ownName ? <GuestDataSection guestId={id} /> : null;
+  // F-67: offline without a session, the owner of the saved bookings (read-only).
+  const ownName = viewer?.guestId === id ? viewer.username : null;
+  // F-62: only on the guest's own page and with a session; an Admin uses the API (ADR 0015).
+  const dataSection = ownName && session ? <GuestDataSection guestId={id} /> : null;
   const header = (
     <header className={styles.header}>
       <h1 className={styles.title}>{ownName ? t('titleOwn', { username: ownName }) : t('titleStaff')}</h1>
       <p className={styles.subtitle}>{ownName ? t('subtitle') : t('subtitleStaff', { id })}</p>
       <LiveStatus />
+      <SavedAt updatedAt={query.dataUpdatedAt} />
       <p aria-live="polite" className={styles.notice}>
         {liveNotice}
       </p>
@@ -90,6 +97,16 @@ export function GuestPage() {
           description={t('supportId', { ns: 'common', id: query.error.correlationId })}
           action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>}
         />
+      </div>
+    );
+  }
+
+  if (!query.data && !online) {
+    // F-67: offline and not saved on this device.
+    return (
+      <div className={styles.page}>
+        {header}
+        <OfflineUnavailable />
       </div>
     );
   }
@@ -152,7 +169,7 @@ export function GuestPage() {
       {query.hasNextPage && (
         <div className={styles.more}>
           <p aria-live="polite">{t('shown', { shown: bookings.length, total })}</p>
-          <Button loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+          <Button loading={query.isFetchingNextPage} disabled={!online} onClick={() => void query.fetchNextPage()}>
             {t('loadMore')}
           </Button>
         </div>

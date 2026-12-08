@@ -1,0 +1,17 @@
+/* F-67: offline and update notices. Logical properties only (RTL, F-60). */
+.banner {
+  margin-block-end: 16px;
+}
+
+.line {
+  margin: 0;
+}
+
+.savedAt {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.unavailable {
+  margin-block: 32px;
+}

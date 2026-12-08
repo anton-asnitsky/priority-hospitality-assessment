@@ -10,6 +10,7 @@ import { FormField } from '../../shared/ui/FormField.tsx';
 import styles from './LoginPage.module.css';
 import { safeReturnTo, useAuth } from './session.ts';
 import { useRevalidateOnLanguageChange } from '../../shared/forms/useRevalidateOnLanguageChange.ts';
+import { useOnline } from '../../pwa/online.ts';
 
 const DEMO_USERS = ['guest1', 'guest2', 'staff', 'admin'] as const;
 
@@ -23,6 +24,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const returnTo = safeReturnTo(params.get('returnTo'));
   const issueToken = useIssueToken();
+  const online = useOnline();
 
   const schema = z.object({
     username: z.string().check(z.trim(), z.minLength(1, t('required.username'))),
@@ -53,6 +55,14 @@ export function LoginPage() {
   return (
     <Card className={styles.card}>
       <Typography.Title level={1}>{t('title')}</Typography.Title>
+      {!online && (
+        <Alert
+          type="warning"
+          showIcon
+          title={t('offline.signInUnavailable', { ns: 'common' })}
+          className={styles.alert}
+        />
+      )}
       {endReason === 'expired' && <Alert type="info" showIcon title={t('sessionEnded')} className={styles.alert} />}
       {issueToken.isError && !issueToken.error.isTransient && (
         <Alert type="error" showIcon title={errorMessage(issueToken.error)} className={styles.alert} role="alert" />
@@ -74,7 +84,7 @@ export function LoginPage() {
           label={t('password')}
           render={(field, aria) => <Input.Password {...field} {...aria} autoComplete="current-password" />}
         />
-        <Button type="primary" htmlType="submit" block loading={issueToken.isPending}>
+        <Button type="primary" htmlType="submit" block loading={issueToken.isPending} disabled={!online}>
           {t('submit')}
         </Button>
       </Form>

@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { onlineManager } from '@tanstack/react-query';
 import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { setAccessToken } from '../api/session.ts';
@@ -50,6 +51,8 @@ afterEach(() => {
   server.resetHandlers();
   setAccessToken(null);
   fakeHub.reset();
+  // F-67: tests that go offline come back online for the next one.
+  onlineManager.setOnline(true);
 });
 
 afterAll(() => {
