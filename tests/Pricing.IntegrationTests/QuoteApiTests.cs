@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Pricing.IntegrationTests;
 
@@ -135,9 +136,20 @@ public sealed class QuoteApiTests(PricingFixture fixture)
     [InlineData("BookingApi:ClientSecret", "dev-only-pricing-client")]
     public void Invalid_settings_stop_startup(string key, string value)
     {
-        using var factory = new PricingApiFactory(fixture, settings: new Dictionary<string, string> { [key] = value });
+        using var factory = new PricingApiFactory(fixture, settings: new Dictionary<string, string> { [key] = value }, startHost: false);
 
-        Should.Throw<Microsoft.Extensions.Options.OptionsValidationException>(() => factory.CreateClient());
+        // The host is built but never started, so nothing races its disposal: the checks that run at start-up
+        // (ValidateOnStart) are run here directly, and a check in the composition root throws while building.
+        Should.Throw<Microsoft.Extensions.Options.OptionsValidationException>(
+            () => factory.Services.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate());
+    }
+
+    [Fact]
+    public void Valid_settings_pass_the_start_up_checks()
+    {
+        using var factory = new PricingApiFactory(fixture, startHost: false);
+
+        Should.NotThrow(() => factory.Services.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate());
     }
 
     internal static Uri Quote(string query) => new($"/api/prices/quote?{query}", UriKind.Relative);
