@@ -21,6 +21,7 @@ public sealed class GatewayFactory(FakeUpstream upstream, IReadOnlyDictionary<st
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseEnvironment("Production");
         builder.UseSetting("ReverseProxy:Clusters:booking:Destinations:booking-api:Address", upstream.Address);
+        builder.UseSetting("ReverseProxy:Clusters:booking-realtime:Destinations:booking-api:Address", upstream.Address);
         builder.UseSetting("ReverseProxy:Clusters:frontend:Destinations:frontend:Address", upstream.Address);
         builder.UseSetting("ReverseProxy:Clusters:pricing:Destinations:pricing-api:Address", upstream.Address);
         // The fake upstream has no /health/ready for the active probe.

@@ -35,5 +35,9 @@
   "forbidden": {
     "title": "Not your bookings",
     "body": "You can only see your own bookings."
+  },
+  "live": {
+    "updated": "The booking for room {{number}} was updated elsewhere. The list shows the latest details.",
+    "cancelled": "The booking for room {{number}} was cancelled elsewhere."
   }
 }

@@ -1,9 +1,16 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll } from 'vitest';
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { setAccessToken } from '../api/session.ts';
 import '../i18n/index.ts';
+import { fakeHub } from './fakeHub.ts';
 import { server } from './server.ts';
+
+// F-66: no WebSocket in jsdom; every test gets the fake hub (src/realtime/connection.test.ts tests the real module).
+vi.mock('../realtime/connection.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../realtime/connection.ts')>()),
+  connectBookingsHub: (...args: Parameters<typeof fakeHub.connect>) => fakeHub.connect(...args),
+}));
 
 // AntD's responsive helpers read matchMedia, which jsdom does not implement.
 Object.defineProperty(window, 'matchMedia', {
@@ -42,6 +49,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   setAccessToken(null);
+  fakeHub.reset();
 });
 
 afterAll(() => {

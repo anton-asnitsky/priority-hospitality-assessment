@@ -101,6 +101,38 @@ public sealed class GatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_hub_takes_its_token_from_the_query_string_and_reaches_booking_api()
+    {
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+        var token = _upstream.Token(role: "Guest");
+
+        using var anonymous = await client.PostAsync(new Uri("/hubs/bookings/negotiate?negotiateVersion=1", UriKind.Relative), null, Ct);
+        using var forged = await client.PostAsync(
+            new Uri($"/hubs/bookings/negotiate?negotiateVersion=1&access_token={_upstream.Token(key: FakeUpstream.NewKey())}", UriKind.Relative), null, Ct);
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        forged.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _upstream.Received.ShouldBeEmpty();
+
+        // F-66: a browser WebSocket cannot send headers, so the token rides in the query string, on /hubs/* only.
+        using var negotiate = await client.PostAsync(new Uri($"/hubs/bookings/negotiate?negotiateVersion=1&access_token={token}", UriKind.Relative), null, Ct);
+        negotiate.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _upstream.Received.Single().PathAndQuery.ShouldBe($"/hubs/bookings/negotiate?negotiateVersion=1&access_token={token}");
+    }
+
+    [Fact]
+    public async Task The_api_never_takes_a_token_from_the_query_string()
+    {
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri($"/api/audit-log?access_token={_upstream.Token(role: "Admin")}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _upstream.Received.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_new_signing_key_is_picked_up_from_the_jwks()
     {
         using var factory = new GatewayFactory(_upstream);
