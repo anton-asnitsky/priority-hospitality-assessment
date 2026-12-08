@@ -34,7 +34,13 @@ internal sealed partial class SigningKeyCache(
             return;
         }
 
-        await _gate.WaitAsync(cancellationToken);
+        // pricing-api (F-71 security review): a request never queues behind a running fetch; it validates against the
+        // keys it has (booking-api's JWKS down must not stall member quotes for the fetch timeout each).
+        if (!await _gate.WaitAsync(0, cancellationToken))
+        {
+            return;
+        }
+
         try
         {
             if (NeedsFetch(kid))

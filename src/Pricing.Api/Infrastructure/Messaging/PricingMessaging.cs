@@ -24,9 +24,16 @@ public static class PricingTopology
         new($"{Consumer}.{LoyaltyEvents.TierChangedRoutingKey}", LoyaltyEvents.Exchange, LoyaltyEvents.TierChangedRoutingKey),
     ];
 
-    /// <summary>The queues of the <c>MemberTiers</c> projection; every other queue feeds occupancy.</summary>
-    public static bool IsMemberQueue(string queue) =>
-        queue is $"{Consumer}.{BookingEvents.GuestErasedRoutingKey}" or $"{Consumer}.{LoyaltyEvents.TierChangedRoutingKey}";
+    /// <summary>
+    /// The one event type a <c>MemberTiers</c> queue takes, or null for an occupancy queue. A tier change arriving on the
+    /// erasure queue (or the reverse) is refused, so only loyalty's exchange can move a tier.
+    /// </summary>
+    public static string? MemberEventType(string queue) => queue switch
+    {
+        $"{Consumer}.{LoyaltyEvents.TierChangedRoutingKey}" => LoyaltyEvents.TierChanged,
+        $"{Consumer}.{BookingEvents.GuestErasedRoutingKey}" => BookingEvents.GuestErased,
+        _ => null,
+    };
 
     public static ConsumerTopology Create(IReadOnlyList<DelayTier>? delayTiers = null) => new(Consumer, Queues, delayTiers);
 }
@@ -40,9 +47,9 @@ internal sealed partial class StayProjectionHandler(IStayStore stays, IMemberTie
     public async Task HandleAsync(ReceivedMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (PricingTopology.IsMemberQueue(message.Queue))
+        if (PricingTopology.MemberEventType(message.Queue) is { } expectedType)
         {
-            await HandleMemberAsync(message, cancellationToken);
+            await HandleMemberAsync(message, expectedType, cancellationToken);
             return;
         }
 
@@ -60,12 +67,12 @@ internal sealed partial class StayProjectionHandler(IStayStore stays, IMemberTie
         LogApplied(logger, change.BookingId, change.StreamVersion, applied);
     }
 
-    private async Task HandleMemberAsync(ReceivedMessage message, CancellationToken cancellationToken)
+    private async Task HandleMemberAsync(ReceivedMessage message, string expectedType, CancellationToken cancellationToken)
     {
         MemberEvent memberEvent;
         try
         {
-            memberEvent = MemberEventReader.Read(message.Body);
+            memberEvent = MemberEventReader.Read(message.Body, expectedType);
         }
         catch (UnprocessableEventException ex)
         {

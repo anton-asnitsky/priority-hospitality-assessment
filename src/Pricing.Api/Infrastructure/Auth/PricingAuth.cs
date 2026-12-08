@@ -18,9 +18,6 @@ public sealed class JwtValidationOptions
     [Required]
     public string Issuer { get; set; } = string.Empty;
 
-    /// <summary><c>aud</c> of the service token booking-api signs for its quotes (ADR 0014 section 6: <c>aud=pricing-api</c>).</summary>
-    [Required]
-    public string ServiceAudience { get; set; } = PricingAuth.ServiceAudience;
 
     /// <summary>Internal URL of booking-api's <c>/.well-known/jwks.json</c> (never routed publicly); empty = no tokens.</summary>
     [Url]
@@ -42,8 +39,10 @@ public sealed class JwtValidationOptions
 /// </summary>
 public static class PricingAuth
 {
+    /// <summary><c>aud</c> of booking-api's token for pricing-api (ADR 0014 section 6); fixed, never the user audience.</summary>
     public const string ServiceAudience = "pricing-api";
     public const string MemberPriceScope = "prices.member";
+    public const string BookingApiClient = "booking-api";
     public const string ScopeClaim = "scope";
     public const string ClientIdClaim = "client_id";
 
@@ -65,7 +64,7 @@ public static class PricingAuth
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidIssuer = jwt.Issuer,
-                    ValidAudience = jwt.ServiceAudience,
+                    ValidAudience = ServiceAudience,
                     ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
                     ValidTypes = ["JWT"],
                     IssuerSigningKeyResolver = (_, _, _, _) => keys.Keys,
@@ -99,16 +98,18 @@ public static class PricingAuth
         return services;
     }
 
-    /// <summary>True when <paramref name="user"/> (a validated token, or anonymous) may be quoted a member price.</summary>
-    public static bool MayPriceFor(ClaimsPrincipal user, Guid guestId, JwtValidationOptions options)
+    /// <summary>
+    /// True when <paramref name="user"/> (a validated token, or anonymous) is booking-api asking for a member price:
+    /// audience <c>pricing-api</c>, client and subject booking-api, scope <c>prices.member</c>.
+    /// </summary>
+    public static bool MayPriceFor(ClaimsPrincipal user, Guid guestId)
     {
         ArgumentNullException.ThrowIfNull(user);
-        ArgumentNullException.ThrowIfNull(options);
         return user.Identity?.IsAuthenticated == true
             && guestId != Guid.Empty
-            && user.FindAll("aud").Select(c => c.Value).ToList() is [var audience]
-            && audience == options.ServiceAudience
-            && user.FindAll(ClientIdClaim).Count() == 1
+            && user.FindAll("aud").Select(c => c.Value).ToList() is [ServiceAudience]
+            && user.FindAll(ClientIdClaim).Select(c => c.Value).ToList() is [BookingApiClient]
+            && user.FindAll("sub").Select(c => c.Value).ToList() is [$"client:{BookingApiClient}"]
             && user.FindAll(ScopeClaim).SelectMany(c => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 .Contains(MemberPriceScope, StringComparer.Ordinal);
     }

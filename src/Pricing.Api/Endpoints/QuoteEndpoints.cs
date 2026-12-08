@@ -99,7 +99,7 @@ public static class QuoteEndpoints
 
     internal static async Task<Results<Ok<QuoteResponse>, ProblemHttpResult>> GetQuoteAsync(
         string? hotelId, string? roomType, string? checkin, string? checkout, string? guestId, GetQuote getQuote,
-        IOptions<JwtValidationOptions> jwt, HttpContext http, CancellationToken cancellationToken)
+        HttpContext http, CancellationToken cancellationToken)
     {
         var formatErrors = new Dictionary<string, (string Message, string Code)>(StringComparer.Ordinal);
         var parsedHotel = Parse(hotelId, "hotelId", "Hotel id must be a whole number.", formatErrors,
@@ -121,7 +121,7 @@ public static class QuoteEndpoints
                 throw new QuoteValidationException(formatErrors);
             }
 
-            var member = parsedGuest is { } id && PricingAuth.MayPriceFor(http.User, id, jwt.Value) ? id : (Guid?)null;
+            var member = parsedGuest is { } id && PricingAuth.MayPriceFor(http.User, id) ? id : (Guid?)null;
             var quote = await getQuote.HandleAsync(new QuoteRequest(parsedHotel, roomType, parsedCheckIn, parsedCheckOut, member), cancellationToken);
             return TypedResults.Ok(QuoteResponse.From(quote));
         }

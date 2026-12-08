@@ -59,7 +59,7 @@ public class MemberTierTests
     [Fact]
     public void A_tier_change_is_read_from_loyalty_events()
     {
-        var read = MemberEventReader.Read(TierChanged(GuestId, "Gold", version: 4));
+        var read = MemberEventReader.Read(TierChanged(GuestId, "Gold", version: 4), "LoyaltyTierChanged");
 
         read.ShouldBe(new MemberTierChanged(new TierChange(GuestId, "Gold", 4)));
     }
@@ -67,13 +67,13 @@ public class MemberTierTests
     [Fact]
     public void A_demotion_to_no_tier_is_read_as_null()
     {
-        MemberEventReader.Read(TierChanged(GuestId, null, version: 7)).ShouldBe(new MemberTierChanged(new TierChange(GuestId, null, 7)));
+        MemberEventReader.Read(TierChanged(GuestId, null, version: 7), "LoyaltyTierChanged").ShouldBe(new MemberTierChanged(new TierChange(GuestId, null, 7)));
     }
 
     [Fact]
     public void A_guest_erasure_is_read_from_booking_events()
     {
-        MemberEventReader.Read(Erased(GuestId)).ShouldBe(new MemberErased(GuestId));
+        MemberEventReader.Read(Erased(GuestId), "GuestErased").ShouldBe(new MemberErased(GuestId));
     }
 
     [Theory]
@@ -81,7 +81,7 @@ public class MemberTierTests
     [InlineData("member-0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d")]
     public void A_tier_change_on_another_members_stream_is_refused(string streamId)
     {
-        var error = Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(TierChanged(GuestId, "Gold", 1, streamId: streamId)));
+        var error = Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(TierChanged(GuestId, "Gold", 1, streamId: streamId), "LoyaltyTierChanged"));
 
         error.Reason.ShouldBe("schema_invalid");
     }
@@ -94,7 +94,7 @@ public class MemberTierTests
     {
         var body = Envelope(eventType, producer, LoyaltyStream(GuestId), 1, new { guestId = GuestId });
 
-        Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(body)).Reason.ShouldBe(reason);
+        Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(body, eventType)).Reason.ShouldBe(reason);
     }
 
     [Theory]
@@ -103,7 +103,20 @@ public class MemberTierTests
     [InlineData("""{"eventId":"0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d","eventType":"LoyaltyTierChanged","version":1,"occurredAt":"2027-01-01T00:00:00Z","correlationId":"c","producer":"loyalty","streamId":"member-0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3","streamVersion":1,"data":"Gold"}""")]
     public void Malformed_member_events_are_schema_invalid(string json)
     {
-        Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(Encoding.UTF8.GetBytes(json))).Reason.ShouldBe("schema_invalid");
+        Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(Encoding.UTF8.GetBytes(json), "LoyaltyTierChanged")).Reason.ShouldBe("schema_invalid");
+    }
+
+    [Fact]
+    public void Each_queue_takes_only_its_own_event_type()
+    {
+        // A tier change on the erasure queue (bound to booking.events) or an erasure on the tier queue is refused.
+        Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(TierChanged(GuestId, "Gold", 1), "GuestErased"))
+            .Reason.ShouldBe("unknown_event_type");
+        Should.Throw<UnprocessableEventException>(() => MemberEventReader.Read(Erased(GuestId), "LoyaltyTierChanged"))
+            .Reason.ShouldBe("unknown_event_type");
+        Pricing.Api.Infrastructure.Messaging.PricingTopology.MemberEventType("pricing.loyalty-tier-changed.v1").ShouldBe("LoyaltyTierChanged");
+        Pricing.Api.Infrastructure.Messaging.PricingTopology.MemberEventType("pricing.guest-erased.v1").ShouldBe("GuestErased");
+        Pricing.Api.Infrastructure.Messaging.PricingTopology.MemberEventType("pricing.booking-created.v1").ShouldBeNull();
     }
 
     private static string LoyaltyStream(Guid guestId) => $"member-{guestId}";

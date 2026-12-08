@@ -62,7 +62,8 @@ public sealed class PricingDbContext(DbContextOptions<PricingDbContext> options)
             entity.ToTable("MemberTiers", table =>
             {
                 table.HasCheckConstraint("CK_MemberTiers_Tier", "\"Tier\" IS NULL OR \"Tier\" IN ('Silver', 'Gold', 'Platinum')");
-                table.HasCheckConstraint("CK_MemberTiers_StreamVersion", "\"StreamVersion\" >= 0");
+                // Version 0 only for a tombstone written before any tier event.
+                table.HasCheckConstraint("CK_MemberTiers_StreamVersion", "\"StreamVersion\" >= 1 OR (\"Erased\" AND \"StreamVersion\" = 0)");
                 // A tombstone holds no tier (GuestErased).
                 table.HasCheckConstraint("CK_MemberTiers_Erased", "NOT \"Erased\" OR \"Tier\" IS NULL");
             });

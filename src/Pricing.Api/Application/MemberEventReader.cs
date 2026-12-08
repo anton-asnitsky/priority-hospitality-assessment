@@ -12,15 +12,18 @@ public sealed record MemberErased(Guid GuestId) : MemberEvent(GuestId);
 
 /// <summary>
 /// Reads <c>LoyaltyTierChanged</c> (producer <c>loyalty</c>, stream <c>member-{guestId}</c>) and <c>GuestErased</c>
-/// (producer <c>booking</c>, stream <c>guest-{guestId}</c>) for the <c>MemberTiers</c> projection (F-71). The stream must
-/// belong to the guest in the data, so one member's event cannot move another's tier. Anything malformed is permanent
+/// (producer <c>booking</c>, stream <c>guest-{guestId}</c>) for the <c>MemberTiers</c> projection (F-71). Each queue
+/// accepts only its own event type (<paramref name="expectedType"/>), so a publisher on one exchange cannot forge the
+/// other's events, and the stream must belong to the guest in the data. Anything malformed is permanent
 /// (<c>schema_invalid</c>, <c>unknown_event_type</c>) and goes to the dead-letter queue without retries.
 /// </summary>
 public static class MemberEventReader
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { RespectNullableAnnotations = true };
 
-    public static MemberEvent Read(ReadOnlyMemory<byte> body)
+    /// <param name="body">The delivery body.</param>
+    /// <param name="expectedType"><c>LoyaltyTierChanged</c> or <c>GuestErased</c>: the one type the delivering queue is bound to.</param>
+    public static MemberEvent Read(ReadOnlyMemory<byte> body, string expectedType)
     {
         EventEnvelope envelope;
         try
@@ -35,6 +38,11 @@ public static class MemberEventReader
         if (envelope.EventId == Guid.Empty || envelope.Version != 1 || envelope.StreamVersion < 1)
         {
             throw new UnprocessableEventException("schema_invalid", "The envelope is not an event of version 1.");
+        }
+
+        if (envelope.EventType != expectedType)
+        {
+            throw new UnprocessableEventException("unknown_event_type", "This queue does not take the event type.");
         }
 
         try
