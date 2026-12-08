@@ -8,8 +8,33 @@ using FluentValidation;
 
 namespace Booking.Application.Rooms;
 
-/// <summary>F-12: rooms free for every night of <c>[CheckIn, CheckOut)</c> in the Grand Hotel.</summary>
-public sealed record SearchAvailability(DateOnly CheckIn, DateOnly CheckOut) : IStayDates;
+/// <summary>
+/// F-12: rooms free for every night of <c>[CheckIn, CheckOut)</c> in the Grand Hotel, optionally narrowed by
+/// <see cref="Filter"/> (F-61).
+/// </summary>
+public sealed record SearchAvailability(DateOnly CheckIn, DateOnly CheckOut, RoomFilter? Filter = null) : IStayDates;
+
+/// <summary>
+/// F-61 (B-12): optional search filters. <see cref="RoomTypes"/> empty means every type; the price bounds apply to
+/// the nightly rate shown on each room (inclusive), in the result's currency.
+/// </summary>
+public sealed record RoomFilter(IReadOnlySet<RoomType> RoomTypes, decimal? MinPrice, decimal? MaxPrice)
+{
+    /// <summary>Upper bound accepted for either price (contract <c>maximum</c>).</summary>
+    public const decimal MaxPriceValue = 100_000m;
+
+    public static RoomFilter None { get; } = new(new HashSet<RoomType>(), null, null);
+
+    public bool IsEmpty => RoomTypes.Count == 0 && MinPrice is null && MaxPrice is null;
+
+    public bool Matches(AvailableRoom room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        return (RoomTypes.Count == 0 || RoomTypes.Contains(room.RoomType))
+            && (MinPrice is not { } min || room.NightlyRate >= min)
+            && (MaxPrice is not { } max || room.NightlyRate <= max);
+    }
+}
 
 /// <summary>OpenAPI <c>AvailabilityResponse</c>.</summary>
 public sealed record AvailabilityResult(DateOnly CheckIn, DateOnly CheckOut, int Nights, string Currency, IReadOnlyList<AvailableRoom> Rooms);
@@ -19,7 +44,24 @@ public sealed record AvailableRoom(int RoomId, string RoomNumber, RoomType RoomT
 
 internal sealed class SearchAvailabilityValidator : AbstractValidator<SearchAvailability>
 {
-    public SearchAvailabilityValidator(IHotelClock clock) => Include(new StayDatesValidator<SearchAvailability>(clock));
+    public SearchAvailabilityValidator(IHotelClock clock)
+    {
+        Include(new StayDatesValidator<SearchAvailability>(clock));
+
+        When(q => q.Filter is not null, () =>
+        {
+            RuleFor(q => q.Filter!.RoomTypes).Must(types => types.All(Enum.IsDefined)).OverridePropertyName("roomType")
+                .WithErrorCode("invalid_value").WithMessage("Unknown room type.");
+            RuleFor(q => q.Filter!.MinPrice).InclusiveBetween(0m, RoomFilter.MaxPriceValue).OverridePropertyName("minPrice")
+                .WithErrorCode("invalid_value").WithMessage($"Use a price from 0 to {RoomFilter.MaxPriceValue:0}.");
+            RuleFor(q => q.Filter!.MaxPrice).InclusiveBetween(0m, RoomFilter.MaxPriceValue).OverridePropertyName("maxPrice")
+                .WithErrorCode("invalid_value").WithMessage($"Use a price from 0 to {RoomFilter.MaxPriceValue:0}.")
+                .DependentRules(() => RuleFor(q => q.Filter!.MaxPrice)
+                    .Must((q, max) => q.Filter!.MinPrice is not { } min || max is not { } value || value >= min)
+                    .OverridePropertyName("maxPrice")
+                    .WithErrorCode("invalid_value").WithMessage("The highest price must not be below the lowest."));
+        });
+    }
 }
 
 internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability, IPricingProvider pricing, IAvailabilityCache cache)
@@ -37,12 +79,15 @@ internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability,
             return Result.Failure<AvailabilityResult>(ValidationError.For("checkOut", stay.Error));
         }
 
+        // The cache holds the unfiltered result of a stay (ADR 0013); filters narrow it in memory, so every filter
+        // combination shares one entry and one invalidation (F-61). A hotel has tens of rooms, not thousands.
         var result = await cache.GetOrCreateAsync(
             Room.DefaultHotelId,
             stay.Value,
             token => SearchAsync(query, stay.Value, token),
             cancellationToken);
-        return Result.Success(result);
+        var filter = query.Filter ?? RoomFilter.None;
+        return Result.Success(filter.IsEmpty ? result : result with { Rooms = [.. result.Rooms.Where(filter.Matches)] });
     }
 
     private async ValueTask<AvailabilityResult> SearchAsync(SearchAvailability query, StayPeriod stay, CancellationToken cancellationToken)
