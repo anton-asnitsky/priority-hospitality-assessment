@@ -1,0 +1,168 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Analytics.IntegrationTests;
+
+/// <summary>
+/// ADR 0014 section 3, row "Analytics (F-68)", end to end through the real token validation: no token 401, a forged,
+/// expired or wrong-audience token 401, Guest 403, Staff only their hotel, Admin every hotel. Also the parameter
+/// checks, <c>no-store</c> and anonymous probes.
+/// </summary>
+[Collection(AnalyticsTestGroup.Name)]
+public sealed class AccessTests(AnalyticsFixture fixture) : IAsyncLifetime
+{
+    private const string Range = "from=2027-03-01&to=2027-03-07";
+    private readonly AnalyticsApiFactory _api = new(fixture);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+    public async ValueTask DisposeAsync() => await _api.DisposeAsync();
+
+    public static TheoryData<string> Reports() => new()
+    {
+        $"/api/analytics/occupancy?{Range}",
+        $"/api/analytics/bookings/trend?{Range}",
+        $"/api/analytics/revenue?{Range}",
+    };
+
+    [Theory]
+    [MemberData(nameof(Reports))]
+    public async Task Without_a_token_every_report_is_401(string url)
+    {
+        using var client = _api.CreateClient();
+
+        (await client.GetAsync(new Uri(url, UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [MemberData(nameof(Reports))]
+    public async Task Guests_get_403(string url)
+    {
+        using var client = _api.CreateClient().Authorize(TestTokens.Guest());
+
+        (await client.GetAsync(new Uri(url, UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [MemberData(nameof(Reports))]
+    public async Task Staff_read_their_hotel_with_no_store(string url)
+    {
+        using var client = _api.CreateClient().Authorize(TestTokens.Staff());
+
+        var response = await client.GetAsync(new Uri(url, UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("/api/analytics/occupancy?hotelId=2&" + Range)]
+    [InlineData("/api/analytics/bookings/trend?hotelId=2&" + Range)]
+    [InlineData("/api/analytics/revenue?hotelId=2&" + Range)]
+    public async Task Staff_of_one_hotel_cannot_read_another(string url)
+    {
+        using var client = _api.CreateClient().Authorize(TestTokens.Staff());
+
+        var response = await client.GetAsync(new Uri(url, UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("forbidden");
+    }
+
+    [Fact]
+    public async Task Staff_with_hotel_ids_read_exactly_those_hotels()
+    {
+        using var client = _api.CreateClient().Authorize(TestTokens.Staff(2));
+
+        (await client.GetAsync(new Uri($"/api/analytics/occupancy?hotelId=2&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync(new Uri($"/api/analytics/occupancy?hotelId=1&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Admin_reads_any_hotel()
+    {
+        using var client = _api.CreateClient().Authorize(TestTokens.Admin());
+
+        (await client.GetAsync(new Uri($"/api/analytics/revenue?hotelId=7&{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    public static TheoryData<string> BadTokens() => new()
+    {
+        TestTokens.Create("Admin", otherKey: true),
+        TestTokens.Create("Admin", audience: "booking-internal"),
+        TestTokens.Create("Admin", issuer: "someone-else"),
+        TestTokens.Create("Admin", lifetime: TimeSpan.FromMinutes(-5)),
+        "not-a-jwt",
+    };
+
+    [Theory]
+    [MemberData(nameof(BadTokens))]
+    public async Task Forged_expired_or_foreign_tokens_are_401(string token)
+    {
+        using var client = _api.CreateClient().Authorize(token);
+
+        (await client.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Identity_headers_from_outside_are_ignored()
+    {
+        using var client = _api.CreateClient();
+        client.DefaultRequestHeaders.Add("X-User-Role", "Admin");
+        client.DefaultRequestHeaders.Add("X-User-Id", Guid.NewGuid().ToString());
+
+        (await client.GetAsync(new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData("/api/analytics/occupancy?to=2027-03-07", "from", "required")]
+    [InlineData("/api/analytics/occupancy?from=2027-3-1&to=2027-03-07", "from", "invalid_format")]
+    [InlineData("/api/analytics/occupancy?from=2027-03-07&to=2027-03-01", "to", "range_invalid")]
+    [InlineData("/api/analytics/occupancy?from=2027-01-01&to=2028-01-02", "to", "range_too_long")]
+    [InlineData("/api/analytics/occupancy?hotelId=x&" + Range, "hotelId", "invalid_format")]
+    [InlineData("/api/analytics/occupancy?hotelId=0&" + Range, "hotelId", "invalid_value")]
+    [InlineData("/api/analytics/bookings/trend?interval=week&" + Range, "interval", "invalid_value")]
+    [InlineData("/api/analytics/revenue?groupBy=guest&" + Range, "groupBy", "invalid_value")]
+    public async Task Bad_parameters_are_400_with_a_stable_code(string url, string parameter, string code)
+    {
+        using var client = _api.CreateClient().Authorize(TestTokens.Admin());
+
+        var response = await client.GetAsync(new Uri(url, UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe("validation_failed");
+        problem.GetProperty("errorCodes").GetProperty(parameter)[0].GetString().ShouldBe(code);
+    }
+
+    [Fact]
+    public async Task Probes_need_no_token()
+    {
+        using var client = _api.CreateClient();
+
+        (await client.GetAsync(new Uri("/health/live", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync(new Uri("/health/ready", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Each_user_is_rate_limited()
+    {
+        await using var api = new AnalyticsApiFactory(fixture, settings: new Dictionary<string, string> { ["RateLimiting:Analytics:PermitLimit"] = "2" });
+        using var limited = api.CreateClient().Authorize(TestTokens.Admin());
+        using var other = api.CreateClient().Authorize(TestTokens.Admin());
+        var url = new Uri($"/api/analytics/occupancy?{Range}", UriKind.Relative);
+
+        for (var i = 0; i < 2; i++)
+        {
+            (await limited.GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var rejected = await limited.GetAsync(url, Ct);
+        rejected.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        rejected.Headers.RetryAfter.ShouldNotBeNull();
+        (await other.GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+}

@@ -91,4 +91,26 @@ for pair in "pricing_app:$PRICING_APP_PASSWORD:booking" "pricing_app:$PRICING_AP
   echo "ok   - $role cannot connect to database $other_db"
 done
 
+# F-68: database `analytics` (db/init/04-create-analytics-database.sh), isolated from the others both ways.
+ANALYTICS_MIGRATOR_PASSWORD="${ANALYTICS_MIGRATOR_PASSWORD:-dev-only-analytics-migrator}"
+ANALYTICS_APP_PASSWORD="${ANALYTICS_DB_PASSWORD:-dev-only-analytics}"
+expect "analytics_migrator owns database analytics and schema public" "analytics_migrator|analytics_migrator" \
+  "$(as_role analytics_migrator "$ANALYTICS_MIGRATOR_PASSWORD" analytics "select pg_get_userbyid(d.datdba), pg_get_userbyid(n.nspowner) from pg_database d, pg_namespace n where d.datname = 'analytics' and n.nspname = 'public'")"
+expect "analytics_app is not privileged and cannot create objects" "f|f|f|f" \
+  "$(as_role analytics_app "$ANALYTICS_APP_PASSWORD" analytics "select rolsuper, rolcreatedb, rolcreaterole, has_schema_privilege('public', 'CREATE') from pg_roles where rolname = current_user")"
+expect "database analytics is UTC (D-09)" "UTC" \
+  "$(as_role analytics_app "$ANALYTICS_APP_PASSWORD" analytics "select current_setting('TimeZone')")"
+for pair in "analytics_app:$ANALYTICS_APP_PASSWORD:booking" "analytics_app:$ANALYTICS_APP_PASSWORD:notification" \
+  "analytics_app:$ANALYTICS_APP_PASSWORD:pricing" "analytics_app:$ANALYTICS_APP_PASSWORD:postgres" \
+  "analytics_migrator:$ANALYTICS_MIGRATOR_PASSWORD:booking" "analytics_migrator:$ANALYTICS_MIGRATOR_PASSWORD:postgres" \
+  "booking_app:$APP_PASSWORD:analytics" "notification_app:$NOTIFICATION_APP_PASSWORD:analytics" \
+  "pricing_app:$PRICING_APP_PASSWORD:analytics"; do
+  role=${pair%%:*}; rest=${pair#*:}; password=${rest%%:*}; other_db=${rest#*:}
+  if as_role "$role" "$password" "$other_db" "select 1" > /dev/null 2>&1; then
+    echo "FAIL - $role must not connect to database $other_db" >&2
+    exit 1
+  fi
+  echo "ok   - $role cannot connect to database $other_db"
+done
+
 echo "db smoke test passed"

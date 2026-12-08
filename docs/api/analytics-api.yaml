@@ -1,0 +1,284 @@
+openapi: 3.1.0
+info:
+  title: Grand Hotel - Analytics Service API
+  version: 1.0.0
+  summary: Staff/Admin dashboard figures of analytics-api (F-68, B-15).
+  description: |
+    Provider-owned contract of analytics-api (services.md 6.4, ADR 0004 D-10). The SPA generates its typed client from
+    this file; an integration test fails when a mapped route and this file disagree.
+
+    - **Read side only.** Figures come from analytics-api's own database, fed by booking events over RabbitMQ
+      (`BookingCreated`, `BookingDatesChanged`, `BookingCancelled`), and the room inventory read from booking-api. They
+      are eventually consistent: normally within a second of the booking change, later while the broker or this
+      service is down (events wait in its queues).
+    - **Staff or Admin** (ADR 0014 section 3): Staff read their own hotel (the single hotel until F-72 adds `hotel_ids`
+      to their token), Admin every hotel; Guests get 403, no token 401. analytics-api validates the token itself
+      (ES256 public key from booking-api's JWKS) and never trusts identity headers.
+    - **Hotel days.** `from` and `to` are hotel dates, both included, at most 366 days apart. Occupancy counts nights;
+      the booking trend counts a booking on the hotel day (hotel time zone) it was created or cancelled.
+    - **Revenue** is the total of the bookings that are not cancelled, spread evenly over their nights; only the nights
+      inside the range count. Each room type is listed, with 0 when nothing was sold.
+    - Every response is `Cache-Control: no-store` (business figures). 60 requests per minute per user.
+    - Errors are RFC 9457 problem details with a stable `code`, as in the booking API.
+  contact:
+    name: Architecture team (arch-software-architect)
+  license:
+    name: Proprietary - assessment use
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /
+    description: Through the gateway (`/api/analytics/**`, full mode); never routed in the core stack.
+tags:
+  - name: Analytics
+    description: Dashboard figures for Staff and Admin
+security:
+  - bearer: []
+
+paths:
+  /api/analytics/occupancy:
+    get:
+      tags: [Analytics]
+      operationId: getOccupancy
+      summary: Occupancy per night
+      description: Rooms sold each night against the hotel's sellable (Active) rooms, and the average over the range.
+      parameters:
+        - $ref: '#/components/parameters/HotelId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: 'One entry per night of the range (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OccupancyReport'
+              examples:
+                twoNights:
+                  value:
+                    hotelId: 1
+                    from: '2027-03-01'
+                    to: '2027-03-02'
+                    averagePercent: 37.5
+                    days:
+                      - { date: '2027-03-01', roomsSold: 6, roomsAvailable: 12, percent: 50.0 }
+                      - { date: '2027-03-02', roomsSold: 3, roomsAvailable: 12, percent: 25.0 }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/analytics/bookings/trend:
+    get:
+      tags: [Analytics]
+      operationId: getBookingTrend
+      summary: Bookings and cancellations per day
+      parameters:
+        - $ref: '#/components/parameters/HotelId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: interval
+          in: query
+          required: false
+          description: Bucket size; only `day` today.
+          schema: { type: string, enum: [day], default: day }
+      responses:
+        '200':
+          description: 'One entry per hotel day of the range (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingTrend'
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/analytics/revenue:
+    get:
+      tags: [Analytics]
+      operationId: getRevenue
+      summary: Revenue by room type
+      parameters:
+        - $ref: '#/components/parameters/HotelId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: groupBy
+          in: query
+          required: false
+          description: Grouping; only `roomType` today.
+          schema: { type: string, enum: [roomType], default: roomType }
+      responses:
+        '200':
+          description: 'One line per room type and currency (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueReport'
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: User token from `POST /api/auth/token` (booking API); role Staff or Admin.
+  parameters:
+    HotelId:
+      name: hotelId
+      in: query
+      required: false
+      description: Hotel id; 1 (the Grand Hotel) when omitted.
+      schema: { type: integer, format: int32, minimum: 1, default: 1 }
+    From:
+      name: from
+      in: query
+      required: true
+      description: First hotel day of the range (ISO 8601 date).
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      required: true
+      description: Last hotel day of the range, included; not before `from`, at most 366 days in all.
+      schema: { type: string, format: date }
+  responses:
+    ValidationFailed:
+      description: '`validation_failed`: missing or malformed parameter, `to` before `from`, range longer than 366 days'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetails'
+    Unauthorized:
+      description: No token, or an invalid or expired one
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+    Forbidden:
+      description: '`forbidden`: a Guest, or Staff asking for another hotel'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    RateLimited:
+      description: '`rate_limited`'
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+  schemas:
+    OccupancyReport:
+      type: object
+      required: [hotelId, from, to, averagePercent, days]
+      additionalProperties: false
+      properties:
+        hotelId: { type: integer, format: int32, minimum: 1 }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        averagePercent:
+          type: number
+          format: double
+          minimum: 0
+          description: Nights sold / nights available over the range, in percent, one decimal.
+        days:
+          type: array
+          maxItems: 366
+          items:
+            $ref: '#/components/schemas/OccupancyDay'
+    OccupancyDay:
+      type: object
+      required: [date, roomsSold, roomsAvailable, percent]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        roomsSold: { type: integer, format: int32, minimum: 0 }
+        roomsAvailable: { type: integer, format: int32, minimum: 0, description: Active rooms of the hotel }
+        percent: { type: number, format: double, minimum: 0, description: 'roomsSold / roomsAvailable in percent; 0 when no room is sellable' }
+    BookingTrend:
+      type: object
+      required: [hotelId, from, to, interval, totalCreated, totalCancelled, days]
+      additionalProperties: false
+      properties:
+        hotelId: { type: integer, format: int32, minimum: 1 }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        interval: { type: string, enum: [day] }
+        totalCreated: { type: integer, format: int32, minimum: 0 }
+        totalCancelled: { type: integer, format: int32, minimum: 0 }
+        days:
+          type: array
+          maxItems: 366
+          items:
+            $ref: '#/components/schemas/TrendDay'
+    TrendDay:
+      type: object
+      required: [date, created, cancelled]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        created: { type: integer, format: int32, minimum: 0 }
+        cancelled: { type: integer, format: int32, minimum: 0 }
+    RevenueReport:
+      type: object
+      required: [hotelId, from, to, groupBy, lines]
+      additionalProperties: false
+      properties:
+        hotelId: { type: integer, format: int32, minimum: 1 }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        groupBy: { type: string, enum: [roomType] }
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevenueLine'
+    RevenueLine:
+      type: object
+      required: [roomType, currency, nights, revenue]
+      additionalProperties: false
+      properties:
+        roomType: { type: string, enum: [Standard, Deluxe, Suite] }
+        currency: { type: string, pattern: '^[A-Z]{3}$', description: ISO 4217 }
+        nights: { type: integer, format: int32, minimum: 0, description: Nights sold inside the range }
+        revenue: { type: number, format: double, minimum: 0, description: Rounded to cents per booking }
+    ProblemDetails:
+      type: object
+      description: RFC 9457 problem details, as in the booking API.
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        code: { type: string, description: 'Stable code: validation_failed, forbidden, rate_limited' }
+        traceId: { type: string }
+      additionalProperties: true
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors, errorCodes]
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+            errorCodes:
+              type: object
+              description: 'Per parameter: required, invalid_format, invalid_value, range_invalid, range_too_long'
+              additionalProperties:
+                type: array
+                items: { type: string }
