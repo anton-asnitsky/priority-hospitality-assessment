@@ -35,9 +35,11 @@ Services only know `OTEL_EXPORTER_OTLP_ENDPOINT` (empty = no export), `OTEL_SERV
 trace from the internet: an inbound `traceparent` or `baggage` is ignored and a new root trace starts (ADR 0012
 section 2); the browser is linked by `X-Correlation-ID` instead.
 
-**Redaction:** no header capture; no `url.query` on `/api/auth/*` and `/hubs/*`; the collector's `transform/redact`
-processor drops `Authorization`/cookie headers and any `*.email` / `*.phone` attribute and masks e-mail and JWT-shaped
-values in every exporter's data; the Datadog pipeline also drops client IPs and user agents. CI fails if a seeded
+**Redaction:** no header capture; no `url.query` / `url.full` on `/api/auth/*` and `/hubs/*`; in code, a Serilog
+destructuring policy and masking enricher (`PiiRedaction`) mask e-mail, phone, name, password, secret and token
+properties and any e-mail- or JWT-shaped value before both sinks (stdout and OTLP); the collector's `transform/redact`
+processor drops `Authorization`/cookie headers and any `*.email` / `*.phone` / `*name` attribute and masks e-mail and
+JWT-shaped values in span attributes, status messages, span events and logs for every exporter; the Datadog pipeline also drops client IPs and user agents. CI fails if a seeded
 e-mail, phone number, guest name or a JWT appears in the files or in any service's stdout
 ([scripts/telemetry-smoke.sh](../../scripts/telemetry-smoke.sh)).
 
@@ -77,7 +79,7 @@ traces and the error spans. F-63 attaches it for the k6 window next to the k6 su
 ## Live viewer (opt-in, D-19)
 
 ```bash
-docker compose -f compose.yaml -f deploy/observability/compose.viewer.yaml --env-file deploy/full.env --profile viewer up -d --wait
+docker compose -f compose.yaml -f deploy/observability/compose.viewer.yaml --env-file deploy/full.env --profile full --profile viewer up -d --wait
 # open http://127.0.0.1:18888 - structured logs (filter on correlation.id), traces, metrics per service
 pwsh scripts/k8s.ps1 up -Profile full -Viewer; pwsh scripts/k8s.ps1 forward viewer     # option B
 ```
@@ -111,6 +113,7 @@ may need tag adjustments on first use.
 |-------|-------|
 | Every fragment combination (`base+file`, `+datadog`, `+viewer`, all) validates with the pinned collector, and option B pins the same version | `db` job: `scripts/otelcol-validate.sh` |
 | Every service exports traces, metrics and logs; one trace runs gateway -> booking-api -> outbox -> RabbitMQ -> notification-worker; logs share trace ids and carry `correlation.id`; a forged `traceparent` is not trusted; health probes are not traced; RabbitMQ is scraped; no PII or tokens in files or stdout | `compose-smoke` and `k8s-smoke`: `scripts/telemetry-smoke.sh` |
-| The files as a 14-day artifact | `telemetry-compose`, `telemetry-k8s` |
+| The files and the generated report as a 14-day artifact, uploaded only when the checks pass; the report also goes to the job summary | `telemetry-compose`, `telemetry-k8s` |
 | OTLP reaches the collector only from the .NET services (NetworkPolicy) | `k8s-smoke`: `scripts/k8s-smoke.sh` |
 | Gateway ignores inbound trace context with and without the SDK; export switch; query redaction | `tests/Gateway.IntegrationTests/ObservabilityTests.cs`, `GatewayTests.cs` |
+| Serilog masks PII and tokens in destructured objects and scalars, keeps ids | `tests/Gateway.IntegrationTests/RedactionTests.cs` |

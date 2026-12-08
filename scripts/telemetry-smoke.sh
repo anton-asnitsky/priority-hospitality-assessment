@@ -86,14 +86,13 @@ echo "ok  metrics: http.server.request.duration, RabbitMQ scrape"
 
 # Redaction (ADR 0012 section 3, T-43): files and stdout are free of contact data, tokens and the seeded names.
 pii='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*example|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.|202-555-01|Avery|Jordan'
-if grep -Eo "$pii" "$data"/*.jsonl | head -3 | grep .; then
-  fail "personal data or a token in the telemetry files (above)"
-fi
+# Only file names and counts are printed: the CI log is public, so the matched values never are.
+leaks=$(grep -Ec "$pii" "$data"/*.jsonl | grep -v ':0$' || true)
+[ -z "$leaks" ] || fail "personal data or a token in the telemetry files (matching lines per file: $(echo $leaks))"
 for svc in $services; do
   $logs_cmd "$svc" > "$tmp/stdout" 2>&1 || true
-  if grep -Eo "$pii" "$tmp/stdout" | head -3 | grep .; then
-    fail "personal data or a token in $svc's stdout logs (above)"
-  fi
+  count=$(grep -Ec "$pii" "$tmp/stdout" || true)
+  [ "$count" = 0 ] || fail "personal data or a token in $svc's stdout logs ($count lines)"
 done
 echo "ok  no e-mail, phone, JWT or seeded guest name in the files or the stdout logs"
 echo "telemetry smoke test passed"

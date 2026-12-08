@@ -153,7 +153,7 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
-    networks: [edge, internal, observability]
+    networks: [edge, internal, otlp]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -234,7 +234,8 @@ services:
       # Edge only, at a fixed address: booking-api trusts exactly this hop (ForwardedHeaders__KnownProxies__1).
       edge:
         ipv4_address: ${GATEWAY_EDGE_IP:-172.28.250.20}
-      observability: {}
+      # F-64: its own link to the collector only, so the edge tier reaches nothing else through it.
+      otlp-edge: {}
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -321,8 +322,8 @@ services:
       timeout: 10s
       retries: 6
       start_period: 30s
-    # observability: the collector scrapes the Prometheus endpoint (:15692, F-64); AMQP stays on internal.
-    networks: [internal, observability]
+    # metrics-rabbitmq: only the collector, scraping the Prometheus endpoint (:15692, F-64); AMQP stays on internal.
+    networks: [internal, metrics-rabbitmq]
     read_only: true
     tmpfs: ["/tmp:uid=100,gid=101", "/run/rabbitmq:uid=100,gid=101,mode=0700"]
     security_opt: ["no-new-privileges:true"]
@@ -452,7 +453,7 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
-    networks: [internal, observability]
+    networks: [internal, otlp]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -557,7 +558,7 @@ services:
       retries: 5
       start_period: 20s
     # edge: the gateway's upstream; internal: booking-api's east-west calls, the database and the broker.
-    networks: [edge, internal, observability]
+    networks: [edge, internal, otlp]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -568,8 +569,8 @@ services:
     restart: unless-stopped
 
   otel-collector:
-    # F-64 (B-25, ADR 0012 section 4): one pinned contrib collector. Services push OTLP (gRPC 4317) on the
-    # `observability` network; the default exporter writes OTLP JSON lines per signal to ./observability/data
+    # F-64 (B-25, ADR 0012 section 4): one pinned contrib collector. Services push OTLP (gRPC 4317) over the
+    # otlp / otlp-edge networks; the default exporter writes OTLP JSON lines per signal to ./observability/data
     # (git-ignored, 20 MB x 14 files, 14 days). Not in the core stack: `--env-file deploy/full.env` or
     # `--env-file deploy/observability.env`. Overlays add Datadog (compose.datadog.yaml) or the live viewer
     # (compose.viewer.yaml) - deploy/observability/README.md. No published port.
@@ -581,7 +582,8 @@ services:
     volumes:
       - ./deploy/observability/otelcol:/etc/otelcol:ro
       - ./observability/data:/data
-    networks: [observability]
+    # One network per peer group, so the collector is the only shared member (no new east-west paths).
+    networks: [otlp, otlp-edge, metrics-rabbitmq]
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
@@ -599,8 +601,12 @@ networks:
         - subnet: ${EDGE_SUBNET:-172.28.250.0/24}
   # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
   internal: {}
-  # F-64: services -> otel-collector (OTLP), collector -> rabbitmq :15692 (and the viewer overlay's dashboard).
-  observability: {}
+  # F-64: telemetry links, each joining the otel-collector to one peer group only (security review of F-64):
+  # otlp = booking-api, pricing-api, notification-worker (already together on `internal`); otlp-edge = gateway;
+  # metrics-rabbitmq = rabbitmq's :15692 scrape. The viewer overlay adds `viewer` (collector + dashboard).
+  otlp: {}
+  otlp-edge: {}
+  metrics-rabbitmq: {}
 
 volumes:
   # `docker compose --profile "*" down -v` resets the demo data.

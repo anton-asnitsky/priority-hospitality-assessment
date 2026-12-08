@@ -4,7 +4,7 @@ exporters:
   otlp/viewer:
     endpoint: ${env:VIEWER_OTLP_ENDPOINT:-aspire-dashboard:18889}
     tls:
-      insecure: true  # the observability network only; the dashboard's OTLP port is never published
+      insecure: true  # the `viewer` network only; the dashboard's OTLP port is never published
     headers:
       x-otlp-api-key: ${env:VIEWER_OTLP_KEY}
 

@@ -125,7 +125,7 @@ and logs, written as OTLP JSON lines to `observability/data/{traces,metrics,logs
 set `OTELCOL_USER="$(id -u):$(id -g)"` first). One trace follows a booking from the gateway through booking-api, the
 outbox and RabbitMQ to the e-mail worker. `pwsh scripts/telemetry-report.ps1` turns the files into a Markdown report
 (RED per route, dependencies, business counts). Optional: a live viewer on http://127.0.0.1:18888
-(`-f deploy/observability/compose.viewer.yaml --profile viewer`) and Datadog (`-f deploy/observability/compose.datadog.yaml`
+(`-f deploy/observability/compose.viewer.yaml --profile full --profile viewer`) and Datadog (`-f deploy/observability/compose.datadog.yaml`
 with `DD_API_KEY`), both without code changes. Core stack plus telemetry only: `--env-file deploy/observability.env`.
 Details and `jq` recipes: [docs/quality/observability.md](docs/quality/observability.md).
 

@@ -156,12 +156,18 @@ jobs:
         env:
           SMOKE_LOGS_CMD: sh scripts/ci/k8s-logs.sh
         run: sh scripts/telemetry-smoke.sh
-      - name: Upload telemetry files (F-64, 14 days)
-        if: ${{ always() }}
+      - name: Telemetry report (F-64, scripts/telemetry-report.ps1)
+        run: |
+          pwsh scripts/telemetry-report.ps1 -Out "$RUNNER_TEMP/telemetry-report.md"
+          cat "$RUNNER_TEMP/telemetry-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload telemetry files and report (F-64, 14 days)
+        # Only after the PII check passed: the repository is public (RR-20, ADR 0012 rule 3).
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: telemetry-k8s
-          path: observability/data/*.jsonl
+          path: |
+            observability/data/*.jsonl
+            ${{ runner.temp }}/telemetry-report.md
           retention-days: 14
           if-no-files-found: ignore
       - name: Re-apply is idempotent (no build, no changes needed)

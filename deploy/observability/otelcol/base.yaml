@@ -51,11 +51,20 @@ processors:
           - delete_key(attributes, "url.query") where IsMatch(attributes["url.path"], "^/(api/auth|hubs)(/|$)")
           - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
           - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+          - replace_pattern(status.message, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_pattern(status.message, "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+      # Exception events (exception.message, exception.stacktrace) carry free text too.
+      - context: spanevent
+        statements:
+          - delete_matching_keys(attributes, "(?i).*\\.(email|phone)$")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
     log_statements:
       - context: log
         statements:
           - delete_matching_keys(attributes, "(?i).*\\.(email|phone)$")
           - delete_matching_keys(attributes, "(?i)^(email|phone|password|token|access_token|authorization)$")
+          - delete_matching_keys(attributes, "(?i)^(guest|first|last|full)_?name$")
           - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")
           - replace_pattern(body, "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
           - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***")

@@ -37,8 +37,8 @@ variable "otelcol_user" {
   default     = "10001:10001"
   description = "uid:gid of the collector, the owner of <repo>/observability/data on Linux."
   validation {
-    condition     = can(regex("^[1-9][0-9]{0,9}:[0-9]{1,10}$", var.otelcol_user))
-    error_message = "otelcol_user must be uid:gid with a non-zero uid."
+    condition     = can(regex("^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$", var.otelcol_user))
+    error_message = "otelcol_user must be uid:gid, neither of them 0 (root)."
   }
 }
 

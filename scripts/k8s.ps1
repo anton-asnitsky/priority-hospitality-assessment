@@ -183,15 +183,22 @@ function Invoke-Up {
             Invoke-Apply
             $applied = $true
         }
-        $secret = & kubectl --kubeconfig $kubeconfig -n hotel-observability create secret generic otel-datadog `
-            "--from-literal=DD_API_KEY=$($env:DD_API_KEY)" --dry-run=client -o yaml
-        if ($LASTEXITCODE -ne 0) { throw 'Could not render the otel-datadog Secret.' }
+        # Over stdin, never on a command line (the process list would show it).
+        $secret = @{
+            apiVersion = 'v1'; kind = 'Secret'; type = 'Opaque'
+            metadata   = @{ name = 'otel-datadog'; namespace = 'hotel-observability' }
+            stringData = @{ DD_API_KEY = $env:DD_API_KEY }
+        } | ConvertTo-Json -Depth 5
         $secret | & kubectl --kubeconfig $kubeconfig apply -f - | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Could not apply the otel-datadog Secret.' }
         $env:HOTEL_DATADOG = 'true'
         $applied = $false
     }
     if (-not $applied) { Invoke-Apply }
+    if (-not $Datadog -and (Test-ClusterExists)) {
+        # Datadog off again: the egress rule is gone, the key goes too.
+        & kubectl --kubeconfig $kubeconfig -n hotel-observability delete secret otel-datadog --ignore-not-found | Out-Null
+    }
 
     Show-Urls
 }

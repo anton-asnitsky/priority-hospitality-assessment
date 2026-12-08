@@ -1,6 +1,8 @@
 # F-64 (ADR 0012 section 6, D-19): the opt-in live viewer - the standalone Aspire dashboard, fed by the same collector.
 #   docker compose -f compose.yaml -f deploy/observability/compose.viewer.yaml --env-file deploy/full.env \
-#     --profile viewer up -d --wait          (or --env-file deploy/observability.env for core + collector)
+#     --profile full --profile viewer up -d --wait
+# (core + collector: --env-file deploy/observability.env --profile observability --profile viewer). A --profile flag
+# replaces COMPOSE_PROFILES from the env file, so name the stack's profile too.
 # then open http://127.0.0.1:18888. In memory only (gone on restart); the files stay the record.
 # Security (threat model RR-13): the UI is unauthenticated, so it is published on 127.0.0.1 only and never part of
 # `full`; the OTLP port 18889 is not published and needs VIEWER_OTLP_KEY. Not combinable with compose.datadog.yaml
@@ -10,10 +12,12 @@ services:
     command: ["--config=/etc/otelcol/base.yaml", "--config=/etc/otelcol/file.yaml", "--config=/etc/otelcol/viewer.yaml"]
     environment:
       VIEWER_OTLP_KEY: ${VIEWER_OTLP_KEY:-dev-only-viewer-key}
+    networks: [otlp, otlp-edge, metrics-rabbitmq, viewer]
 
   aspire-dashboard:
     profiles: [viewer]
     image: mcr.microsoft.com/dotnet/aspire-dashboard:${ASPIRE_DASHBOARD_VERSION:-13.6.5}
+    user: "1654:1654"  # the image's app user, explicit
     environment:
       Dashboard__Frontend__AuthMode: Unsecured  # acceptable only because of the loopback binding below (RR-13)
       Dashboard__Otlp__AuthMode: ApiKey
@@ -23,8 +27,9 @@ services:
       Dashboard__Mcp__Disabled: "true"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
     ports:
-      - "127.0.0.1:${VIEWER_PORT:-18888}:18888"  # UI only; OTLP 18889 stays on the observability network
-    networks: [observability]
+      - "127.0.0.1:${VIEWER_PORT:-18888}:18888"  # UI only; OTLP 18889 stays on the `viewer` network
+    # Only the collector shares this network: no service reaches the unauthenticated UI.
+    networks: [viewer]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -33,3 +38,6 @@ services:
       resources:
         limits: { cpus: "0.25", memory: 256M }
     restart: unless-stopped
+
+networks:
+  viewer: {}

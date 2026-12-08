@@ -43,6 +43,7 @@ public sealed class ObservabilityTests : IAsyncLifetime
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/api/rooms/availability", UriKind.Relative));
         request.Headers.Add("traceparent", $"00-{forged}-00f067aa0ba902b7-01");
+        request.Headers.Add("tracestate", "forged=1");
         request.Headers.Add("baggage", "correlation.id=forged");
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -52,6 +53,7 @@ public sealed class ObservabilityTests : IAsyncLifetime
         headers.ShouldContainKey("traceparent");
         headers["traceparent"].ShouldNotContain(forged);
         headers.ShouldNotContainKey("baggage");
+        headers.ShouldNotContainKey("tracestate");
     }
 
     [Theory]
@@ -75,11 +77,13 @@ public sealed class ObservabilityTests : IAsyncLifetime
     {
         using var activity = new Activity("test");
         activity.SetTag("url.query", "access_token=secret");
+        activity.SetTag("url.full", $"http://gateway{path}?access_token=secret");
         var context = new DefaultHttpContext();
         context.Request.Path = path;
 
         PlatformObservability.DropSensitiveQuery(activity, context.Request);
 
         (activity.GetTagItem("url.query") is null).ShouldBe(dropped);
+        (activity.GetTagItem("url.full") is null).ShouldBe(dropped);
     }
 }

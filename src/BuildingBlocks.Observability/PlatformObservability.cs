@@ -87,6 +87,8 @@ public static class PlatformObservability
                 .ReadFrom.Services(services)
                 .Enrich.FromLogContext()
                 .Enrich.WithProperty("service.name", name)
+                // D-18 redaction, after the other enrichers and before both sinks (T-43).
+                .WithPiiRedaction()
                 .WriteTo.Console(new CompactJsonFormatter());
             if (endpoint is not null)
             {

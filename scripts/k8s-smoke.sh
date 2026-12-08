@@ -54,6 +54,8 @@ expect_flow blocked booking-api 1.1.1.1 80
 collector=otel-collector.hotel-observability.svc.cluster.local
 expect_flow open booking-api "$collector" 4317
 expect_flow open notification-worker "$collector" 4317
+expect_flow open gateway "$collector" 4317
+expect_flow open pricing-api "$collector" 4317
 expect_flow blocked frontend "$collector" 4317
 expect_flow blocked booking-api "$collector" 13133
 
