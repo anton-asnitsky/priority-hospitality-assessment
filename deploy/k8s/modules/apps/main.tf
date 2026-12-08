@@ -45,15 +45,15 @@ variable "migrate_image" {
   description = "PostgreSQL client image of the migrate Jobs (versions.hcl, by digest)."
 }
 
-variable "cluster_endpoint" {
-  type        = string
-  description = "API server of the kind cluster: a re-created cluster has a new one, so the images are loaded again."
-}
-
 variable "image_ids" {
   type        = map(string)
   default     = {}
   description = "service -> local Docker image ID (scripts/k8s.ps1). A change re-loads the images and rolls the pods."
+}
+
+provider "kubernetes" {
+  config_path    = var.kubeconfig_path
+  config_context = "kind-${var.cluster_name}"
 }
 
 provider "helm" {
@@ -69,12 +69,19 @@ locals {
   images   = [for s in local.services : "${var.image_registry}/${s}:${var.image_tag}"]
 }
 
+# A re-created cluster has a new kube-system UID: the images are loaded into it again.
+data "kubernetes_namespace_v1" "kube_system" {
+  metadata {
+    name = "kube-system"
+  }
+}
+
 # kind nodes do not see the host's Docker images: copy them in (no registry to run or trust, ADR 0020).
 resource "terraform_data" "load_images" {
   triggers_replace = {
     images  = local.images
     ids     = var.image_ids
-    cluster = var.cluster_endpoint
+    cluster = data.kubernetes_namespace_v1.kube_system.metadata[0].uid
   }
 
   provisioner "local-exec" {
