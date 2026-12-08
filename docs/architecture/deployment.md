@@ -198,7 +198,7 @@ Budget: the **core** stack needs < 2 GiB RAM, and the **full** stack about 4 GiB
 | Datadog (optional) | `DD_API_KEY=... DD_SITE=... docker compose -f compose.yaml -f deploy/observability/compose.datadog.yaml --env-file deploy/full.env up` | full; the collector also loads `datadog.yaml` | Supported but not configured (section 7.5); files keep being written |
 | Live viewer (optional, D-19) | `docker compose -f compose.yaml -f deploy/observability/compose.viewer.yaml --env-file deploy/full.env --profile full --profile viewer up` (or `--env-file deploy/observability.env --profile observability --profile viewer` for core + collector; a `--profile` flag replaces `COMPOSE_PROFILES` from the env file) | full (or core + collector) + aspire-dashboard; the collector also loads `viewer.yaml` | Open `http://127.0.0.1:18888`; files keep being written (section 7.4) |
 | Single bonus | `docker compose --profile cache up` (+ set the matching env var) | core + that profile | Developing one bonus in isolation |
-| Load test | `docker compose --env-file deploy/full.env --profile loadtest run k6 run /scripts/search_load.js` | full + k6 | F-63 |
+| Load test | `bash scripts/load-test.sh` (all scenarios, report in `tests/load/results/`), or one: `docker compose --env-file deploy/full.env --profile loadtest run --rm k6 run search_load.js` | full + k6 | F-63 |
 
 `deploy/full.env` is committed and contains **no secrets**, only `COMPOSE_PROFILES=full` and the internal service URLs that switch on adapters (P3), e.g. `REDIS_HOST=redis` (F-51: compose builds the connection string with the ACL user and `REDIS_PASSWORD`), `RABBITMQ_HOST=rabbitmq`, `PRICING_BASE_URL=http://pricing-api:8080`, `OTLP_ENDPOINT=http://otel-collector:4317`, `API_UPSTREAM=http://gateway:8080`. `deploy/observability.env` (also committed, no secrets) holds only `COMPOSE_PROFILES=observability` and `OTLP_ENDPOINT=http://otel-collector:4317`. Dev credentials keep their interpolation defaults from `compose.yaml`. The profile `full` is attached to every bonus service alongside its own profile. Datadog secrets are never in these files.
 
@@ -559,6 +559,23 @@ Measured locally on the full stack via the gateway, on documented hardware (CPU,
 | `soak` (optional) | `constant-vus` | 20 VUs for 30 min | No memory growth > 20 %, no rise in p95, outbox drains |
 
 Rate limiting would distort load scenarios that originate from one IP, so load runs set `RateLimiting__Availability__PermitLimit` high **by configuration**, while `rate_limit` runs with the default value. Results go to `--summary-export` JSON, which is summarised in `docs/quality/performance.md` with the hardware and commit SHA, next to the `telemetry-report` generated from the collector files for the same time window (server-side p95 per route, cache hit ratio, outbox age - section 7.4). k6's experimental OpenTelemetry output to the same collector is an option evaluated when F-63 starts, not a dependency.
+
+### 8.3 As built (F-63)
+
+Scenarios in [`tests/load/`](../../tests/load), runner [`scripts/load-test.sh`](../../scripts/load-test.sh), workflow
+[`load-test.yml`](../../.github/workflows/load-test.yml), results in
+[`docs/quality/performance.md`](../quality/performance.md).
+
+| Design | As built | Why |
+|--------|----------|-----|
+| Dataset: seed + 2,000 bookings over 180 days | `seed.js`: ~615 stays of 1-4 nights over 180 days (~70 % occupancy) | 12 rooms x 180 days hold 2,160 room-nights; 2,000 bookings do not fit |
+| `smoke`: 1 VU for 1 min | 1 VU, one pass over every operation (guest and staff) | A one-minute loop would spend the default search and sign-in budgets of the CI runner |
+| Rate limits raised by configuration for load runs | `deploy/loadtest/compose.loadtest.yaml`: gateway search and global limits, booking-api search limits, pricing-api quote limit | The quote limit is per caller address and booking-api is one caller (finding P-1, RR-31) |
+| `search_load` cache off: `REDIS_CONNECTION=` empty | booking-api without Redis (`REDIS_HOST=`) **and** 4,000 uniform ranges over 18 months | booking-api's HybridCache keeps a 10 s in-memory layer that has no switch; with the Zipf pool it still served ~80 % of searches |
+| `rate_limit`: 40 searches in 60 s | 40 searches in 50 s | Keeps all 40 inside one sliding window |
+| - | `capacity.js`: stepped arrival rate 50 -> 800 searches/s | Shows the knee, not only that the budget holds at 50 VUs |
+| k6 experimental OpenTelemetry output | Not used: per scenario the runner renders `telemetry-report.ps1` for the k6 window and samples `docker stats` | Client metrics stay in the k6 summary; the service telemetry stays as F-64 designed it |
+| Booking -> e-mail in Mailpit < 5 s | Not measured by k6 | Correctness is `messaging-smoke.sh`; the telemetry report shows the RabbitMQ backlog per window |
 
 ## 9. Reference cloud target (AWS) - documentation only
 

@@ -1,7 +1,9 @@
 // search_load (deployment view 8.2): 0 -> 50 VUs over 1 min, hold 3 min, ramp down 30 s, anonymous availability
 // searches with 0.5-1.5 s think time. Dates come from a pool of 200 ranges in the next 180 days, Zipf-skewed so a few
-// are popular and a cache hit ratio emerges. Run twice: CACHE=on (deploy/full.env) and CACHE=off (booking-api started
-// with REDIS_HOST empty), to show the Redis cache's effect (F-51).
+// are popular and a cache hit ratio emerges. Run twice: CACHE=on (deploy/full.env) and CACHE=off, to show the cache's
+// effect (F-51). booking-api always keeps a 10 s in-memory layer (HybridCache L1), so CACHE=off means: booking-api
+// without Redis (REDIS_HOST empty, set by scripts/load-test.sh) AND uniform searches over 4,000 ranges in the next 18
+// months, so nearly every search misses and reads the database. The telemetry report shows the real hit ratio.
 //   k6 run -e CACHE=on search_load.js
 import { check, sleep } from 'k6';
 import { rangePool, zipfTable, zipfIndex } from './lib/dates.js';
@@ -12,8 +14,9 @@ const CACHE = (__ENV.CACHE || 'on').toLowerCase();
 const VUS = parseInt(__ENV.VUS || '50', 10);
 const HOLD = __ENV.HOLD || '3m';
 
-const POOL = rangePool(200, 180, 42);
-const ZIPF = zipfTable(POOL.length, 1.1);
+const COLD = CACHE === 'off';
+const POOL = rangePool(parseInt(__ENV.POOL_SIZE || (COLD ? '4000' : '200'), 10), COLD ? 540 : 180, 42);
+const ZIPF = zipfTable(POOL.length, parseFloat(__ENV.ZIPF_S || (COLD ? '0' : '1.1')));
 
 // Budget (deployment view 8.1): warm cache p95 < 50 ms / p99 < 150 ms; cache off p95 < 200 ms / p99 < 500 ms.
 const BUDGET = CACHE === 'off' ? ['p(95)<200', 'p(99)<500'] : ['p(95)<50', 'p(99)<150'];

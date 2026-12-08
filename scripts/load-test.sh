@@ -4,6 +4,7 @@
 #   bash scripts/load-test.sh          # every scenario (~25 min); the stack must be built: docker compose ... build
 #   SOAK=1 bash scripts/load-test.sh     # plus the 30-minute soak
 #   SCENARIOS="smoke contention" bash scripts/load-test.sh
+#   KEEP_RESULTS=1 SCENARIOS="rate_limit" bash scripts/load-test.sh   # re-run one, keep the others, rebuild the report
 #
 # Steps: start the full stack with deploy/loadtest/compose.loadtest.yaml (raised per-client limits only) -> seed the
 # dataset -> smoke -> search_load with the cache on -> booking_journey -> contention -> capacity (stepped arrival rate)
@@ -18,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 results=tests/load/results
 mkdir -p "$results" observability/data
-rm -f "$results"/*.json "$results"/*.md "$results"/*.html "$results"/*.tsv
+[ "${KEEP_RESULTS:-0}" = 1 ] || rm -f "$results"/*.json "$results"/*.md "$results"/*.html "$results"/*.tsv
 
 # Fallback when pwsh is not installed (CI runners have it).
 PWSH_IMAGE=mcr.microsoft.com/powershell:7.5-ubuntu-24.04@sha256:042240d57ec9e47e511033b92625a8d95875ee5860af3015992c248b58a8be81
@@ -73,13 +74,22 @@ run_k6() { # name script [k6 args...]
   kill "$sampler" 2> /dev/null || true
   wait "$sampler" 2> /dev/null || true
   until=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  printf '%s\t%s\t%s\t%s\n' "$name" "$since" "$until" "$status" >> "$results/windows.tsv"
+  # A repeated scenario (KEEP_RESULTS=1) replaces its earlier window.
+  { grep -v "^$name	" "$results/windows.tsv" 2> /dev/null || true; } > "$results/windows.tmp"
+  printf '%s\t%s\t%s\t%s\n' "$name" "$since" "$until" "$status" >> "$results/windows.tmp"
+  mv "$results/windows.tmp" "$results/windows.tsv"
   [ "$status" = 0 ] || failed+=("$name")
   telemetry_report "$name" "$since" "$until"
 }
 
-stack_up() { # compose args...
-  docker compose "$@" up -d --wait --wait-timeout 240
+stack_up() { # compose args... [-- services...]
+  local args=()
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    args+=("$1")
+    shift
+  done
+  [ $# -gt 0 ] && shift
+  docker compose "${args[@]}" up -d --wait --wait-timeout 240 "$@"
 }
 
 log "environment"
@@ -110,21 +120,22 @@ for s in $scenarios; do
     capacity) run_k6 capacity capacity.js ;;
     search_load_off)
       log "booking-api without Redis (REDIS_HOST empty)"
-      REDIS_HOST='' stack_up "${load[@]}" booking-api
+      REDIS_HOST='' stack_up "${load[@]}" -- booking-api
       run_k6 search_load-cache-off search_load.js -e CACHE=off
       log "booking-api with Redis again"
-      stack_up "${load[@]}" booking-api
+      stack_up "${load[@]}" -- booking-api
       ;;
     rate_limit)
       log "default limits: gateway, booking-api and pricing-api without the overlay"
-      stack_up "${full[@]}" gateway booking-api pricing-api
+      stack_up "${full[@]}" -- gateway booking-api pricing-api
       run_k6 rate_limit rate_limit.js
       ;;
     soak)
       log "load-test overlay again for the soak"
-      stack_up "${load[@]}" gateway booking-api pricing-api
+      stack_up "${load[@]}" -- gateway booking-api pricing-api
       run_k6 soak soak.js
       ;;
+    report) ;; # only rebuild report.md from the kept results (KEEP_RESULTS=1 SCENARIOS=report)
     *) echo "unknown scenario $s" >&2 && exit 2 ;;
   esac
 done
