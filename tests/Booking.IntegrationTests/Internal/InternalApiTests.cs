@@ -9,6 +9,7 @@ using Booking.Domain.Guests;
 using Booking.Infrastructure.Persistence;
 using Booking.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Booking.IntegrationTests.Internal;
@@ -211,6 +212,28 @@ public sealed class InternalApiTests(PostgresFixture database) : IDisposable
 
         history.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         booking.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task The_pricing_token_is_for_pricing_api_only_and_opens_nothing_here()
+    {
+        var token = _factory.Services.GetRequiredService<Booking.Infrastructure.Pricing.IPricingServiceToken>().Get();
+        var jwt = new JsonWebToken(token);
+        jwt.Audiences.ShouldBe(["pricing-api"]);
+        jwt.Subject.ShouldBe("client:booking-api");
+        jwt.GetClaim("scope").Value.ShouldBe("prices.member");
+        jwt.TryGetClaim("role", out _).ShouldBeFalse();
+        jwt.TryGetClaim("guest_id", out _).ShouldBeFalse();
+        (jwt.ValidTo - jwt.IssuedAt).ShouldBe(TimeSpan.FromMinutes(5));
+        _factory.Services.GetRequiredService<Booking.Infrastructure.Pricing.IPricingServiceToken>().Get().ShouldBe(token);
+
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var history = await client.GetAsync(new Uri($"/api/guests/{SeedData.DemoGuest1Id}/bookings", UriKind.Relative), Ct);
+        using var rooms = await client.GetAsync(new Uri("/internal/rooms", UriKind.Relative), Ct);
+
+        history.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        rooms.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

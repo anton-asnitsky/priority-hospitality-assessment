@@ -104,6 +104,18 @@ through the API with a stubbed pricing-api (quote charged, `PriceSource` stored,
 forwarded) and with a failing one (booking made at $100, `Fallback`). In CI, `scripts/pricing-smoke.sh` books all
 Suites on the full compose stack and checks the occupancy surcharge through the gateway, then checks that a booking is
 priced by pricing-api and that, with pricing-api stopped, it is still made at $100/night with `PriceSource` `Fallback`.
+Member price (F-71 part 2): `Pricing.UnitTests` adds the tier rule (each tier, summed with a season, off or unknown
+tier = public price, percentages validated), `MemberTierTests` (newer, stale and repeated tier events, unknown tier,
+erasure tombstone, event reading with the member's stream, wrong producer, malformed) and `MemberPriceAccessTests`
+(booking-api's `prices.member` token only; Guest, Staff and Admin tokens, a wrong scope, audience or client id get the
+public price); `Pricing.IntegrationTests` `MemberPricingTests` runs tier events and `GuestErased` over the broker
+and quotes with real tokens against a stubbed JWKS (discount only for booking-api's token; the guest's own
+token, Staff, a wrong scope, audience, key or an expired token get the public price; a malformed `guestId` is a 400; a
+stale event and a tier change after erasure change nothing), plus `MemberTiers` grants without DELETE, the pricing
+broker user refused on `loyalty.events`, and the loyalty rule refusing to start without the broker and the JWKS.
+booking-api: `PricingServiceTests` sends `guestId` with its token only for a guest; `PricingServiceIntegrationTests`
+checks that search quotes stay anonymous and create and change send the booking's guest with an `aud=pricing-api`
+token; `InternalApiTests` checks that this token opens nothing on booking-api.
 
 **Analytics service** (F-68): `tests/Analytics.UnitTests` covers booking-event reading (each event type, malformed,
 foreign producer or version, nights that do not match the dates, implausible totals or currency), the fact's rules (the

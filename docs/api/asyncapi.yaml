@@ -955,7 +955,7 @@ operations:
     action: receive
     channel:
       $ref: '#/channels/pricingGuestErasedV1'
-    title: pricing-api deletes or pseudonymises data held for the guest (ADR 0015)
+    title: pricing-api forgets the member tier of the guest (ADR 0015; a tombstone row without tier, F-71)
     tags:
       - $ref: '#/components/tags/pricing'
     bindings:

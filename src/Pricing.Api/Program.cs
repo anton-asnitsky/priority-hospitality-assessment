@@ -8,12 +8,14 @@ using Microsoft.Extensions.Options;
 using Pricing.Api.Application;
 using Pricing.Api.Domain;
 using Pricing.Api.Endpoints;
+using Pricing.Api.Infrastructure.Auth;
 using Pricing.Api.Infrastructure.Inventory;
 using Pricing.Api.Infrastructure.Messaging;
 using Pricing.Api.Infrastructure.Persistence;
 
-// F-53 (B-06): pricing-api. Composition root: rate card, persistence, the occupancy projection (RabbitMQ) and the
-// inventory bootstrap (booking-api /internal/rooms). Each adapter is on only when configured (P3).
+// F-53 (B-06): pricing-api. Composition root: rate card, persistence, the occupancy and member-tier projections
+// (RabbitMQ), the inventory bootstrap (booking-api /internal/rooms) and, from F-71, token validation for member prices
+// (booking-api's JWKS). Each adapter is on only when configured (P3).
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddPlatformObservability("pricing-api");
@@ -33,6 +35,14 @@ if (occupancyRule && (!rabbit.Enabled || string.IsNullOrEmpty(bookingApi.ClientS
         ["Pricing:Occupancy:Enabled needs RabbitMq:Host (booking events) and BookingApi:ClientSecret (room inventory)."]);
 }
 
+var jwt = builder.Configuration.GetSection(JwtValidationOptions.SectionName).Get<JwtValidationOptions>() ?? new JwtValidationOptions();
+var loyaltyRule = builder.Configuration.GetValue<bool>("Pricing:Loyalty:Enabled");
+if (loyaltyRule && (!rabbit.Enabled || !jwt.Enabled))
+{
+    throw new OptionsValidationException(PricingOptions.SectionName, typeof(PricingOptions),
+        ["Pricing:Loyalty:Enabled needs RabbitMq:Host (tier changes) and Jwt:JwksUrl (who may ask for a member price)."]);
+}
+
 // Persistence: pricing_app, DML only (ADR 0018); the API never migrates.
 builder.Services.AddDbContext<PricingDbContext>(options => options.UseNpgsql(
     builder.Configuration.GetConnectionString("PricingDb")
@@ -40,6 +50,7 @@ builder.Services.AddDbContext<PricingDbContext>(options => options.UseNpgsql(
 builder.Services.AddScoped<IOccupancyReader, OccupancyReader>();
 builder.Services.AddScoped<IStayStore, StayStore>();
 builder.Services.AddScoped<IInventoryStore, InventoryStore>();
+builder.Services.AddScoped<IMemberTierStore, MemberTierStore>();
 builder.Services.AddScoped<GetQuote>();
 builder.Services.AddHostedService<StayCleanup>();
 
@@ -90,6 +101,12 @@ if (rabbit.Enabled)
     health.AddCheck<ConsumerHealthCheck>(ConsumerHealthCheck.Name, failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 }
 
+// Member prices (F-71): without Jwt:JwksUrl no token is read and guestId never counts.
+if (jwt.Enabled)
+{
+    builder.Services.AddPricingAuth();
+}
+
 builder.Services.AddQuoteRateLimit(builder.Configuration);
 builder.Services.AddProblemDetails();
 
@@ -104,6 +121,11 @@ app.Use(async (context, next) =>
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRateLimiter();
+if (jwt.Enabled)
+{
+    app.UseAuthentication();
+}
+
 app.MapQuoteEndpoints();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
 app.MapHealthChecks("/health/ready");

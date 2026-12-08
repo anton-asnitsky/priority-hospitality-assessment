@@ -3,8 +3,11 @@ using Pricing.Api.Domain;
 
 namespace Pricing.Api.Application;
 
-/// <summary><c>GET /api/prices/quote</c> parameters as received (null = missing or malformed).</summary>
-public sealed record QuoteRequest(int? HotelId, string? RoomType, DateOnly? CheckIn, DateOnly? CheckOut);
+/// <summary>
+/// <c>GET /api/prices/quote</c> parameters as received (null = missing or malformed). <see cref="MemberGuestId"/> is the
+/// <c>guestId</c> only when the caller may ask for that guest's price (the endpoint decides, services.md 6.2), else null.
+/// </summary>
+public sealed record QuoteRequest(int? HotelId, string? RoomType, DateOnly? CheckIn, DateOnly? CheckOut, Guid? MemberGuestId = null);
 
 /// <summary>Validation failure: parameter name -> (message, error code), as in booking-api's ValidationProblemDetails.</summary>
 public sealed class QuoteValidationException(IReadOnlyDictionary<string, (string Message, string Code)> errors)
@@ -13,8 +16,11 @@ public sealed class QuoteValidationException(IReadOnlyDictionary<string, (string
     public IReadOnlyDictionary<string, (string Message, string Code)> Errors { get; } = errors;
 }
 
-/// <summary>Quotes a stay (ADR 0008): validates the request, reads occupancy only when the occupancy rule is on.</summary>
-public sealed class GetQuote(IOccupancyReader occupancy, IOptionsSnapshot<PricingOptions> options)
+/// <summary>
+/// Quotes a stay (ADR 0008): validates the request, reads occupancy only when the occupancy rule is on and the member's
+/// tier only when the loyalty rule is on and the request carries a guest the caller may price for.
+/// </summary>
+public sealed class GetQuote(IOccupancyReader occupancy, IMemberTierStore tiers, IOptionsSnapshot<PricingOptions> options)
 {
     public const int DefaultHotelId = 1;
 
@@ -70,7 +76,10 @@ public sealed class GetQuote(IOccupancyReader occupancy, IOptionsSnapshot<Pricin
         var byNight = settings.Occupancy.Enabled
             ? await occupancy.ReadAsync(hotelId, roomType!, checkIn, checkOut, cancellationToken)
             : new Dictionary<DateOnly, Occupancy>();
+        var tier = settings.Loyalty.Enabled && request.MemberGuestId is { } guestId
+            ? await tiers.FindTierAsync(guestId, cancellationToken)
+            : null;
         return QuoteCalculator.Calculate(hotelId, roomType!, checkIn, checkOut, settings,
-            night => byNight.TryGetValue(night, out var level) ? level : default);
+            night => byNight.TryGetValue(night, out var level) ? level : default, tier);
     }
 }

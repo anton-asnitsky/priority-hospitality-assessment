@@ -47,8 +47,8 @@ curl -sS $admin "$mgmt/permissions/$vhost/notification" \
   | jq -e '.configure == "^notification\\." and .write == "^notification\\." and .read == "^(booking\\.events$|loyalty\\.events$|notification\\.)"' > /dev/null \
   || fail "notification's broker permissions are not limited to notification.* (+ read booking.events, loyalty.events)"
 curl -sS $admin "$mgmt/permissions/$vhost/pricing" \
-  | jq -e '.configure == "^pricing\\." and .write == "^pricing\\." and .read == "^(booking\\.events$|pricing\\.)"' > /dev/null \
-  || fail "pricing's broker permissions are not limited to pricing.* (+ read booking.events)"
+  | jq -e '.configure == "^pricing\\." and .write == "^pricing\\." and .read == "^(booking\\.events$|loyalty\\.events$|pricing\\.)"' > /dev/null \
+  || fail "pricing's broker permissions are not limited to pricing.* (+ read booking.events, loyalty.events)"
 # F-71: loyalty may write loyalty.events (its outbox) but never configure (delete) it.
 curl -sS $admin "$mgmt/permissions/$vhost/loyalty" \
   | jq -e '(.configure | test("events") | not) and (.write | startswith("^loyalty\\.(events$|")) and (.read | startswith("^(booking\\.events$|loyalty\\."))' > /dev/null \

@@ -21,6 +21,7 @@ public sealed class PricingFixture : IAsyncLifetime
 {
     public const string BookingPassword = "test-only-booking";
     public const string PricingBrokerPassword = "test-only-pricing";
+    public const string LoyaltyBrokerPassword = "test-only-loyalty";
     private const string MigratorPassword = "test-only-migrator";
     private const string AppPassword = "test-only-app";
 
@@ -43,7 +44,7 @@ public sealed class PricingFixture : IAsyncLifetime
         .WithEnvironment("RABBITMQ_NOTIFICATION_PASSWORD", "test-only-notification")
         .WithEnvironment("RABBITMQ_PRICING_PASSWORD", PricingBrokerPassword)
         .WithEnvironment("RABBITMQ_ANALYTICS_PASSWORD", "test-only-analytics")
-        .WithEnvironment("RABBITMQ_LOYALTY_PASSWORD", "test-only-loyalty")
+        .WithEnvironment("RABBITMQ_LOYALTY_PASSWORD", LoyaltyBrokerPassword)
         .WithResourceMapping(Repository("deploy", "rabbitmq", "start.sh"), FilePath.Of("/opt/grand-hotel/start.sh"), 0, 0, Unix.FileMode644)
         .WithResourceMapping(Repository("deploy", "rabbitmq", "rabbitmq.conf"), FilePath.Of("/etc/rabbitmq/rabbitmq.conf"), 0, 0, Unix.FileMode644)
         .WithTmpfsMount("/run/rabbitmq")
@@ -94,14 +95,32 @@ public sealed class PricingFixture : IAsyncLifetime
             .CreateConnectionAsync(cancellationToken);
 
     /// <summary>Publishes as booking-api does: the booking user, booking.events, persistent, confirmed.</summary>
-    public async Task PublishAsync(string routingKey, string eventType, Guid bookingId, int streamVersion, object data, CancellationToken cancellationToken)
+    public Task PublishAsync(string routingKey, string eventType, Guid bookingId, int streamVersion, object data, CancellationToken cancellationToken) =>
+        PublishAsync("booking", BookingPassword, BookingEvents.Exchange, routingKey, eventType, BookingEvents.Producer,
+            BookingEvents.StreamId(bookingId), streamVersion, data, cancellationToken);
+
+    /// <summary>F-71: a tier change as loyalty-api relays it (the loyalty user, loyalty.events, stream member-{guestId}).</summary>
+    public Task PublishTierChangedAsync(Guid guestId, string? tier, int streamVersion, CancellationToken cancellationToken) =>
+        PublishAsync("loyalty", LoyaltyBrokerPassword, LoyaltyEvents.Exchange, LoyaltyEvents.TierChangedRoutingKey, LoyaltyEvents.TierChanged,
+            LoyaltyEvents.Producer, LoyaltyEvents.StreamId(guestId), streamVersion,
+            new { guestId, previousTier = (string?)null, tier, pointsBalance = 12_000, effectiveAt = DateTimeOffset.UtcNow }, cancellationToken);
+
+    /// <summary>F-62: booking-api's erasure event (booking.events, stream guest-{guestId}).</summary>
+    public Task PublishGuestErasedAsync(Guid guestId, CancellationToken cancellationToken) =>
+        PublishAsync("booking", BookingPassword, BookingEvents.Exchange, BookingEvents.GuestErasedRoutingKey, BookingEvents.GuestErased,
+            BookingEvents.Producer, $"guest-{guestId}", 1,
+            new { guestId, erasedAt = DateTimeOffset.UtcNow, requestedByRole = "Admin", legalHoldRetained = Array.Empty<string>() }, cancellationToken);
+
+    private async Task PublishAsync(
+        string user, string password, string exchange, string routingKey, string eventType, string producer, string streamId, int streamVersion,
+        object data, CancellationToken cancellationToken)
     {
         var eventId = Guid.CreateVersion7();
         var body = JsonSerializer.SerializeToUtf8Bytes(
-            new EventEnvelope(eventId, eventType, 1, DateTimeOffset.UtcNow, "it-correlation", null, BookingEvents.Producer,
-                BookingEvents.StreamId(bookingId), streamVersion, JsonSerializer.SerializeToElement(data, data.GetType(), JsonSerializerOptions.Web)),
+            new EventEnvelope(eventId, eventType, 1, DateTimeOffset.UtcNow, "it-correlation", null, producer,
+                streamId, streamVersion, JsonSerializer.SerializeToElement(data, data.GetType(), JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web);
-        await using var connection = await ConnectAsync("booking", BookingPassword, cancellationToken);
+        await using var connection = await ConnectAsync(user, password, cancellationToken);
         await using var channel = await connection.CreateChannelAsync(
             new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), cancellationToken);
         var properties = new BasicProperties
@@ -111,7 +130,7 @@ public sealed class PricingFixture : IAsyncLifetime
             DeliveryMode = DeliveryModes.Persistent,
             Headers = new Dictionary<string, object?> { [MessageHeaders.CorrelationId] = "it-correlation" },
         };
-        await channel.BasicPublishAsync(BookingEvents.Exchange, routingKey, mandatory: true, properties, body, cancellationToken);
+        await channel.BasicPublishAsync(exchange, routingKey, mandatory: true, properties, body, cancellationToken);
     }
 
     public static string RepositoryRoot()

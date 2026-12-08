@@ -243,3 +243,22 @@ is committed in the same transaction, and erasure keeps them; the links are logi
 (ADR 0015), the pseudonymous ledger and accruals are kept after erasure for the bookings' retention period. The idempotent script is `db/scripts/loyalty.sql`, checked like the
 others (`--check` in CI, applied twice in the `db` job, which also checks the three seeded tiers and that
 `DELETE FROM "PointsLedger"` is refused for `loyalty_app`).
+
+## Pricing `MemberTiers` (F-71 part 2)
+
+A projection in pricing-api's database `pricing` (services.md 6.2), next to `BookedStays` and `RoomInventory`: one row
+per loyalty member pricing has heard of, a random guest id and a tier, nothing else.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `GuestId` | uuid PK | the guest's public id (same as booking and loyalty) |
+| `Tier` | varchar(16), nullable | `Silver`, `Gold`, `Platinum` or null (none, unknown or erased) |
+| `StreamVersion` | int | version in `member-{guestId}`; 0 for a tombstone written before any tier event |
+| `Erased` | bool | `GuestErased` seen: no tier, and no later event changes the row |
+| `UpdatedAt` | timestamptz | |
+
+`pricing_app` has SELECT, INSERT, UPDATE (no DELETE: erasure is a tombstone, see RR-37). Checks: tier in the three
+names or null, stream version >= 0, an erased row has no tier. No secondary index: every read and write is by the key.
+Concurrency: `StreamVersion` and `Erased` are concurrency tokens, so a tier change and an erasure handled at once from
+their two queues cannot overwrite each other; the loser retries and re-reads (as for `BookedStays`). Migration
+`AddMemberTiers`; the idempotent script is `db/scripts/pricing.sql`.

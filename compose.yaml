@@ -562,6 +562,10 @@ services:
       Pricing__Seasons__0__Enabled: ${PRICING_SUMMER_SEASON:-false}
       Pricing__Seasons__1__Enabled: ${PRICING_HOLIDAY_SEASON:-false}
       Pricing__Occupancy__Enabled: ${PRICING_OCCUPANCY_RULE:-false}
+      # F-71 member price: only booking-api's own token makes guestId count; validated with booking-api's public key
+      # (internal JWKS, never routed). The tier rule needs the broker (tier changes from loyalty.events).
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      Pricing__Loyalty__Enabled: ${PRICING_LOYALTY_RULE:-false}
     depends_on:
       pricing-migrate: { condition: service_completed_successfully }
       booking-api: { condition: service_healthy }

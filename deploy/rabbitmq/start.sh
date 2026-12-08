@@ -7,10 +7,11 @@
 #                 booking.delay.*), and reads booking.events to bind that queue. It can never configure booking.events.
 #   notification  configures, writes and reads only its own notification.* queues and exchanges (work, delay, requeue,
 #                 dead-letter) and may read booking.events to bind its queues to it; never publishes there
-#   pricing       the same for pricing.* (F-53: occupancy projection)
+#   pricing       the same for pricing.* (F-53: occupancy projection); may read loyalty.events too (F-71: tier
+#                 discount) to bind its tier queue
 #   analytics     the same for analytics.* (F-68: booking facts for the dashboard)
 #   loyalty       the same for loyalty.* (F-71: points from booking events), may write to loyalty.events (tier changes)
-#                 but never configure it; notification may read loyalty.events to bind its tier-upgrade queue
+#                 but never configure it; notification and pricing may read loyalty.events to bind their tier queues
 # Exchanges that producers publish to are declared here, so no producer needs configure rights (T-38).
 # Passwords are DEV-ONLY defaults (.env.example).
 # Re-imported on every start, so a changed password in .env applies after `docker compose up -d`.
@@ -54,7 +55,7 @@ cat > /run/rabbitmq/definitions.json <<JSON
     { "user": "admin", "vhost": "/hotel", "configure": ".*", "write": ".*", "read": ".*" },
     { "user": "booking", "vhost": "/hotel", "configure": "^booking\\\\.(realtime-push|requeue|dlx|dead-letter|delay\\\\..+)\$", "write": "^booking\\\\.(events|realtime-push|requeue|dlx|dead-letter|delay\\\\..+)\$", "read": "^booking\\\\.(events|realtime-push|requeue|dlx|dead-letter|delay\\\\..+)\$" },
     { "user": "notification", "vhost": "/hotel", "configure": "^notification\\\\.", "write": "^notification\\\\.", "read": "^(booking\\\\.events\$|loyalty\\\\.events\$|notification\\\\.)" },
-    { "user": "pricing", "vhost": "/hotel", "configure": "^pricing\\\\.", "write": "^pricing\\\\.", "read": "^(booking\\\\.events\$|pricing\\\\.)" },
+    { "user": "pricing", "vhost": "/hotel", "configure": "^pricing\\\\.", "write": "^pricing\\\\.", "read": "^(booking\\\\.events\$|loyalty\\\\.events\$|pricing\\\\.)" },
     { "user": "analytics", "vhost": "/hotel", "configure": "^analytics\\\\.", "write": "^analytics\\\\.", "read": "^(booking\\\\.events\$|analytics\\\\.)" },
     { "user": "loyalty", "vhost": "/hotel", "configure": "^loyalty\\\\.(booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.)", "write": "^loyalty\\\\.(events\$|booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.)", "read": "^(booking\\\\.events\$|loyalty\\\\.(booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.))" }
   ]

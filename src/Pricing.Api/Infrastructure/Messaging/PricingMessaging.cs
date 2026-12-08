@@ -7,8 +7,9 @@ namespace Pricing.Api.Infrastructure.Messaging;
 
 /// <summary>
 /// pricing-api's queues (<c>docs/api/asyncapi.yaml</c>, consumer <c>pricing</c>): the three booking events that change
-/// occupancy. <c>pricing.room-inventory-changed.v1</c> joins once booking publishes that event,
-/// <c>pricing.loyalty-tier-changed.v1</c> and <c>pricing.guest-erased.v1</c> with F-71.
+/// occupancy, and from F-71 <c>pricing.loyalty-tier-changed.v1</c> (bound to <c>loyalty.events</c>) and
+/// <c>pricing.guest-erased.v1</c> for the <c>MemberTiers</c> projection. <c>pricing.room-inventory-changed.v1</c> joins
+/// once booking publishes that event.
 /// </summary>
 public static class PricingTopology
 {
@@ -19,17 +20,32 @@ public static class PricingTopology
         new($"{Consumer}.{BookingEvents.CreatedRoutingKey}", BookingEvents.Exchange, BookingEvents.CreatedRoutingKey),
         new($"{Consumer}.{BookingEvents.DatesChangedRoutingKey}", BookingEvents.Exchange, BookingEvents.DatesChangedRoutingKey),
         new($"{Consumer}.{BookingEvents.CancelledRoutingKey}", BookingEvents.Exchange, BookingEvents.CancelledRoutingKey),
+        new($"{Consumer}.{BookingEvents.GuestErasedRoutingKey}", BookingEvents.Exchange, BookingEvents.GuestErasedRoutingKey),
+        new($"{Consumer}.{LoyaltyEvents.TierChangedRoutingKey}", LoyaltyEvents.Exchange, LoyaltyEvents.TierChangedRoutingKey),
     ];
+
+    /// <summary>The queues of the <c>MemberTiers</c> projection; every other queue feeds occupancy.</summary>
+    public static bool IsMemberQueue(string queue) =>
+        queue is $"{Consumer}.{BookingEvents.GuestErasedRoutingKey}" or $"{Consumer}.{LoyaltyEvents.TierChangedRoutingKey}";
 
     public static ConsumerTopology Create(IReadOnlyList<DelayTier>? delayTiers = null) => new(Consumer, Queues, delayTiers);
 }
 
-/// <summary>Delivery -> occupancy projection. Idempotent by stream version, so no inbox table is needed.</summary>
-internal sealed partial class StayProjectionHandler(IStayStore stays, ILogger<StayProjectionHandler> logger) : IMessageHandler
+/// <summary>
+/// Delivery -> projection: booking events to occupancy, tier changes and erasures to <c>MemberTiers</c> (by queue).
+/// Both projections are idempotent by stream version (erasure by its tombstone), so no inbox table is needed.
+/// </summary>
+internal sealed partial class StayProjectionHandler(IStayStore stays, IMemberTierStore tiers, ILogger<StayProjectionHandler> logger) : IMessageHandler
 {
     public async Task HandleAsync(ReceivedMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (PricingTopology.IsMemberQueue(message.Queue))
+        {
+            await HandleMemberAsync(message, cancellationToken);
+            return;
+        }
+
         StayChange change;
         try
         {
@@ -44,8 +60,40 @@ internal sealed partial class StayProjectionHandler(IStayStore stays, ILogger<St
         LogApplied(logger, change.BookingId, change.StreamVersion, applied);
     }
 
+    private async Task HandleMemberAsync(ReceivedMessage message, CancellationToken cancellationToken)
+    {
+        MemberEvent memberEvent;
+        try
+        {
+            memberEvent = MemberEventReader.Read(message.Body);
+        }
+        catch (UnprocessableEventException ex)
+        {
+            throw new PermanentMessageException(ex.Reason, ex.Message, ex.InnerException);
+        }
+
+        // Ids only in the logs: the guest id is a random public id, the tier is not logged.
+        switch (memberEvent)
+        {
+            case MemberTierChanged changed:
+                LogTierApplied(logger, changed.GuestId, changed.Change.StreamVersion, await tiers.ApplyAsync(changed.Change, cancellationToken));
+                break;
+            case MemberErased erased:
+                LogErased(logger, erased.GuestId, await tiers.EraseAsync(erased.GuestId, cancellationToken));
+                break;
+            default:
+                throw new PermanentMessageException("unknown_event_type", "This consumer does not handle the event type.", null);
+        }
+    }
+
     [LoggerMessage(EventId = 5403, Level = LogLevel.Debug, Message = "Stay of booking {BookingId} at version {StreamVersion} (applied: {Applied})")]
     private static partial void LogApplied(ILogger logger, Guid bookingId, int streamVersion, bool applied);
+
+    [LoggerMessage(EventId = 5404, Level = LogLevel.Debug, Message = "Tier of member {GuestId} at version {StreamVersion} (applied: {Applied})")]
+    private static partial void LogTierApplied(ILogger logger, Guid guestId, int streamVersion, bool applied);
+
+    [LoggerMessage(EventId = 5405, Level = LogLevel.Information, Message = "Member {GuestId} erased from the tier projection (changed: {Changed})")]
+    private static partial void LogErased(ILogger logger, Guid guestId, bool changed);
 }
 
 /// <summary>Readiness: Degraded while not consuming (broker down); quotes still work from the last known occupancy.</summary>

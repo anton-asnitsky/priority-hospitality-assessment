@@ -283,9 +283,9 @@ flowchart TB
 | Aspect | Detail |
 |--------|--------|
 | Responsibility | Quote a stay: per-night rate for a hotel + room type, applying opt-in rules. **Default output is $100/night** so A-02 and all mandatory tests hold. |
-| API | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` -> `{ currency, nights[ {date, rate, appliedRules[]} ], total, source }` (F-53). Two callers: **Booking, directly** on the internal network (east-west), and the **SPA via the gateway** route `/api/prices/*` (north-south, anonymous, `pricing-quote` rate limit - ADR 0014 matrix, ADR 0016). `guestId` (tier discount) is honoured only for a service token or a Guest token whose `guest_id` matches; otherwise it is ignored, so the public route cannot reveal a guest's tier. |
+| API | `GET /api/prices/quote?hotelId&roomType&checkin&checkout[&guestId]` -> `{ currency, nights[ {date, rate, appliedRules[]} ], total, source }` (F-53). Two callers: **Booking, directly** on the internal network (east-west), and the **SPA via the gateway** route `/api/prices/*` (north-south, anonymous, `pricing-quote` rate limit - ADR 0014 matrix, ADR 0016). `guestId` (tier discount, F-71) is honoured only for booking-api's own token (`aud` `pricing-api`, scope `prices.member`); otherwise it is ignored (the gateway also strips `Authorization` on this route), so the public route cannot reveal a guest's tier. |
 | Publishes | none (rates are queried, not broadcast - ADR 0008) |
-| Consumes | `BookingCreated`, `BookingDatesChanged`, `BookingCancelled`, `RoomInventoryChanged` -> `OccupancyByNight`; `LoyaltyTierChanged` -> `MemberTiers` (tier discount, F-71); `GuestErased` -> delete tier row |
+| Consumes | `BookingCreated`, `BookingDatesChanged`, `BookingCancelled`, `RoomInventoryChanged` -> `OccupancyByNight`; `LoyaltyTierChanged` -> `MemberTiers` (tier discount, F-71); `GuestErased` -> tier forgotten (tombstone row without tier) |
 | Store | PostgreSQL `pricing` |
 | Failure mode | If Pricing is down, slow or its circuit is open, Booking prices at $100/night and records `PriceSource = Fallback` |
 
@@ -298,8 +298,26 @@ updated from the three booking events only when the event's stream version is ne
 reordered queues are harmless; and `RoomInventory`, loaded from booking-api `GET /internal/rooms` at start and every
 10 minutes (scope `rooms.read`, Kiota client; booking does not publish `RoomInventoryChanged` yet, rooms are seed data).
 Stays are purged a week after check-out (`StayCleanup`, hourly; retention 7 days, no personal data). The broker consumer and the inventory load are on only when configured (P3);
-the occupancy rule refuses to start without both. `guestId` and the tier discount come with F-71. pricing-api joins the
-`edge` network as the gateway's upstream and `internal` for booking-api, the database and the broker.
+the occupancy rule refuses to start without both. pricing-api joins the `edge` network as the gateway's upstream and
+`internal` for booking-api, the database and the broker.
+
+Member price (F-71 part 2):
+- **Projection.** `MemberTiers` (guest id, tier, member stream version, erased flag; no other data) is fed by
+  `pricing.loyalty-tier-changed.v1` (bound to `loyalty.events`; the `pricing` broker user may read that exchange) and
+  `pricing.guest-erased.v1`. A tier change applies only when its version in `member-{guestId}` is newer; an unknown
+  tier is stored as none. `GuestErased` turns the row into a tombstone (no tier, `Erased`), also for a guest without a
+  row, so a change still in loyalty's outbox cannot bring the tier back. `pricing_app` has no DELETE on the table.
+- **Rule.** `Pricing:Loyalty` (off by default; `PRICING_LOYALTY_RULE`, on in `deploy/full.env`): Silver -2 %, Gold
+  -5 %, Platinum -10 %, the same benefits loyalty-api publishes, summed with the other rules (`loyalty:{tier}` in
+  `appliedRules`). It refuses to start without the broker and `Jwt:JwksUrl`.
+- **Who may ask.** Only booking-api, east-west: its token (signed by booking-api itself, audience `pricing-api`, `sub`
+  `client:booking-api`, scope `prices.member`, 5 minutes, cached) is validated by pricing-api against booking-api's
+  JWKS (pinned ES256, issuer, audience, lifetime), and only when the request has a `guestId`. Everyone else, user
+  tokens included (the guest sees their member price on the booking it is charged to), anonymous callers and invalid
+  tokens get the public price, the same answer as without `guestId`. A malformed `guestId` is a 400.
+- **booking-api.** `IPricingProvider.QuoteAsync` takes the guest: create and change pass the booking's guest, search
+  passes none (search prices stay public and cacheable, ADR 0013). The charged `TotalAmount` is the member price; loyalty
+  then earns points on what was paid. The static and fallback prices have no discount (RR-36).
 
 Booking side (F-53 part 3): with `PricingService:BaseUrl` set (`PRICING_URL`, full mode) booking-api calls
 `GET /api/prices/quote` directly through a Kiota client generated from `pricing-api.yaml`, inside the standard resilience
@@ -395,8 +413,8 @@ and an architecture test (ADR 0003), contract `docs/api/loyalty-api.yaml`, event
 - **Tiers** (`TierRules`, seeded): Silver from 5,000 posted points (2 %), Gold from 10,000 (5 %, late checkout),
   Platinum from 25,000 (10 %, late checkout). The tier follows the posted balance, up and down. A change is written to
   loyalty's own outbox in the same transaction and relayed to `loyalty.events` as `LoyaltyTierChanged` (stream
-  `member-{guestId}`), only when RabbitMQ is configured. notification-worker e-mails promotions (EN + HE); Pricing's
-  discount comes with the second F-71 PR.
+  `member-{guestId}`), only when RabbitMQ is configured. notification-worker e-mails promotions (EN + HE); pricing-api
+  applies the discount to the member's bookings (section 6.2).
 - **Posting job.** Every 5 minutes (`Loyalty:PostingInterval`) loyalty-api recomputes members whose next pending stay
   has ended (`Members.NextPostingOn`, filtered index), so points post and tiers move without a booking event.
 - **Admin adjustments** (`POST /api/loyalty/members/{guestId}/adjustments`): signed points with a coded reason

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 using Pricing.Api.Application;
 using Pricing.Api.Domain;
+using Pricing.Api.Infrastructure.Auth;
 
 namespace Pricing.Api.Endpoints;
 
@@ -48,7 +49,9 @@ public sealed class QuoteRateLimitOptions
 
 /// <summary>
 /// <c>GET /api/prices/quote</c> (F-53, services.md 6.2): anonymous, public data. Parameters are parsed here so a
-/// malformed value is a 400 <c>validation_failed</c> with <c>invalid_format</c>, as in booking-api.
+/// malformed value is a 400 <c>validation_failed</c> with <c>invalid_format</c>, as in booking-api. <c>guestId</c>
+/// (F-71) counts only for booking-api's token (<see cref="PricingAuth.MayPriceFor"/>); otherwise it is ignored and the
+/// quote is the public price, the same answer as without it.
 /// </summary>
 public static class QuoteEndpoints
 {
@@ -89,18 +92,22 @@ public static class QuoteEndpoints
     {
         app.MapGet("/api/prices/quote", GetQuoteAsync)
             .WithName("getPriceQuote")
+            .AllowAnonymous()
             .RequireRateLimiting(RateLimitPolicy);
         return app;
     }
 
     internal static async Task<Results<Ok<QuoteResponse>, ProblemHttpResult>> GetQuoteAsync(
-        string? hotelId, string? roomType, string? checkin, string? checkout, GetQuote getQuote, HttpContext http, CancellationToken cancellationToken)
+        string? hotelId, string? roomType, string? checkin, string? checkout, string? guestId, GetQuote getQuote,
+        IOptions<JwtValidationOptions> jwt, HttpContext http, CancellationToken cancellationToken)
     {
         var formatErrors = new Dictionary<string, (string Message, string Code)>(StringComparer.Ordinal);
         var parsedHotel = Parse(hotelId, "hotelId", "Hotel id must be a whole number.", formatErrors,
             static v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : (int?)null);
         var parsedCheckIn = Parse(checkin, "checkin", "Check-in must be a date (yyyy-MM-dd).", formatErrors, ParseDate);
         var parsedCheckOut = Parse(checkout, "checkout", "Check-out must be a date (yyyy-MM-dd).", formatErrors, ParseDate);
+        var parsedGuest = Parse(guestId, "guestId", "Guest id must be a UUID.", formatErrors,
+            static v => Guid.TryParseExact(v, "D", out var id) && id != Guid.Empty ? id : (Guid?)null);
         if (roomType is { Length: > 16 })
         {
             formatErrors["roomType"] = ("Room type must be Standard, Deluxe or Suite.", "invalid_value");
@@ -114,7 +121,8 @@ public static class QuoteEndpoints
                 throw new QuoteValidationException(formatErrors);
             }
 
-            var quote = await getQuote.HandleAsync(new QuoteRequest(parsedHotel, roomType, parsedCheckIn, parsedCheckOut), cancellationToken);
+            var member = parsedGuest is { } id && PricingAuth.MayPriceFor(http.User, id, jwt.Value) ? id : (Guid?)null;
+            var quote = await getQuote.HandleAsync(new QuoteRequest(parsedHotel, roomType, parsedCheckIn, parsedCheckOut, member), cancellationToken);
             return TypedResults.Ok(QuoteResponse.From(quote));
         }
         catch (QuoteValidationException ex)
@@ -154,7 +162,7 @@ public static class QuoteEndpoints
             return null;
         }
 
-        var parsed = value.Length <= 32 ? parse(value) : null;
+        var parsed = value.Length <= 36 ? parse(value) : null;
         if (parsed is null)
         {
             errors[name] = (message, "invalid_format");

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hotel-booking.example/schemas/events/loyalty-tier-changed.v1.schema.json",
   "title": "LoyaltyTierChanged v1",
-  "description": "A loyalty member's tier changed (promotion or demotion). Consumed by Pricing (tier discount) and Notification (upgrade e-mail). causationId is the booking event that moved the balance across a threshold. Producer: loyalty. Exchange: loyalty.events, routing key loyalty-tier-changed.v1 (docs/api/asyncapi.yaml). Status: Implemented (F-71; Pricing consumes it from F-71 PR 2).",
+  "description": "A loyalty member's tier changed (promotion or demotion). Consumed by Pricing (tier discount) and Notification (upgrade e-mail). causationId is the booking event that moved the balance across a threshold. Producer: loyalty. Exchange: loyalty.events, routing key loyalty-tier-changed.v1 (docs/api/asyncapi.yaml). Status: Implemented (F-71; Pricing consumes it from F-71 part 2 into MemberTiers).",
   "allOf": [
     { "$ref": "envelope.v1.schema.json" },
     {

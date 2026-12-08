@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Web;
 using Booking.Domain.Bookings;
+using Booking.Infrastructure.Persistence;
 using Booking.Infrastructure.Pricing;
 using Booking.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -38,8 +39,9 @@ public sealed class PricingServiceIntegrationTests(PostgresFixture database)
         var rooms = (await search.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("rooms").EnumerateArray().ToList();
         rooms.ShouldNotBeEmpty();
         rooms.ShouldAllBe(room => room.GetProperty("nightlyRate").GetDecimal() == 150m && room.GetProperty("totalPrice").GetDecimal() == 300m);
-        // One quote per room type in the result, not per room.
+        // One quote per room type in the result, not per room; search prices are public (no guest, no token, F-71).
         pricing.Requests.Count.ShouldBe(rooms.Select(r => r.GetProperty("roomType").GetString()).Distinct().Count());
+        pricing.Requests.ShouldAllBe(r => r.Authorization == null && !r.Query.Contains("guestId"));
 
         using var created = await client.PostAsJsonAsync("/api/bookings", new { roomId = 6, checkIn = D(430), checkOut = D(433) }, Ct);
         created.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -47,13 +49,22 @@ public sealed class PricingServiceIntegrationTests(PostgresFixture database)
         booking.GetProperty("totalAmount").GetRawText().ShouldBe("450.00");
         var id = booking.GetProperty("id").GetGuid();
         var quoted = pricing.Requests.Last();
-        quoted.Query.ShouldBe($"checkin={D(430)}&checkout={D(433)}&roomType=Deluxe&hotelId=1");
+        var query = HttpUtility.ParseQueryString(quoted.Query);
+        query.AllKeys.ShouldBe(["checkin", "checkout", "guestId", "roomType", "hotelId"], ignoreOrder: true);
+        (query["checkin"], query["checkout"], query["roomType"], query["hotelId"]).ShouldBe((D(430), D(433), "Deluxe", "1"));
+        // F-71: the booking's guest, with booking-api's own token for pricing-api, never the user's token.
+        query["guestId"].ShouldBe(SeedData.DemoGuest1Id.ToString());
         quoted.CorrelationId.ShouldBe("f53-pricing");
-        quoted.Authorization.ShouldBeNull("booking-api never forwards the user's token to pricing-api");
+        quoted.Authorization.ShouldNotBeNull().ShouldStartWith("Bearer ");
+        var token = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(quoted.Authorization["Bearer ".Length..]);
+        token.Audiences.ShouldBe(["pricing-api"]);
+        token.Subject.ShouldBe("client:booking-api");
+        token.GetClaim("scope").Value.ShouldBe("prices.member");
 
         using var changed = await client.PutAsJsonAsync($"/api/bookings/{id}", new { roomId = 6, checkIn = D(430), checkOut = D(434) }, Ct);
         changed.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await changed.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("totalAmount").GetRawText().ShouldBe("600.00");
+        HttpUtility.ParseQueryString(pricing.Requests.Last().Query)["guestId"].ShouldBe(SeedData.DemoGuest1Id.ToString());
 
         await using var context = database.CreateAppContext();
         var stored = await context.Bookings.AsNoTracking().SingleAsync(b => b.Id == id, Ct);

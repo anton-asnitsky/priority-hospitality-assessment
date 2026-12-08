@@ -67,7 +67,7 @@ internal sealed class UpdateBookingHandler(
             return Result.Failure<BookingDto>(ValidationError.For("checkOut", stay.Error));
         }
 
-        var quote = await pricing.QuoteAsync(room.HotelId, room.RoomType, stay.Value, cancellationToken);
+        var quote = await pricing.QuoteAsync(room.HotelId, room.RoomType, stay.Value, booking.GuestId, cancellationToken);
         var changed = booking.Change(room.Id, stay.Value, quote.Total, quote.Source, clock.Today, clock.UtcNow.ToUniversalTime(), room.HotelId);
         if (changed.IsFailure)
         {
