@@ -32,8 +32,8 @@ gantt
   M4 Platform & quality      :m4, after m3, 120m
   M5 Distributed architecture:m5, after m4, 330m
   F-47 Local Kubernetes (M6) :f47, after m5, 210m
-  M6 Experience & compliance :m6, after f47, 270m
-  M7 Guest & business ext.   :m7, after m6, 180m
+  M6 Experience & compliance :m6, after f47, 240m
+  M7 Guest & business ext.   :m7, after m6, 210m
 ```
 Elapsed calendar time is set by Anton's availability; the plan is expressed in
 focused hours so progress is measurable per milestone. Bonus milestones are
@@ -41,7 +41,8 @@ optional and each is independently shippable.
 
 M5 is shown at its G2 re-estimate (240 -> ~300-330 min: +1-1.5 h on F-52 for the
 in-house outbox/inbox, D-01); M6 includes F-64's +0.5 h viewer profile (D-19) and
-is drawn as F-47 (210 min) followed by the rest of M6. Original Estimates on the
+is drawn as F-47 (210 min) followed by the rest of M6. F-65 (demo video, 30 min)
+moved from M6 to the end of M7 (Anton, 2026-12-08). Original Estimates on the
 issues are unchanged; see "Re-estimates after G2" in the
 [features plan](features-plan.md).
 
@@ -64,8 +65,8 @@ The brief leaves "Hour X" blanks for the candidate to plan; this is our plan.
 | **M3 Docs & submission** | F-30 .. F-34 | S-01..S-07 met; G4 submission review; retro written |
 | **M4 Platform & quality** | F-40 .. F-46 | One-command `docker compose up`; scanners in CI; RBAC + rate-limit tests |
 | **M5 Distributed architecture** | F-50 .. F-55 | Gateway is the single entry point; notification flow demoable via Mailpit; pricing service quoted; event store replays a booking; read/write models separated |
-| **M6 Experience & compliance** | F-47 (first, after M5 per D-24), F-60 .. F-68 | `pwsh scripts/k8s.ps1 up` runs core and full stacks on kind with NetworkPolicies enforced (option B, Compose stays default); Hebrew RTL toggle; GDPR endpoints; k6 + monitoring results; live status updates; installable PWA; analytics dashboard |
-| **M7 Guest & business extensions** | F-70 .. F-72 | Preferences saved and used; loyalty points and tiers; second hotel bookable with Hotel 1 unchanged |
+| **M6 Experience & compliance** | F-47 (first, after M5 per D-24), F-60 .. F-64, F-66 .. F-68 | `pwsh scripts/k8s.ps1 up` runs core and full stacks on kind with NetworkPolicies enforced (option B, Compose stays default); Hebrew RTL toggle; GDPR endpoints; k6 + monitoring results; live status updates; installable PWA; analytics dashboard |
+| **M7 Guest & business extensions** | F-70 .. F-72, then F-65 (last task) | Preferences saved and used; loyalty points and tiers; second hotel bookable with Hotel 1 unchanged; 3-5 minute demo video of the finished product linked from README |
 
 ## Dependencies & critical path
 F-01 -> F-03 -> F-10 -> F-12 -> F-13 -> F-14 -> F-22 -> F-30..F-34.
