@@ -260,7 +260,7 @@ per member or erased guest pricing has heard of, a random guest id and a tier, n
 `pricing_app` has SELECT, INSERT, UPDATE (no DELETE: erasure is a tombstone). Checks: tier in the three names or null,
 stream version >= 1 (0 only when erased), an erased row has no tier. Retention: a member's row lives as long as the
 member; a tombstone (random guest id, no tier, erasure time) is kept indefinitely so a late tier event cannot bring the
-tier back (RR-38); a purge, if ever needed, would be a migrator-owned job for tombstones older than the queue window,
+tier back (RR-39); a purge, if ever needed, would be a migrator-owned job for tombstones older than the queue window,
 never a DELETE grant for `pricing_app`. No secondary index: every read and write is by the key.
 Concurrency: `StreamVersion` and `Erased` are concurrency tokens, so a tier change and an erasure handled at once from
 their two queues cannot overwrite each other; the loser retries and re-reads (as for `BookedStays`). Migration

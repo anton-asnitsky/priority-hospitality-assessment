@@ -152,9 +152,9 @@ sequenceDiagram
   (ADR 0014 section 6 `aud=pricing-api`, here signed by booking-api itself: `sub` `client:booking-api`, scope
   `prices.member`, 5 minutes, cached); pricing-api validates it against the JWKS and applies the tier from its
   `MemberTiers` projection (`LoyaltyTierChanged`, `GuestErased`), still with no call to Loyalty. Details:
-  [`../services.md`](../services.md) section 6.2; threats T-67, RR-36, RR-37.
-- A fallback or static quote has no discount (RR-36); the tier percentages live in `Pricing:Loyalty:Tiers` and match
-  loyalty's published benefits (RR-37).
+  [`../services.md`](../services.md) section 6.2; threats T-67, RR-37, RR-38.
+- A fallback or static quote has no discount (RR-37); the tier percentages live in `Pricing:Loyalty:Tiers` and match
+  loyalty's published benefits (RR-38).
 
 ## Links
 

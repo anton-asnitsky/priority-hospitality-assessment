@@ -317,7 +317,7 @@ Member price (F-71 part 2):
   tokens get the public price, the same answer as without `guestId`. A malformed `guestId` is a 400.
 - **booking-api.** `IPricingProvider.QuoteAsync` takes the guest: create and change pass the booking's guest, search
   passes none (search prices stay public and cacheable, ADR 0013). The charged `TotalAmount` is the member price; loyalty
-  then earns points on what was paid. The static and fallback prices have no discount (RR-36).
+  then earns points on what was paid. The static and fallback prices have no discount (RR-37).
 
 Booking side (F-53 part 3): with `PricingService:BaseUrl` set (`PRICING_URL`, full mode) booking-api calls
 `GET /api/prices/quote` directly through a Kiota client generated from `pricing-api.yaml`, inside the standard resilience
