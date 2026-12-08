@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Analytics.Api.Infrastructure.Persistence;
 using Booking.Contracts;
 using BuildingBlocks.Messaging;
 using DotNet.Testcontainers.Builders;
@@ -6,7 +7,6 @@ using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Analytics.Api.Infrastructure.Persistence;
 using RabbitMQ.Client;
 using Testcontainers.PostgreSql;
 

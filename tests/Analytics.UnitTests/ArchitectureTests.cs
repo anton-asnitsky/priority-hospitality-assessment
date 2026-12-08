@@ -1,5 +1,5 @@
-using NetArchTest.Rules;
 using Analytics.Api.Application;
+using NetArchTest.Rules;
 
 namespace Analytics.UnitTests;
 

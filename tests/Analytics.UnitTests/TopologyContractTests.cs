@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using BuildingBlocks.Messaging;
 using Analytics.Api.Infrastructure.Messaging;
+using BuildingBlocks.Messaging;
 
 namespace Analytics.UnitTests;
 

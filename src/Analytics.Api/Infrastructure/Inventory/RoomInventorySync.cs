@@ -1,11 +1,11 @@
+using Analytics.Api.Application;
+using Analytics.Api.Domain;
+using Analytics.Api.Infrastructure.Inventory.Generated;
 using BuildingBlocks.ServiceClients;
 using Microsoft.Extensions.Options;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
 using Microsoft.Kiota.Http.HttpClientLibrary;
-using Analytics.Api.Application;
-using Analytics.Api.Domain;
-using Analytics.Api.Infrastructure.Inventory.Generated;
 
 namespace Analytics.Api.Infrastructure.Inventory;
 
