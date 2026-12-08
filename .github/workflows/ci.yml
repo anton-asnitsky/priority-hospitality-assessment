@@ -254,7 +254,7 @@ jobs:
               psql -h 127.0.0.1 -U booking_migrator -d booking -v ON_ERROR_STOP=1 --no-psqlrc -q < db/scripts/booking.sql
           done
           docker compose exec -T -e PGPASSWORD=dev-only-booking db \
-            psql -h 127.0.0.1 -U booking_app -d booking -Atc 'SELECT count(*) FROM "Rooms"' | grep -qx 12
+            psql -h 127.0.0.1 -U booking_app -d booking -Atc 'SELECT count(*) FROM "Rooms"' | grep -qx 20
       - name: Apply db/scripts/notification.sql twice as notification_migrator (F-52)
         run: |
           for run in 1 2; do

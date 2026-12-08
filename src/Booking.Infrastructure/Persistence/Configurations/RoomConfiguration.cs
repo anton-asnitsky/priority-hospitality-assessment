@@ -1,3 +1,4 @@
+using Booking.Domain.Hotels;
 using Booking.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -23,8 +24,11 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
         builder.Property(room => room.HotelId).HasDefaultValue(Room.DefaultHotelId);
         builder.Ignore(room => room.IsBookable);
 
-        // Unique per hotel; one hotel until M7.
+        // Unique per hotel (F-72: both demo hotels have a room 101).
         builder.HasIndex(room => new { room.HotelId, room.RoomNumber }).IsUnique();
+        builder.HasOne<Hotel>().WithMany().HasForeignKey(room => room.HotelId).OnDelete(DeleteBehavior.Restrict);
+        // F-72: the target of Bookings (RoomId, HotelId), so a booking's hotel is always its room's hotel.
+        builder.HasAlternateKey(room => new { room.Id, room.HotelId }).HasName("AK_Rooms_Id_HotelId");
 
         builder.HasData(SeedData.Rooms);
     }

@@ -62,6 +62,7 @@ rate-limit partition; identity never comes from headers ([threat model](../../se
 | `booking-mutations` | `POST/PUT/DELETE /api/bookings*` | 10/min per user | Token bucket | Service |
 | `gdpr-export` | `GET /api/guests/{id}/export` | 3/hour per user | Fixed window | Service |
 | `global` | All gateway routes | 300/min per IP; 100 concurrent requests per instance | Sliding window + concurrency | Gateway |
+| (none beyond `global`) | `GET /api/hotels` (F-72, anonymous) | `global` only: the list is public reference data served from booking-api's memory, the same for every caller | - | Gateway |
 | `hub-connections` | `/hubs/*` | 5 concurrent connections per user | Concurrency | Service |
 | `internal` (F-52: `internal-client`) | booking-api `/internal/*` (never routed by the gateway) | 600/min per service client (`client_id` of the service token; `sub` is `client:{id}`) | Token bucket (burst 600, one token every 100 ms) | Service |
 | `internal-token` (F-52) | `POST /internal/auth/token` (anonymous, client credentials) | 30/min per caller address | Fixed window | Service |
@@ -83,7 +84,7 @@ Rejections are logged as security events (partition key as a keyed hash) and cou
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
 | `Cross-Origin-Opener-Policy` | `same-origin` |
 | `Cross-Origin-Resource-Policy` | `same-origin` |
-| `Cache-Control` | `no-store` on all `/api/*` responses except anonymous availability/quote (`private, max-age=0`) and static assets (hashed, immutable) |
+| `Cache-Control` | `no-store` on all `/api/*` responses except anonymous availability/quote (`private, max-age=0`), the hotel list `GET /api/hotels` (`public, max-age=300`: non-personal, identical for every caller; F-72, the gateway strips `Authorization` and cookies on that route) and static assets (hashed, immutable) |
 | Removed | `Server`, `X-Powered-By`, `X-AspNet-Version` |
 
 Swagger UI (Development only) gets a route-specific relaxed CSP; production CSP is never weakened globally.

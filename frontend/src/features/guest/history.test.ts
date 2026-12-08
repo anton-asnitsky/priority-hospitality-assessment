@@ -6,6 +6,7 @@ function stay(id: string, checkIn: string, checkOut: string, status: Booking['st
   return {
     id,
     guestId: 'g',
+    hotelId: 1,
     roomId: 1,
     roomNumber: '101',
     roomType: 'Standard',

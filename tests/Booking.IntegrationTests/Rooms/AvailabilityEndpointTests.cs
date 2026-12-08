@@ -181,6 +181,40 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
         problem.GetProperty("errorCodes").GetProperty(field).EnumerateArray().Select(c => c.GetString()).ShouldContain(code);
     }
 
+    [Fact]
+    public async Task F72_a_named_hotel_lists_its_own_rooms_and_bookings_elsewhere_do_not_block_them()
+    {
+        // Room 1 (Grand Hotel "101") is booked; the Red Sea Resort's "101" (room 13) is not.
+        await AddBookingAsync(roomId: 1, D(241), D(243));
+        using var client = _factory.CreateClient();
+
+        var redSea = await SearchAsync(client, D(241), D(243), "hotelId=2");
+        var grand = await SearchAsync(client, D(241), D(243), "hotelId=1");
+
+        RoomIds(redSea).ShouldBe([13, 14, 15, 16, 17, 18, 19, 20]);
+        redSea.GetProperty("rooms")[0].GetProperty("roomNumber").GetString().ShouldBe("101");
+        RoomIds(grand).ShouldNotContain(1);
+        RoomIds(grand).ShouldAllBe(id => id <= 12);
+    }
+
+    [Theory]
+    [InlineData("hotelId=3", "unknown_hotel")]
+    [InlineData("hotelId=0", "unknown_hotel")]
+    [InlineData("hotelId=abc", "invalid_format")]
+    [InlineData("hotelId=-1", "invalid_format")]
+    [InlineData("hotelId=99999999999", "invalid_format")]
+    [InlineData("hotelId=1&hotelId=2", "invalid_format")]
+    public async Task F72_an_unknown_or_malformed_hotel_is_a_field_error(string hotel, string code)
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri($"/api/rooms/availability?checkin={D(200)}&checkout={D(202)}&{hotel}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("errorCodes").GetProperty("hotelId").EnumerateArray().Select(c => c.GetString()).ShouldContain(code);
+    }
+
     private static async Task<JsonElement> SearchAsync(HttpClient client, string checkIn, string checkOut, string filters = "")
     {
         var query = $"checkin={checkIn}&checkout={checkOut}" + (filters.Length > 0 ? $"&{filters}" : "");
@@ -192,10 +226,10 @@ public sealed class AvailabilityEndpointTests(PostgresFixture database) : IDispo
     private static List<int> RoomIds(JsonElement result) =>
         [.. result.GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("roomId").GetInt32())];
 
-    private async Task<BookingEntity> AddBookingAsync(int roomId, string checkIn, string checkOut)
+    private async Task<BookingEntity> AddBookingAsync(int roomId, string checkIn, string checkOut, int hotelId = 1)
     {
         var stay = StayPeriod.Create(DateOnly.Parse(checkIn, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(checkOut, System.Globalization.CultureInfo.InvariantCulture)).Value;
-        var booking = BookingEntity.Create(SeedData.DemoGuest1Id, roomId, stay, 100m * stay.Nights, Now);
+        var booking = BookingEntity.Create(SeedData.DemoGuest1Id, roomId, stay, 100m * stay.Nights, Now, hotelId);
         // Through the interceptor, so the occupancy read model that search probes is written too (F-55).
         await using var context = database.CreateWriterContext();
         context.Add(booking);

@@ -10,7 +10,8 @@ namespace Booking.Application.Bookings;
 
 /// <summary>
 /// F-14: replace the room and/or dates of a booking (R-08). Availability is re-checked excluding the booking
-/// itself (the exclusion constraint compares other rows only) and the total is recalculated.
+/// itself (the exclusion constraint compares other rows only) and the total is recalculated. F-72: the booking stays in
+/// its hotel (a room of another hotel is "not found"), and "today" is that hotel's.
 /// </summary>
 public sealed record UpdateBooking(Guid BookingId, int RoomId, DateOnly CheckIn, DateOnly CheckOut) : IStayDates;
 
@@ -45,13 +46,14 @@ internal sealed class UpdateBookingHandler(
         }
 
         // Checked before the room so that a cancelled or started booking answers the same whatever the body says.
-        if (!booking.IsModifiable(clock.Today))
+        var today = await clock.TodayForAsync(booking.HotelId, cancellationToken);
+        if (!booking.IsModifiable(today))
         {
             return Result.Failure<BookingDto>(BookingDomainErrors.NotModifiable);
         }
 
         var room = await referenceData.FindRoomAsync(command.RoomId, cancellationToken);
-        if (room is null)
+        if (room is null || room.HotelId != booking.HotelId)
         {
             return Result.Failure<BookingDto>(BookingErrors.RoomNotFound);
         }
@@ -67,8 +69,21 @@ internal sealed class UpdateBookingHandler(
             return Result.Failure<BookingDto>(ValidationError.For("checkOut", stay.Error));
         }
 
+        // The validator checked the default hotel's today; a hotel in another zone may be a day apart.
+        if (command.CheckIn < today)
+        {
+            return Result.Failure<BookingDto>(new ValidationError(
+                [new FieldError("checkIn", StayDateCodes.CheckInInPast, "Choose a check-in date from today onwards (hotel time).")]));
+        }
+
+        if (command.CheckIn > today.AddMonths(StayDatesValidator<UpdateBooking>.MaxMonthsAhead))
+        {
+            return Result.Failure<BookingDto>(new ValidationError(
+                [new FieldError("checkIn", StayDateCodes.CheckInTooFar, $"Bookings open {StayDatesValidator<UpdateBooking>.MaxMonthsAhead} months ahead.")]));
+        }
+
         var quote = await pricing.QuoteAsync(room.HotelId, room.RoomType, stay.Value, booking.GuestId, cancellationToken);
-        var changed = booking.Change(room.Id, stay.Value, quote.Total, quote.Source, clock.Today, clock.UtcNow.ToUniversalTime(), room.HotelId);
+        var changed = booking.Change(room.Id, stay.Value, quote.Total, quote.Source, today, clock.UtcNow.ToUniversalTime(), room.HotelId);
         if (changed.IsFailure)
         {
             return Result.Failure<BookingDto>(changed.Error);

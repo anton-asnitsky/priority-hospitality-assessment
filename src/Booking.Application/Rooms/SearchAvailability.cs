@@ -1,4 +1,5 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Hotels;
 using Booking.Application.Pricing;
 using Booking.Application.Validation;
 using Booking.Domain.Bookings;
@@ -9,10 +10,14 @@ using FluentValidation;
 namespace Booking.Application.Rooms;
 
 /// <summary>
-/// F-12: rooms free for every night of <c>[CheckIn, CheckOut)</c> in the Grand Hotel, optionally narrowed by
-/// <see cref="Filter"/> (F-61).
+/// F-12: rooms free for every night of <c>[CheckIn, CheckOut)</c> in a hotel, optionally narrowed by
+/// <see cref="Filter"/> (F-61). F-72: <see cref="HotelId"/> defaults to the Grand Hotel, so a search that names no
+/// hotel answers as before.
 /// </summary>
-public sealed record SearchAvailability(DateOnly CheckIn, DateOnly CheckOut, RoomFilter? Filter = null) : IStayDates;
+public sealed record SearchAvailability(DateOnly CheckIn, DateOnly CheckOut, RoomFilter? Filter = null, int HotelId = Room.DefaultHotelId) : IStayDates
+{
+    int? IStayDates.StayHotelId => HotelId;
+}
 
 /// <summary>
 /// F-61 (B-12): optional search filters. <see cref="RoomTypes"/> empty means every type; the price bounds apply to
@@ -44,8 +49,10 @@ public sealed record AvailableRoom(int RoomId, string RoomNumber, RoomType RoomT
 
 internal sealed class SearchAvailabilityValidator : AbstractValidator<SearchAvailability>
 {
-    public SearchAvailabilityValidator(IHotelClock clock)
+    public SearchAvailabilityValidator(IHotelClock clock, IHotelDirectory hotels)
     {
+        RuleFor(q => q.HotelId)
+            .MustAsync(hotels.ExistsAsync).WithErrorCode(HotelCodes.UnknownHotel).WithMessage(HotelCodes.UnknownHotelMessage);
         Include(new StayDatesValidator<SearchAvailability>(clock));
 
         When(q => q.Filter is not null, () =>
@@ -83,7 +90,7 @@ internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability,
         // The cache holds the unfiltered result of a stay (ADR 0013); filters narrow it in memory, so every filter
         // combination shares one entry and one invalidation (F-61). A hotel has tens of rooms, not thousands.
         var result = await cache.GetOrCreateAsync(
-            Room.DefaultHotelId,
+            query.HotelId,
             stay.Value,
             token => SearchAsync(query, stay.Value, token),
             cancellationToken);
@@ -93,10 +100,10 @@ internal sealed class SearchAvailabilityHandler(IAvailabilityQuery availability,
 
     private async ValueTask<AvailabilityResult> SearchAsync(SearchAvailability query, StayPeriod stay, CancellationToken cancellationToken)
     {
-        var rooms = await availability.FindAvailableRoomsAsync(Room.DefaultHotelId, stay, cancellationToken);
+        var rooms = await availability.FindAvailableRoomsAsync(query.HotelId, stay, cancellationToken);
         // One indicative quote per room type in the result (at most three), requested in parallel (ADR 0008).
         var types = rooms.Select(room => room.RoomType).Distinct().ToList();
-        var quotes = await Task.WhenAll(types.Select(type => pricing.QuoteAsync(Room.DefaultHotelId, type, stay, guestId: null, cancellationToken)));
+        var quotes = await Task.WhenAll(types.Select(type => pricing.QuoteAsync(query.HotelId, type, stay, guestId: null, cancellationToken)));
         var byType = types.Zip(quotes).ToDictionary(pair => pair.First, pair => pair.Second);
         var offers = rooms
             .Select(room => new AvailableRoom(room.Id, room.RoomNumber, room.RoomType, byType[room.RoomType].NightlyRate, byType[room.RoomType].Total))

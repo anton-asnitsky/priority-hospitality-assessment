@@ -52,6 +52,12 @@ public class GrantMatrixTests(PostgresFixture database)
         { "GuestPreferences", "UPDATE", true },
         { "GuestPreferences", "DELETE", true },
         { "GuestPreferences", "TRUNCATE", false },
+        // F-72: reference data like Rooms; a new hotel is a migration.
+        { "Hotels", "SELECT", true },
+        { "Hotels", "INSERT", false },
+        { "Hotels", "UPDATE", false },
+        { "Hotels", "DELETE", false },
+        { "Hotels", "TRUNCATE", false },
         { "__EFMigrationsHistory", "SELECT", false },
     };
 

@@ -27,9 +27,11 @@ public sealed class GatewayTests : IAsyncLifetime
 
         using var search = await client.GetAsync(new Uri("/api/rooms/availability?checkin=2027-01-10&checkout=2027-01-12", UriKind.Relative), Ct);
         using var token = await client.PostAsJsonAsync("/api/auth/token", new { username = "guest1", password = "x" }, Ct);
+        using var hotels = await client.GetAsync(new Uri("/api/hotels", UriKind.Relative), Ct);
 
         search.StatusCode.ShouldBe(HttpStatusCode.OK);
         token.StatusCode.ShouldBe(HttpStatusCode.OK);
+        hotels.StatusCode.ShouldBe(HttpStatusCode.OK);
         var forwarded = _upstream.Received.First();
         forwarded.PathAndQuery.ShouldBe("/api/rooms/availability?checkin=2027-01-10&checkout=2027-01-12");
         forwarded.Headers["X-Forwarded-For"].ShouldBe(GatewayFactory.PeerIp);

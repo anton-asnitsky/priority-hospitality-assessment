@@ -27,7 +27,9 @@ internal sealed class CancelBookingHandler(
             return Result.Failure<bool>(BookingErrors.NotYourBooking);
         }
 
-        var cancelled = booking.Cancel(clock.Today, clock.UtcNow.ToUniversalTime());
+        // F-72: the last day to cancel is the day before check-in in the booking's hotel.
+        var today = await clock.TodayForAsync(booking.HotelId, cancellationToken);
+        var cancelled = booking.Cancel(today, clock.UtcNow.ToUniversalTime());
         if (cancelled.IsFailure || !cancelled.Value)
         {
             return cancelled;

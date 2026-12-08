@@ -154,6 +154,7 @@ describe('/search', () => {
         const booking: Booking = {
           id: BOOKING_ID,
           guestId: GUEST1_ID,
+          hotelId: 1,
           roomId: 6,
           roomNumber: '204',
           roomType: 'Deluxe',

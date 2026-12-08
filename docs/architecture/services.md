@@ -134,17 +134,17 @@ erDiagram
   Bookings ||--o{ BookingEvents : "stream booking-uuid (M5)"
 
   Hotels {
-    int Id PK "M7 - seed 1 Grand Hotel"
-    string Name
+    int Id PK "M7 F-72 - seed 1 Grand Hotel, 2 Red Sea Resort"
+    string Name UK
+    string City
     string TimeZone "IANA id - D-09 hotel today and UI display"
-    string Currency "USD"
   }
   Rooms {
     int Id PK "R-11"
     string RoomNumber UK "R-11 - unique per hotel from M7"
     string RoomType "R-11 - Standard / Deluxe / Suite"
     string Status "R-11 - Active / Maintenance / OutOfService"
-    int HotelId FK "additive M7 - default 1"
+    int HotelId FK "additive M7 - default 1, references Hotels"
   }
   Guests {
     uuid Id PK "R-12 - UUIDv7"
@@ -162,7 +162,7 @@ erDiagram
     date CheckOut "R-13 - CHECK CheckOut gt CheckIn"
     string Status "R-13 - Confirmed / Cancelled / CheckedIn / CheckedOut"
     decimal TotalAmount "R-13 - numeric 10,2"
-    int HotelId FK "additive M7 - default 1"
+    int HotelId FK "additive M7 - default 1; (RoomId, HotelId) references Rooms"
     string PriceSource "additive M5 - Static / PricingService / Fallback"
     timestamptz CreatedAt "additive"
     timestamptz UpdatedAt "additive"
@@ -438,6 +438,20 @@ service is not running. The SPA's page is `/guest/:id/loyalty`, linked from the 
 
 *F-70 as built:* folders `Preferences` in Booking.Domain / Application / Infrastructure / Api; the guest writes their own (PUT replaces all, saving nothing deletes the row), Staff read only for a guest with a booking that is not cancelled and checks out at most 30 days before today, Admins read; codes only (room type, floor Low/Middle/High, bed King/Queen/Twin, 8 dietary codes), dietary data only with consent; shown to Staff on `/booking/:id` and pre-filling the `/search` room filter (preferred room type, when the visit starts without filters). `BedType` and `Floor` are guest wishes shown to Staff: rooms have no bed or floor attribute to match yet.
 | Multi-property | `Hotels`; `HotelId` (default 1) on `Rooms`, `Bookings` | `GET /api/hotels`; optional `hotelId` query/body field on existing endpoints, default `1` | `hotelId` is in every booking event **from v1**, so consumers need no new version in M7 |
+
+*F-72 as built (part 1):* `Hotels` (Id, Name, City, TimeZone) seeded with the Grand Hotel (1, Tel Aviv) and the Red Sea
+Resort (2, Eilat, rooms 13-20 numbered 101-302 like the Grand Hotel's, since numbers are unique per hotel). Both are in
+`Asia/Jerusalem`, the zone Analytics and Loyalty use for hotel days (RR-40). `GET /api/hotels` is anonymous and cached
+for 5 minutes; booking-api keeps the catalogue in memory for 5 minutes (`HotelDirectory`). `hotelId` is optional on
+`GET /api/rooms/availability` and `POST /api/bookings` (the Grand Hotel when absent, so mandatory behaviour is
+unchanged), and filters `GET /api/guests/{id}/bookings` (every hotel when absent: a guest's history is theirs). Calls on
+a booking by id take the hotel from the booking, and a booking never moves to another hotel (a room of another hotel is
+`room_not_found`). An unknown `hotelId` is a 400 `unknown_hotel` on the field. "Today" in the date rules is the
+booking's hotel's (`IHotelClock.TodayForAsync`, `Hotels.TimeZone`); `Hotel:TimeZone` stays the default zone for rules
+without a hotel and for a hotel whose zone the runtime does not know. The database enforces that a booking's hotel is
+its room's (`FK_Bookings_Rooms_RoomId_HotelId` to `AK_Rooms_Id_HotelId`). Availability cache keys and tags were per hotel
+from F-60, Pricing quotes and its occupancy per hotel from F-53, and every booking event carries `hotelId` from v1, so
+those needed no change.
 
 ### 6.7 Gateway (B-02, M5)
 

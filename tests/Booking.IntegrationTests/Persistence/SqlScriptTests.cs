@@ -45,7 +45,7 @@ public class SqlScriptTests(PostgresFixture migrated, ScriptedPostgresFixture sc
 
         (await SchemaAsync(scripted)).ShouldBe(before);
         await using var context = scripted.CreateAppContext();
-        (await context.Rooms.CountAsync(Ct)).ShouldBe(12);
+        (await context.Rooms.CountAsync(Ct)).ShouldBe(20);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class SqlScriptTests(PostgresFixture migrated, ScriptedPostgresFixture sc
     {
         await using var context = scripted.CreateAppContext();
 
-        (await context.Rooms.CountAsync(Ct)).ShouldBe(12);
+        (await context.Rooms.CountAsync(Ct)).ShouldBe(20);
         (await context.Guests.AnyAsync(guest => guest.Id == SeedData.DemoGuest1Id, Ct)).ShouldBeTrue();
     }
 
@@ -98,6 +98,8 @@ public class SqlScriptTests(PostgresFixture migrated, ScriptedPostgresFixture sc
             SELECT 'migration ' || "MigrationId" FROM "__EFMigrationsHistory"
             UNION ALL
             SELECT 'rooms ' || count(*) FROM "Rooms"
+            UNION ALL
+            SELECT 'hotels ' || count(*) FROM "Hotels"
             """).OrderBy(line => line).ToListAsync(Ct);
     }
 }

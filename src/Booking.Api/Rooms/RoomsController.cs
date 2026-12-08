@@ -1,6 +1,7 @@
 using System.Globalization;
 using Booking.Api.Auth;
 using Booking.Api.Errors;
+using Booking.Api.Hotels;
 using Booking.Application.Abstractions;
 using Booking.Application.Rooms;
 using Booking.Application.Validation;
@@ -11,7 +12,10 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Booking.Api.Rooms;
 
-/// <summary><c>GET /api/rooms/availability</c> (R-05, F-12): anonymous, so guests can browse before logging in.</summary>
+/// <summary>
+/// <c>GET /api/rooms/availability</c> (R-05, F-12): anonymous, so guests can browse before logging in. F-72: an
+/// optional <c>hotelId</c>, the Grand Hotel when absent.
+/// </summary>
 [ApiController]
 [Route("api/rooms")]
 public sealed class RoomsController(IQueryHandler<SearchAvailability, AvailabilityResult> searchAvailability) : ControllerBase
@@ -36,6 +40,7 @@ public sealed class RoomsController(IQueryHandler<SearchAvailability, Availabili
         [FromQuery(Name = "roomType")] string[]? roomType,
         [FromQuery(Name = "minPrice")] string[]? minPrice,
         [FromQuery(Name = "maxPrice")] string[]? maxPrice,
+        [FromQuery(Name = HotelIdParameter.Name)] string[]? hotelId,
         CancellationToken cancellationToken)
     {
         var errors = new List<FieldError>();
@@ -45,12 +50,13 @@ public sealed class RoomsController(IQueryHandler<SearchAvailability, Availabili
             ParseRoomTypes(roomType, errors),
             ParsePrice(minPrice, "minPrice", errors),
             ParsePrice(maxPrice, "maxPrice", errors));
+        var hotel = HotelIdParameter.Parse(hotelId, errors) ?? Room.DefaultHotelId;
         if (errors.Count > 0)
         {
             return this.Problem(new ValidationError(errors));
         }
 
-        var result = await searchAvailability.HandleAsync(new SearchAvailability(from, to, filter), cancellationToken);
+        var result = await searchAvailability.HandleAsync(new SearchAvailability(from, to, filter, hotel), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
     }
 

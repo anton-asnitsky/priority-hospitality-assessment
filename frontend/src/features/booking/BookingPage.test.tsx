@@ -13,6 +13,7 @@ function booking(overrides: Partial<Booking> = {}): Booking {
   return {
     id: ID,
     guestId: GUEST1_ID,
+    hotelId: 1,
     roomId: 6,
     roomNumber: '204',
     roomType: 'Deluxe',

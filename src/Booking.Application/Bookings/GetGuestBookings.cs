@@ -1,4 +1,5 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Hotels;
 using Booking.Application.Security;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
@@ -6,8 +7,12 @@ using FluentValidation;
 
 namespace Booking.Application.Bookings;
 
-/// <summary>F-16: a guest's bookings, newest check-in first, optionally one status only (R-10).</summary>
-public sealed record GetGuestBookings(Guid GuestId, BookingStatus? Status = null, int Page = 1, int PageSize = GetGuestBookings.DefaultPageSize)
+/// <summary>
+/// F-16: a guest's bookings, newest check-in first, optionally one status only (R-10). F-72: optionally one hotel only;
+/// without <see cref="HotelId"/> the history spans every hotel, as a guest's history is theirs, not a hotel's.
+/// </summary>
+public sealed record GetGuestBookings(
+    Guid GuestId, BookingStatus? Status = null, int Page = 1, int PageSize = GetGuestBookings.DefaultPageSize, int? HotelId = null)
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
@@ -25,15 +30,21 @@ public sealed record BookingPage(IReadOnlyList<BookingDto> Items, int Page, int 
 /// </summary>
 public interface IGuestBookingsQuery
 {
-    /// <returns>One page ordered by check-in descending, then id descending (stable paging), and the total count.</returns>
+    /// <returns>
+    /// One page ordered by check-in descending, then id descending (stable paging), and the total count. F-72:
+    /// <c>hotelIds</c> keeps only bookings in those hotels; null keeps every hotel.
+    /// </returns>
     Task<(IReadOnlyList<BookingDto> Items, int TotalCount)> FindAsync(
-        Guid guestId, BookingStatus? status, int skip, int take, CancellationToken cancellationToken);
+        Guid guestId, BookingStatus? status, IReadOnlyCollection<int>? hotelIds, int skip, int take, CancellationToken cancellationToken);
 }
 
 internal sealed class GetGuestBookingsValidator : AbstractValidator<GetGuestBookings>
 {
-    public GetGuestBookingsValidator()
+    public GetGuestBookingsValidator(IHotelDirectory hotels)
     {
+        When(q => q.HotelId is not null, () => RuleFor(q => q.HotelId!.Value)
+            .MustAsync(hotels.ExistsAsync).OverridePropertyName("hotelId")
+            .WithErrorCode(HotelCodes.UnknownHotel).WithMessage(HotelCodes.UnknownHotelMessage));
         RuleFor(q => q.Page).InclusiveBetween(1, GetGuestBookings.MaxPage).WithErrorCode("invalid_value")
             .WithMessage($"Page must be between 1 and {GetGuestBookings.MaxPage}.");
         RuleFor(q => q.PageSize).InclusiveBetween(1, GetGuestBookings.MaxPageSize).WithErrorCode("invalid_value")
@@ -60,7 +71,7 @@ internal sealed class GetGuestBookingsHandler(ICurrentUser currentUser, IReferen
         }
 
         var (items, total) = await bookings.FindAsync(
-            query.GuestId, query.Status, (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
+            query.GuestId, query.Status, query.HotelId is { } hotelId ? [hotelId] : null, (query.Page - 1) * query.PageSize, query.PageSize, cancellationToken);
         return Result.Success(new BookingPage(items, query.Page, query.PageSize, total));
     }
 }

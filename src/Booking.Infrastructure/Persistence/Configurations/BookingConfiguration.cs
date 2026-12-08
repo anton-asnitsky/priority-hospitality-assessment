@@ -41,7 +41,13 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<BookingEnt
         builder.Ignore(booking => booking.DomainEvents);
 
         builder.HasOne<Guest>().WithMany().HasForeignKey(booking => booking.GuestId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<Room>().WithMany().HasForeignKey(booking => booking.RoomId).OnDelete(DeleteBehavior.Restrict);
+        // F-72: (RoomId, HotelId) references the room with its hotel, so the database refuses a booking whose hotel is
+        // not its room's; the hotel itself is reached through the room (Rooms.HotelId references Hotels).
+        builder.HasOne<Room>().WithMany()
+            .HasForeignKey(booking => new { booking.RoomId, booking.HotelId })
+            .HasPrincipalKey(room => new { room.Id, room.HotelId })
+            .HasConstraintName("FK_Bookings_Rooms_RoomId_HotelId")
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Guest history (R-10), newest stays first.
         builder.HasIndex(booking => new { booking.GuestId, booking.CheckIn });

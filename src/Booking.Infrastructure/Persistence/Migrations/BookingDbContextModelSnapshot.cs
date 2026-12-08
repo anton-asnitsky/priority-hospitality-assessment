@@ -74,9 +74,9 @@ namespace Booking.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RoomId");
-
                     b.HasIndex("GuestId", "CheckIn");
+
+                    b.HasIndex("RoomId", "HotelId");
 
                     b.ToTable("Bookings", null, t =>
                         {
@@ -149,6 +149,55 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Booking.Domain.Hotels.Hotel", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Hotels", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Hotels_Id", "\"Id\" > 0");
+
+                            t.HasCheckConstraint("CK_Hotels_TimeZone", "\"TimeZone\" ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$'");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            City = "Tel Aviv",
+                            Name = "Grand Hotel",
+                            TimeZone = "Asia/Jerusalem"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            City = "Eilat",
+                            Name = "Red Sea Resort",
+                            TimeZone = "Asia/Jerusalem"
+                        });
+                });
+
             modelBuilder.Entity("Booking.Domain.Preferences.GuestPreferences", b =>
                 {
                     b.Property<Guid>("GuestId")
@@ -218,6 +267,9 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "HotelId")
+                        .HasName("AK_Rooms_Id_HotelId");
 
                     b.HasIndex("HotelId", "RoomNumber")
                         .IsUnique();
@@ -323,6 +375,70 @@ namespace Booking.Infrastructure.Persistence.Migrations
                             Id = 12,
                             HotelId = 1,
                             RoomNumber = "304",
+                            RoomType = "Suite",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            HotelId = 2,
+                            RoomNumber = "101",
+                            RoomType = "Standard",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            HotelId = 2,
+                            RoomNumber = "102",
+                            RoomType = "Standard",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            HotelId = 2,
+                            RoomNumber = "103",
+                            RoomType = "Standard",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 16,
+                            HotelId = 2,
+                            RoomNumber = "201",
+                            RoomType = "Deluxe",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 17,
+                            HotelId = 2,
+                            RoomNumber = "202",
+                            RoomType = "Deluxe",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 18,
+                            HotelId = 2,
+                            RoomNumber = "203",
+                            RoomType = "Deluxe",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            HotelId = 2,
+                            RoomNumber = "301",
+                            RoomType = "Suite",
+                            Status = "Active"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            HotelId = 2,
+                            RoomNumber = "302",
                             RoomType = "Suite",
                             Status = "Active"
                         });
@@ -640,9 +756,11 @@ namespace Booking.Infrastructure.Persistence.Migrations
 
                     b.HasOne("Booking.Domain.Rooms.Room", null)
                         .WithMany()
-                        .HasForeignKey("RoomId")
+                        .HasForeignKey("RoomId", "HotelId")
+                        .HasPrincipalKey("Id", "HotelId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_Bookings_Rooms_RoomId_HotelId");
                 });
 
             modelBuilder.Entity("Booking.Domain.Preferences.GuestPreferences", b =>
@@ -651,6 +769,15 @@ namespace Booking.Infrastructure.Persistence.Migrations
                         .WithOne()
                         .HasForeignKey("Booking.Domain.Preferences.GuestPreferences", "GuestId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Booking.Domain.Rooms.Room", b =>
+                {
+                    b.HasOne("Booking.Domain.Hotels.Hotel", null)
+                        .WithMany()
+                        .HasForeignKey("HotelId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

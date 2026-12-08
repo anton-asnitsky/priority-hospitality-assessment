@@ -163,6 +163,50 @@ public class CreateBookingTests
         (Valid with { CheckIn = new(2027, 1, 11) }).RequestHash().ShouldNotBe(hash);
         (Valid with { CheckOut = new(2027, 1, 14) }).RequestHash().ShouldNotBe(hash);
         (Valid with { GuestId = Guest1 }).RequestHash().ShouldNotBe(hash);
+        (Valid with { HotelId = 2 }).RequestHash().ShouldNotBe(hash);
+    }
+
+    [Fact]
+    public void F72_the_request_hash_of_the_default_hotel_is_the_hash_from_before_hotels()
+    {
+        // Keys stored before F-72 hashed room|checkIn|checkOut|guestId; a retry under them must still replay.
+        var canonical = "6|2027-01-10|2027-01-13|";
+        var before = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+
+        Valid.RequestHash().ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task F72_a_room_of_the_named_hotel_is_booked_in_that_hotel()
+    {
+        var store = new FakeBookingStore(Guest1);
+
+        var result = await HandleAsync(store, User(UserRole.Guest, Guest1), Valid with { RoomId = 16, HotelId = 2 });
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.HotelId.ShouldBe(2);
+        store.Added.ShouldHaveSingleItem().HotelId.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task F72_a_room_of_another_hotel_is_not_found()
+    {
+        // No hotelId is the Grand Hotel; room 16 is the Red Sea Resort's.
+        var store = new FakeBookingStore(Guest1);
+
+        (await HandleAsync(store, User(UserRole.Guest, Guest1), Valid with { RoomId = 16 })).Error.ShouldBe(BookingErrors.RoomNotFound);
+        (await HandleAsync(store, User(UserRole.Guest, Guest1), Valid with { HotelId = 2 })).Error.ShouldBe(BookingErrors.RoomNotFound);
+        store.Saves.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task F72_an_unknown_hotel_is_a_field_error()
+    {
+        var result = await HandleAsync(new FakeBookingStore(Guest1), User(UserRole.Guest, Guest1), Valid with { HotelId = 9 });
+
+        result.Error.ShouldBeOfType<ValidationError>().Errors.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.Field.ShouldBe("hotelId"),
+            e => e.Code.ShouldBe("unknown_hotel"));
     }
 
     private static Task<Result<BookingDto>> HandleAsync(FakeBookingStore store, ICurrentUser user, CreateBooking command) =>
