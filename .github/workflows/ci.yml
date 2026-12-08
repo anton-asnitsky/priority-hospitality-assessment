@@ -23,8 +23,9 @@ name: CI
 #
 # E2E (F-44): Playwright journeys run in `compose-smoke` against the running stack.
 #
-# Deferred: k6 (F-63);
-# iac-lint/k8s-smoke (F-47); generated OpenAPI == docs/api/openapi.yaml
+# Option B (F-47): iac-lint and k8s-smoke live in k8s.yml (path filter + nightly, D-23).
+#
+# Deferred: k6 (F-63); generated OpenAPI == docs/api/openapi.yaml
 # + oasdiff (M1); Orval regenerate-and-diff (F-01/M2).
 
 on:

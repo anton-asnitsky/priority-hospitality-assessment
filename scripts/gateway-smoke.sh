@@ -9,6 +9,8 @@ set -eu
 gw=${GATEWAY_URL:-http://localhost:8080}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# F-47: how to read a service's logs; option B passes SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh".
+logs_cmd=${SMOKE_LOGS_CMD:-docker compose logs --no-color}
 
 fail() {
   echo "::error::gateway smoke: $*" >&2
@@ -58,13 +60,13 @@ grep -qi '^cache-control: no-store' "$tmp/h" || fail "API answer without no-stor
 echo "ok  edge headers on API answers"
 
 sleep 1
-docker compose logs --no-color booking-api | grep -q "\"correlation.id\":\"$cid\"" \
+$logs_cmd booking-api | grep -q "\"correlation.id\":\"$cid\"" \
   || fail "booking-api did not log the gateway's correlation id"
-docker compose logs --no-color gateway | grep -q "\"correlation.id\":\"$cid\"" \
+$logs_cmd gateway | grep -q "\"correlation.id\":\"$cid\"" \
   || fail "the gateway did not log the correlation id"
 echo "ok  one correlation id from the gateway to booking-api"
 
-if docker compose logs --no-color gateway | grep -Eq 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'; then
+if $logs_cmd gateway | grep -Eq 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'; then
   fail "token or e-mail address in the gateway logs"
 fi
 echo "ok  no tokens or e-mail addresses in gateway logs"

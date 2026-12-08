@@ -1,0 +1,92 @@
+{{- if .Values.redis.enabled }}
+{{- /* compose `redis` (F-51, ADR 0013): cache only, no persistence, one ACL user limited to the cache keys (T-36). */}}
+{{ include "hotel-data.serviceAccount" "redis" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "redis") | nindent 4 }}
+spec:
+  selector:
+    {{- include "hotel-data.selector" "redis" | nindent 4 }}
+  ports:
+    - { name: redis, port: 6379, targetPort: 6379 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "redis") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hotel-data.selector" "redis" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hotel-data.labels" (dict "name" "redis") | nindent 8 }}
+    spec:
+      serviceAccountName: redis
+      {{- include "hotel-data.podSecurity" (dict "uid" 999 "gid" 1000) | nindent 6 }}
+      containers:
+        - name: redis
+          image: {{ .Values.images.redis }}
+          imagePullPolicy: IfNotPresent
+          # The compose command line; $(REDIS_PASSWORD) is expanded by the kubelet from the Secret.
+          args:
+            - redis-server
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+            - --maxmemory
+            - 96mb
+            - --maxmemory-policy
+            - allkeys-lru
+            - --user
+            - default
+            - "off"
+            - --user
+            - booking
+            - "on"
+            - ">$(REDIS_PASSWORD)"
+            - "~avail:*"
+            - "%R~__MSFT_HCT__*"
+            - resetchannels
+            - -@all
+            - +@read
+            - +@write
+            - +@connection
+            - -@dangerous
+            - +info
+          envFrom:
+            - secretRef:
+                name: redis-env
+          ports:
+            - { name: redis, containerPort: 6379 }
+          {{- include "hotel-data.containerSecurity" . | nindent 10 }}
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "--user", "booking", "--no-auth-warning", "ping"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "--user", "booking", "--no-auth-warning", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          emptyDir: {}
+{{- end }}

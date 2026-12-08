@@ -1,0 +1,95 @@
+{{- /* compose `db`: PostgreSQL 18 with the db/init scripts and a persistent volume. */}}
+{{ include "hotel-data.serviceAccount" "postgres" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 4 }}
+data:
+  {{- toYaml .Values.postgres.initScripts | nindent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "hotel-data.selector" "postgres" | nindent 4 }}
+  ports:
+    - { name: postgres, port: 5432, targetPort: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 4 }}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hotel-data.selector" "postgres" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 8 }}
+      annotations:
+        checksum/init: {{ toJson .Values.postgres.initScripts | sha256sum }}
+    spec:
+      serviceAccountName: postgres
+      {{- include "hotel-data.podSecurity" (dict "uid" 70 "gid" 70) | nindent 6 }}
+      containers:
+        - name: postgres
+          image: {{ .Values.images.postgres }}
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: postgres-env
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          {{- include "hotel-data.containerSecurity" . | nindent 10 }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d booking"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          volumeMounts:
+            # PostgreSQL 18 images keep data under /var/lib/postgresql/<major>/docker (as in compose).
+            - { name: data, mountPath: /var/lib/postgresql }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+            # Executable, as the files compose mounts: the image runs *.sh scripts instead of sourcing them.
+            defaultMode: 0555
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}

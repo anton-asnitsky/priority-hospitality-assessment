@@ -1,0 +1,70 @@
+{{- /* One egress policy on the client and one ingress policy on the server per allowed flow. */}}
+{{- $apps := .Values.namespaces.apps }}
+{{- $data := .Values.namespaces.data }}
+{{- range .Values.flows }}
+{{- $toNs := ternary $data $apps (default false .toData) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-{{ .from }}-to-{{ .to }}-{{ .port }}
+  namespace: {{ $apps }}
+  labels:
+    {{- include "hotel-network.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .from }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $toNs }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .to }}
+      ports:
+        - { protocol: TCP, port: {{ .port }} }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-{{ .to }}-from-{{ .from }}-{{ .port }}
+  namespace: {{ $toNs }}
+  labels:
+    {{- include "hotel-network.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .to }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $apps }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .from }}
+      ports:
+        - { protocol: TCP, port: {{ .port }} }
+{{- end }}
+{{- range .Values.nodePort }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-{{ .app }}-nodeport
+  namespace: {{ $apps }}
+  labels:
+    {{- include "hotel-network.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .app }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { protocol: TCP, port: {{ .port }} }
+{{- end }}

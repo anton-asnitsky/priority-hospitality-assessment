@@ -1,0 +1,68 @@
+{{- if .Values.mailpit.enabled }}
+{{- /* compose `mailpit` (F-52, B-07): mock SMTP; messages live in the pod's emptyDir and end with it. */}}
+{{ include "hotel-data.serviceAccount" "mailpit" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "mailpit") | nindent 4 }}
+spec:
+  selector:
+    {{- include "hotel-data.selector" "mailpit" | nindent 4 }}
+  ports:
+    - { name: smtp, port: 1025, targetPort: 1025 }
+    - { name: http, port: 8025, targetPort: 8025 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+  labels:
+    {{- include "hotel-data.labels" (dict "name" "mailpit") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hotel-data.selector" "mailpit" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hotel-data.labels" (dict "name" "mailpit") | nindent 8 }}
+    spec:
+      serviceAccountName: mailpit
+      {{- include "hotel-data.podSecurity" (dict "uid" 65534 "gid" 65534) | nindent 6 }}
+      containers:
+        - name: mailpit
+          image: {{ .Values.images.mailpit }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: MP_MAX_MESSAGES, value: "500" }
+            - { name: MP_SMTP_DISABLE_RDNS, value: "true" }
+            - { name: MP_DISABLE_VERSION_CHECK, value: "true" }
+          ports:
+            - { name: smtp, containerPort: 1025 }
+            - { name: http, containerPort: 8025 }
+          {{- include "hotel-data.containerSecurity" . | nindent 10 }}
+          readinessProbe:
+            exec:
+              command: ["/mailpit", "readyz"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["/mailpit", "readyz"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.mailpit.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

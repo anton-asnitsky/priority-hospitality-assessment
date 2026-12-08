@@ -1,0 +1,36 @@
+# Set by the data unit (deploy/k8s/modules/data) from versions.hcl; the defaults are the compose.yaml pins.
+images:
+  postgres: postgres:18.7-alpine
+  redis: redis:8.12-alpine
+  rabbitmq: rabbitmq:4.4.1-management-alpine
+  mailpit: axllent/mailpit:v1.34.1
+
+postgres:
+  # db/init/*.sh, passed in by the data unit (the files compose mounts into /docker-entrypoint-initdb.d).
+  initScripts: {}
+  storage: 2Gi
+  resources:
+    requests: { cpu: 500m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+redis:
+  enabled: false
+  resources:
+    requests: { cpu: 125m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 128Mi }
+
+rabbitmq:
+  enabled: false
+  storage: 1Gi
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+# deploy/rabbitmq/start.sh and rabbitmq.conf, passed in by the data unit.
+rabbitmqFiles: {}
+
+mailpit:
+  enabled: false
+  resources:
+    requests: { cpu: 125m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 128Mi }

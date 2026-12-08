@@ -1,0 +1,25 @@
+# F-47: = `docker compose --env-file deploy/full.env up` (COMPOSE_PROFILES=full). The values are the deploy/full.env
+# strings: REDIS_HOST=redis (in booking-api's generated ConnectionStrings__Redis), RABBITMQ_HOST=rabbitmq,
+# PRICING_URL=http://pricing-api:8080, API_UPSTREAM=http://gateway:8080.
+services:
+  booking-api:
+    env:
+      RabbitMq__Host: rabbitmq
+      PricingService__BaseUrl: http://pricing-api:8080
+  frontend:
+    env:
+      API_UPSTREAM: http://gateway:8080
+  gateway:
+    enabled: true
+  pricing-api:
+    enabled: true
+    env:
+      RabbitMq__Host: rabbitmq
+  notification-worker:
+    enabled: true
+
+migrations:
+  notification-migrate:
+    enabled: true
+  pricing-migrate:
+    enabled: true

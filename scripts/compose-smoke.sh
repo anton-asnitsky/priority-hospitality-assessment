@@ -9,6 +9,9 @@ base=${SMOKE_BASE_URL:-http://localhost:3000}
 api=${SMOKE_API_URL:-http://localhost:5080}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# F-47: how to read a service's logs; option B passes SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh".
+logs_cmd=${SMOKE_LOGS_CMD:-}
+if [ -z "$logs_cmd" ] && command -v docker > /dev/null 2>&1; then logs_cmd="docker compose logs --no-log-prefix"; fi
 
 fail() {
   echo "::error::compose smoke: $*" >&2
@@ -59,9 +62,9 @@ cid="smoke-$(date +%s)-$$"
 curl -sS -D "$tmp/headers" -o /dev/null -H "X-Correlation-ID: $cid" "$base/api/rooms/availability?checkin=2030-01-01&checkout=2030-01-02"
 grep -qi "^x-correlation-id: $cid" "$tmp/headers" || fail "X-Correlation-ID was not echoed"
 echo "ok  X-Correlation-ID echoed"
-if command -v docker > /dev/null 2>&1; then
+if [ -n "$logs_cmd" ]; then
   sleep 1
-  line=$(docker compose logs --no-log-prefix booking-api | grep "\"correlation.id\":\"$cid\"" | tail -n 1)
+  line=$($logs_cmd booking-api | grep "\"correlation.id\":\"$cid\"" | tail -n 1)
   [ -n "$line" ] || fail "no booking-api log line carries correlation.id $cid"
   echo "$line" | jq -e '."@t" and ."@mt" and .RequestPath == "/api/rooms/availability" and ."service.name" == "booking-api"' > /dev/null \
     || fail "booking-api log line is not the expected JSON: $line"
@@ -89,8 +92,8 @@ expect 200 GET "$base/api/bookings/$booking"
 [ "$(jq -r '.status' "$tmp/body")" = "Cancelled" ] || fail "booking $booking is not Cancelled"
 
 # F-42 / T-43: after login and booking, no token or e-mail address may appear in booking-api's logs.
-if command -v docker > /dev/null 2>&1; then
-  logs=$(docker compose logs --no-log-prefix booking-api)
+if [ -n "$logs_cmd" ]; then
+  logs=$($logs_cmd booking-api)
   if echo "$logs" | grep -Eq 'eyJ[A-Za-z0-9_-]+\.'; then fail "booking-api logs contain a JWT"; fi
   if echo "$logs" | grep -Eq '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}'; then fail "booking-api logs contain an e-mail address"; fi
   echo "ok  no tokens or e-mail addresses in booking-api logs"

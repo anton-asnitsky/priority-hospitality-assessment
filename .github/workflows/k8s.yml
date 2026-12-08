@@ -1,0 +1,156 @@
+name: k8s
+
+# F-47 (ADR 0020, deployment.md 10.9): deployment option B - local Kubernetes with Terragrunt/OpenTofu.
+#   iac-lint   PRs and pushes touching option B: fmt, validate, helm lint, kubeconform, provider lock files present.
+#   k8s-smoke  the same paths, nightly and on demand (D-23): `pwsh scripts/k8s.ps1 up` (core), then `-Profile full`,
+#              the unchanged application smoke tests, the NetworkPolicy negative tests and the pod hardening checks.
+# A separate workflow so its path filter and nightly schedule do not change the required `ci-gate` of ci.yml.
+# Tools are installed by scripts/ci/install-k8s-tools.sh (pinned, checksum-verified); no third-party action runs them.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/k8s/**"
+      - "deploy/rabbitmq/**"
+      - "db/init/**"
+      - "db/scripts/**"
+      - "compose.yaml"
+      - "**/Dockerfile"
+      - "scripts/k8s.ps1"
+      - "scripts/k8s-smoke.sh"
+      - "scripts/compose-smoke.sh"
+      - "scripts/gateway-smoke.sh"
+      - "scripts/ci/install-k8s-tools.sh"
+      - "scripts/ci/k8s-logs.sh"
+      - ".github/workflows/k8s.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/k8s/**"
+      - ".github/workflows/k8s.yml"
+  schedule:
+    - cron: "43 2 * * *" # nightly 02:43 UTC (D-23)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TG_TF_PATH: tofu
+  TG_NON_INTERACTIVE: "true"
+
+jobs:
+  iac-lint:
+    name: iac-lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install kind, kubectl, OpenTofu, Terragrunt, kubeconform (pinned, checksum-verified)
+        run: sh scripts/ci/install-k8s-tools.sh
+      - name: Format (tofu fmt, terragrunt hcl fmt)
+        run: |
+          tofu fmt -check -recursive -diff deploy/k8s/modules
+          terragrunt hcl fmt --check --diff --working-dir deploy/k8s
+      - name: Validate every unit (tofu validate through Terragrunt)
+        env:
+          HOTEL_STATE_KEY: ci-validate-only-not-a-secret
+        run: |
+          cd deploy/k8s/live/local
+          terragrunt run --all -- init -backend=false -lockfile=readonly
+          terragrunt run --all -- validate
+      - name: Provider lock files are committed
+        if: ${{ failure() }}
+        env:
+          HOTEL_STATE_KEY: ci-validate-only-not-a-secret
+        run: |
+          # Regenerated for every platform a reviewer may use, then uploaded: commit them to deploy/k8s/live/local/*/.
+          cd deploy/k8s/live/local
+          terragrunt run --all -- providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64 -platform=windows_amd64
+          ls -la */.terraform.lock.hcl
+      - name: Upload generated lock files
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terraform-lock-files
+          path: deploy/k8s/live/local/*/.terraform.lock.hcl
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Helm lint and kubeconform (strict) for core and full
+        run: |
+          helm version
+          cd deploy/k8s/charts
+          helm lint --strict hotel-network
+          helm lint --strict hotel-data --set redis.enabled=true --set rabbitmq.enabled=true --set mailpit.enabled=true
+          helm lint --strict hotel
+          helm lint --strict hotel -f hotel/values-full.yaml
+          {
+            helm template hotel-network hotel-network -n hotel
+            helm template hotel-data hotel-data -n hotel-data --set redis.enabled=true --set rabbitmq.enabled=true --set mailpit.enabled=true
+            helm template hotel hotel -n hotel
+            helm template hotel hotel -n hotel -f hotel/values-full.yaml
+          } > "$RUNNER_TEMP/rendered.yaml"
+          kubeconform -strict -summary -kubernetes-version 1.33.0 "$RUNNER_TEMP/rendered.yaml"
+
+  k8s-smoke:
+    name: k8s-smoke
+    needs: iac-lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      KUBECONFIG: deploy/k8s/.local/kubeconfig
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install kind, kubectl, OpenTofu, Terragrunt, kubeconform (pinned, checksum-verified)
+        run: sh scripts/ci/install-k8s-tools.sh
+      - name: Tools check (pwsh scripts/k8s.ps1 tools)
+        run: pwsh scripts/k8s.ps1 tools
+      - name: Core profile (pwsh scripts/k8s.ps1 up)
+        run: pwsh scripts/k8s.ps1 up
+      - name: Smoke test the core profile through http://localhost:3000
+        run: |
+          (kubectl -n hotel port-forward --address 127.0.0.1 svc/booking-api 5080:8080 > "$RUNNER_TEMP/pf-api.log" 2>&1 &)
+          sleep 3
+          SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh" sh scripts/compose-smoke.sh
+      - name: Full profile, in place (pwsh scripts/k8s.ps1 up -Profile full)
+        run: |
+          pkill -f 'kubectl -n hotel port-forward' || true
+          pwsh scripts/k8s.ps1 up -Profile full
+      - name: Smoke test the full profile through http://localhost:8080
+        run: |
+          (kubectl -n hotel port-forward --address 127.0.0.1 svc/booking-api 5080:8080 > "$RUNNER_TEMP/pf-api.log" 2>&1 &)
+          (kubectl -n hotel-data port-forward --address 127.0.0.1 svc/mailpit 8025:8025 > "$RUNNER_TEMP/pf-mail.log" 2>&1 &)
+          sleep 3
+          SMOKE_BASE_URL=http://localhost:8080 SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh" sh scripts/compose-smoke.sh
+          SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh" sh scripts/gateway-smoke.sh
+      - name: NetworkPolicy enforcement, pod hardening, generated secrets, pricing and e-mail (scripts/k8s-smoke.sh)
+        run: sh scripts/k8s-smoke.sh
+      - name: Re-apply is idempotent (no build, no changes needed)
+        env:
+          HOTEL_SKIP_BUILD: "true"
+        run: pwsh scripts/k8s.ps1 up -Profile full
+      - name: Cluster diagnostics
+        if: ${{ failure() }}
+        run: |
+          kubectl get all,networkpolicy,pvc -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -n 80 || true
+          for ns in hotel hotel-data; do
+            for pod in $(kubectl -n "$ns" get pods -o name 2>/dev/null); do
+              echo "::group::$ns $pod"
+              kubectl -n "$ns" describe "$pod" | tail -n 40 || true
+              kubectl -n "$ns" logs "$pod" --all-containers --tail=120 || true
+              echo "::endgroup::"
+            done
+          done
+      - name: Delete the cluster (pwsh scripts/k8s.ps1 down)
+        if: ${{ always() }}
+        run: pwsh scripts/k8s.ps1 down

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: hotel
+description: "F-47: the Grand Hotel application tier (frontend, gateway, booking-api, pricing-api, notification-worker) and the migrate hook Jobs, with the same images and environment as compose.yaml."
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
