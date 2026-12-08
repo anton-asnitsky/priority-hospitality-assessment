@@ -150,8 +150,8 @@ amounts only: no name, e-mail or other contact data.
 
 ```mermaid
 erDiagram
-    Members ||--o{ PointsLedger : "GuestId"
-    Members ||--o{ BookingAccruals : "GuestId"
+    Members ||..o{ PointsLedger : "GuestId (logical, no FK)"
+    Members ||..o{ BookingAccruals : "GuestId (logical, no FK)"
     Members {
         uuid GuestId PK
         varchar Tier "nullable: below Silver or erased"
@@ -196,7 +196,7 @@ erDiagram
 
 | Table | `loyalty_app` | Constraints | Indexes and the query they serve |
 |-------|---------------|-------------|----------------------------------|
-| `Members` | SELECT, INSERT, UPDATE | tier in the three names or null, pending >= 0, stream version >= 0, an erased member has no tier and nothing to post | `IX_Members_NextPostingOn WHERE NextPostingOn IS NOT NULL`: the posting job's "stays ended by today" |
+| `Members` | SELECT, INSERT, UPDATE | tier in the three names or null, pending >= 0, stream version >= 0, an erased member has no tier, nothing pending and nothing to post | `IX_Members_NextPostingOn WHERE NextPostingOn IS NOT NULL`: the posting job's "stays ended by today" |
 | `BookingAccruals` | SELECT, INSERT, UPDATE | points >= 0, a cancelled booking holds 0, stream version >= 1, hotel > 0 | `(GuestId)`: recomputing a member's balances |
 | `PointsLedger` | **SELECT, INSERT only** (append-only audit trail) | kind in `Earn`/`Adjust`/`Reverse`/`Manual`, points <> 0, a `Manual` row has a reason and a role and no booking, other kinds a booking and neither | unique `SourceEventId`: one entry per event (redelivery cannot credit twice); `(GuestId, Id)`: the ledger page, newest first |
 | `TierRules` | SELECT | tier name, rank >= 1, min points > 0, discount 0-50 % | unique `Rank`, unique `MinPoints`; seeded by the migration |
@@ -205,6 +205,8 @@ erDiagram
 Ordering: per booking, the highest `StreamVersion` decides; the ledger entry is the change of the booking's points, so
 the ledger always sums to the balances. Concurrency: `xmin` row version on `Members` and `BookingAccruals`; a
 concurrent event for the same member makes the loser retry (transient), and the unique `SourceEventId` stops a
-duplicate that slipped past the version check. The idempotent script is `db/scripts/loyalty.sql`, checked like the
+duplicate that slipped past the version check. No foreign keys: a ledger row or accrual can exist before its member row
+is committed in the same transaction, and erasure keeps them; the links are logical. Retention: like the bookings
+(ADR 0015), the pseudonymous ledger and accruals are kept after erasure for the bookings' retention period. The idempotent script is `db/scripts/loyalty.sql`, checked like the
 others (`--check` in CI, applied twice in the `db` job, which also checks the three seeded tiers and that
 `DELETE FROM "PointsLedger"` is refused for `loyalty_app`).
