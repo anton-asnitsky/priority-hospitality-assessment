@@ -36,7 +36,7 @@ import type { Booking } from './booking.ts';
 import type { GuestExportActivityItem } from './guestExportActivityItem.ts';
 import type { GuestExportGuest } from './guestExportGuest.ts';
 import type { GuestExportLoyalty } from './guestExportLoyalty.ts';
-import type { GuestExportPreferences } from './guestExportPreferences.ts';
+import type { GuestPreferences } from './guestPreferences.ts';
 
 /**
  * GDPR export, schema version 1 (ADR 0015)
@@ -47,11 +47,8 @@ export interface GuestExport {
   exportedAt: string;
   guest: GuestExportGuest;
   bookings: Booking[];
-  /**
-   * Null until F-70
-   * @nullable
-   */
-  preferences: GuestExportPreferences;
+  /** The guest's preferences (F-70); null when none are saved */
+  preferences: GuestPreferences | null;
   /**
    * Null until F-71
    * @nullable
