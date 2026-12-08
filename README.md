@@ -143,7 +143,11 @@ the node, the migrate Jobs as Helm hooks, then the services). Passwords are gene
 the cluster and in the OpenTofu state, which is encrypted with a key generated into the git-ignored
 `deploy/k8s/.local/`. Development access is loopback-only while it runs: `pwsh scripts/k8s.ps1 forward db` (5432),
 `api` (5080), `rabbitmq` (15672) or `mailpit` (8025). Details: [deployment view, section 10](docs/architecture/deployment.md#10-deployment-option-b-local-kubernetes-terragruntterraform).
-On Windows clone to a short path without spaces and use `pwsh`, not Windows PowerShell 5.1.
+On Windows clone to a short path without spaces and use `pwsh`, not Windows PowerShell 5.1. Antivirus that inspects TLS on
+loopback (Norton's encrypted-connection scanning, for example) breaks OpenTofu's handshake with its own provider
+processes (`Plugin did not respond ... x509: certificate signed by unknown authority`): exclude `tofu.exe` and the
+clone folder (provider binaries live under `.terragrunt-cache`), or pause that scanning while `up` runs. Never work
+around it by disabling the plugin TLS.
 
 ## Running the tests
 
