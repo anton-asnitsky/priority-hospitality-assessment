@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using Booking.Contracts;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using RabbitMQ.Client;
