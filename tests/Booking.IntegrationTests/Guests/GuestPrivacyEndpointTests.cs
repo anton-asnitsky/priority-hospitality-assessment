@@ -20,6 +20,7 @@ namespace Booking.IntegrationTests.Guests;
 [Collection(PostgresTestGroup.Name)]
 public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
 {
+    /// <summary>Room 12 is free on days 400-419 in the other tests; days stay inside the 18-month horizon.</summary>
     private const int RoomId = 12;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -30,7 +31,7 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
         var guestId = await TestGuests.InsertAsync(database, Ct);
         using var factory = new PrivacyApiFactory(database, guestId);
         using var guest = await factory.CreateClientAsAsync(PrivacyApiFactory.Username);
-        var bookingId = await BookAsync(guest, D(560), D(561));
+        var bookingId = await BookAsync(guest, D(400), D(401));
 
         using var response = await guest.GetAsync(ExportUrl(guestId), Ct);
 
@@ -107,9 +108,10 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
         var guestId = await TestGuests.InsertAsync(database, Ct);
         using var factory = new ServicePrivacyApiFactory(database, guestId);
         using var guest = await factory.CreateClientAsAsync(PrivacyApiFactory.Username);
-        var bookingId = await BookAsync(guest, D(563), D(565));
+        var bookingId = await BookAsync(guest, D(403), D(405));
 
-        using (var unconfirmed = await guest.SendAsync(EraseRequest(guestId, new { confirm = "erase" }), Ct))
+        using var unconfirmedRequest = EraseRequest(guestId, new { confirm = "erase" });
+        using (var unconfirmed = await guest.SendAsync(unconfirmedRequest, Ct))
         {
             unconfirmed.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
             (await unconfirmed.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errorCodes").GetProperty("confirm")[0].GetString().ShouldBe("invalid_value");
@@ -199,7 +201,7 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
 
         var erasures = await Task.WhenAll(TestGuests.EraseAsync(admin, guestId, Ct), TestGuests.EraseAsync(admin, guestId, Ct));
         using var booking = await staff.PostAsJsonAsync(
-            "/api/bookings", new { roomId = RoomId, checkIn = D(567), checkOut = D(568), guestId }, Ct);
+            "/api/bookings", new { roomId = RoomId, checkIn = D(407), checkOut = D(408), guestId }, Ct);
 
         erasures.Select(r => r.StatusCode).ShouldBe([HttpStatusCode.NoContent, HttpStatusCode.NoContent]);
         foreach (var response in erasures)
@@ -221,7 +223,7 @@ public sealed class GuestPrivacyEndpointTests(PostgresFixture database)
         for (var round = 0; round < 5; round++)
         {
             var guestId = await TestGuests.InsertAsync(database, Ct);
-            var day = 570 + (round * 2);
+            var day = 410 + (round * 2);
 
             var book = admin.PostAsJsonAsync("/api/bookings", new { roomId = RoomId, checkIn = D(day), checkOut = D(day + 1), guestId }, Ct);
             var erase = TestGuests.EraseAsync(admin, guestId, Ct);
@@ -323,12 +325,12 @@ internal static class TestGuests
         return id;
     }
 
-    public static Task<HttpResponseMessage> EraseAsync(HttpClient client, Guid guestId, CancellationToken cancellationToken)
+    public static async Task<HttpResponseMessage> EraseAsync(HttpClient client, Guid guestId, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri($"/api/guests/{guestId}", UriKind.Relative))
         {
             Content = JsonContent.Create(new { confirm = "ERASE" }),
         };
-        return client.SendAsync(request, cancellationToken);
+        return await client.SendAsync(request, cancellationToken);
     }
 }
