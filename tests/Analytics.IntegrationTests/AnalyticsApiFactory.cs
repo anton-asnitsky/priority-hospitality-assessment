@@ -25,6 +25,9 @@ public sealed class AnalyticsApiFactory(AnalyticsFixture fixture, bool messaging
 {
     public FakeInventory Inventory { get; } = new();
 
+    /// <summary>How long the fake JWKS takes to answer (a slow booking-api, F-63 finding P-4).</summary>
+    public TimeSpan JwksDelay { get; init; } = TimeSpan.Zero;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -32,7 +35,7 @@ public sealed class AnalyticsApiFactory(AnalyticsFixture fixture, bool messaging
         builder.UseSetting("ConnectionStrings:AnalyticsDb", fixture.AppConnectionString);
         builder.UseSetting("Jwt:JwksUrl", "http://booking-api.test/.well-known/jwks.json");
         builder.ConfigureTestServices(services =>
-            services.AddHttpClient(SigningKeyCache.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new JwksHandler()));
+            services.AddHttpClient(SigningKeyCache.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new JwksHandler(JwksDelay)));
         if (messaging)
         {
             builder.UseSetting("RabbitMq:Host", fixture.BrokerHost);
@@ -51,12 +54,15 @@ public sealed class AnalyticsApiFactory(AnalyticsFixture fixture, bool messaging
     }
 
     /// <summary>Serves the test key set, as booking-api's <c>/.well-known/jwks.json</c> does.</summary>
-    private sealed class JwksHandler : HttpMessageHandler
+    private sealed class JwksHandler(TimeSpan delay) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(request.RequestUri?.AbsolutePath == "/.well-known/jwks.json"
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return request.RequestUri?.AbsolutePath == "/.well-known/jwks.json"
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(TestTokens.Jwks, Encoding.UTF8, "application/json") }
-                : new HttpResponseMessage(HttpStatusCode.NotFound));
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
     }
 }
 

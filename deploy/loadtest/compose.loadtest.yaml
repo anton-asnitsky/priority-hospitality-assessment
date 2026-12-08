@@ -1,0 +1,24 @@
+# F-63: load-test overlay (deployment view section 8.2). NEVER for a demo or a deployment: it raises the per-client
+# rate limits, which would otherwise turn a load test from one machine (one IP, two demo users) into a 429 test.
+#
+#   docker compose -f compose.yaml -f deploy/loadtest/compose.loadtest.yaml --env-file deploy/full.env up -d --wait
+#   (scripts/load-test.sh does this, runs the k6 scenarios, and restores the default limits for `rate_limit`)
+#
+# Only limits change: images, code and every other setting are the ones of `deploy/full.env`. The token endpoint keeps
+# its 5/min (scenarios sign in once, in setup()), and so does every other limit not listed here.
+services:
+  gateway:
+    environment:
+      RateLimiting__AvailabilitySearch__AnonymousPermitLimit: "100000"
+      RateLimiting__AvailabilitySearch__UserPermitLimit: "100000"
+      RateLimiting__Global__PermitLimit: "1000000"
+      RateLimiting__Global__ConcurrentRequests: "1000"
+  booking-api:
+    environment:
+      RateLimiting__AvailabilitySearch__AnonymousPermitLimit: "100000"
+      RateLimiting__AvailabilitySearch__UserPermitLimit: "100000"
+  pricing-api:
+    # booking-api asks pricing-api for one quote per room type and search (cache misses only): one caller address,
+    # so the 1,200/min default would turn load into $100 fallback prices (performance.md, finding P-1).
+    environment:
+      RateLimiting__Quote__PermitLimit: "100000"

@@ -200,10 +200,12 @@ around it by disabling the plugin TLS. If the same antivirus stops `git fetch` w
 | End-to-end journeys (Playwright) | `docker compose up -d --build --wait`, then `cd frontend && npx playwright install chromium && npm run e2e` | Docker, Node.js |
 | Database smoke test | `docker compose up -d --wait db && sh db/tests/smoke.sh` | Docker |
 | API contract lint | `cd tools/contracts && npm ci && npm run lint` | Node.js |
+| Load tests (k6, F-63) | `docker compose --env-file deploy/full.env build`, then `bash scripts/load-test.sh` (~20 min, report in `tests/load/results/report.md`) | Docker |
 
 CI runs all of them on every pull request (see [Continuous integration](#continuous-integration)).
 Coverage baseline and gates: [docs/quality/coverage.md](docs/quality/coverage.md) (Domain 97.1 %, Application 96.8 %,
 frontend 95.7 % lines). Which tests cover which endpoint and journey: [docs/quality/test-suites.md](docs/quality/test-suites.md).
+Load test results against the performance budget: [docs/quality/performance.md](docs/quality/performance.md).
 
 ## API at a glance
 
@@ -254,6 +256,7 @@ Hebrew.
 | API contract and later endpoints | [docs/api/openapi.yaml](docs/api/openapi.yaml), [docs/api/README.md](docs/api/README.md) |
 | Test coverage: baseline, gates, report locations | [docs/quality/coverage.md](docs/quality/coverage.md) |
 | Observability: telemetry files, report, viewer, Datadog | [docs/quality/observability.md](docs/quality/observability.md) |
+| Performance: k6 load test results, budget, findings | [docs/quality/performance.md](docs/quality/performance.md), [tests/load/](tests/load) |
 | Threat model and OWASP ASVS mapping | [docs/security/threat-model.md](docs/security/threat-model.md), [docs/security/asvs-mapping.md](docs/security/asvs-mapping.md) |
 | Decision log | [aidlc/spaces/default/memory/project.md](aidlc/spaces/default/memory/project.md) |
 
@@ -284,7 +287,7 @@ Every pull request to `main`, every push to `main` and a weekly scheduled run (M
 | `backend` | `dotnet restore`, `dotnet format --verify-no-changes`, build with warnings as errors, `dotnet test` with coverlet, ReportGenerator report with a job summary, fails if Domain or Application is under 80 % lines; uploads `coverage-backend` |
 | `frontend` | `npm ci`, generated API client must match `docs/api/openapi.yaml`, AntD CSS extraction, `lint`, `typecheck`, `test:coverage` (with coverage thresholds and a job summary), `build` (with the `/search` bundle budget, 260 kB gzip JS); uploads `coverage-frontend` |
 | `db` | `docker compose up --wait db`, then `db/tests/smoke.sh` checks PostgreSQL 18, the `booking` database and the least-privilege roles |
-| `compose-smoke` | Builds the images (booking-api, frontend, gateway), `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), full mode through the gateway (`compose-smoke.sh` on port 8080 and `scripts/gateway-smoke.sh`, F-50), the availability cache (`scripts/cache-smoke.sh`, F-51), integration events with a broker outage (`scripts/messaging-smoke.sh`, F-52), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
+| `compose-smoke` | Builds the images (booking-api, frontend, gateway), `docker compose up --wait` (db, migrate, booking-api, frontend), then `scripts/compose-smoke.sh` through port 3000 (headers, availability, login, book, 409 on overlap, cancel, `X-Correlation-ID` echo and the matching JSON log line), readiness while the database is stopped, the Playwright E2E journeys (F-44), full mode through the gateway (`compose-smoke.sh` on port 8080 and `scripts/gateway-smoke.sh`, F-50), the availability cache (`scripts/cache-smoke.sh`, F-51), integration events with a broker outage (`scripts/messaging-smoke.sh`, F-52), the search rate limit (`scripts/rate-limit-smoke.sh`, F-46), the k6 smoke through the gateway (`tests/load/smoke.js`, F-63), a restart, and a non-root check; a Trivy gate fails on HIGH/CRITICAL image vulnerabilities that have a fix |
 | `contracts-lint` | Redocly CLI lint of `docs/api/openapi.yaml` and `asyncapi validate` of `docs/api/asyncapi.yaml` (tools pinned in `tools/contracts`) |
 | `security-scan` | gitleaks over the full git history (`.gitleaks.toml`; reviewed findings in `.gitleaksignore`), Trivy misconfiguration scan of the Dockerfiles, Trivy vulnerability scan of the NuGet and npm lock files (HIGH/CRITICAL with a fix fails). Scanner binaries are pinned and checksum-verified in `scripts/ci/install-scanners.sh` |
 | `codeql (csharp, javascript-typescript, actions)` | CodeQL `security-extended`; results under the repository's Security tab |
@@ -296,6 +299,11 @@ that touch it, nightly and on demand: `iac-lint` (`tofu fmt`, `terragrunt hcl fm
 committed provider lock files, `helm lint`, `kubeconform`) and `k8s-smoke` (`pwsh scripts/k8s.ps1 up`, then
 `-Profile full` in place, the same `compose-smoke.sh` and `gateway-smoke.sh`, and `scripts/k8s-smoke.sh`: NetworkPolicy
 negative tests such as frontend -> `db:5432` must time out, pod hardening, no dev-only secret, pricing and e-mail).
+
+The load test has its own workflow, [`.github/workflows/load-test.yml`](.github/workflows/load-test.yml), on pull
+requests that touch it and on demand (optionally with the 30-minute soak): `load-test` runs `scripts/load-test.sh` on
+the full stack and puts the report in the job summary and the `load-test-results` artifact
+([docs/quality/performance.md](docs/quality/performance.md)).
 
 A stack job is skipped (and counts as passed) until that stack exists, so the
 required check always reports. Run the contract lint locally with

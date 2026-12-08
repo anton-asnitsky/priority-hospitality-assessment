@@ -818,6 +818,32 @@ services:
         limits: { cpus: "0.25", memory: 256M }
     restart: unless-stopped
 
+  k6:
+    # F-63 (B-20, deployment view section 8.2): the load generator, on demand only:
+    #   bash scripts/load-test.sh          # full run: dataset, every scenario, report in tests/load/results/
+    #   docker compose --env-file deploy/full.env --profile loadtest run --rm k6 run smoke.js
+    # It joins the edge network only and calls the gateway like a browser would (BASE_URL). Results are written to
+    # ./tests/load/results (git-ignored); on Linux run it as yourself: K6_USER="$(id -u):$(id -g)".
+    profiles: [loadtest]
+    # Test tool, never shipped: pinned by digest, not in the Trivy image gate (security review S3).
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    user: "${K6_USER:-12345:12345}"
+    working_dir: /scripts
+    environment:
+      BASE_URL: ${K6_BASE_URL:-http://gateway:8080}
+      RESULTS_DIR: /results
+      # 0 = p99 reported but not gated (the CI workflow, shared runner); default 1.
+      GATE_P99: ${K6_GATE_P99:-1}
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./tests/load:/scripts:ro
+      - ./tests/load/results:/results
+    networks: [edge]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
 networks:
   # The only network the browser-facing tier joins (frontend; gateway later).
   edge:

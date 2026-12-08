@@ -56,6 +56,28 @@ public sealed class AccessTests(LoyaltyFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Concurrent_first_requests_wait_for_the_signing_key_instead_of_failing()
+    {
+        // F-63 finding P-4: while the first JWKS fetch was in flight, concurrent requests with a valid token got 401.
+        await using var api = new LoyaltyApiFactory(fixture) { JwksDelay = TimeSpan.FromMilliseconds(300) };
+        using var client = api.CreateClient().Authorize(TestTokens.Guest(_guest));
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => client.GetAsync(new Uri(Member, UriKind.Relative), Ct)));
+
+        try
+        {
+            responses.Select(r => r.StatusCode).ShouldAllBe(code => code == HttpStatusCode.OK);
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_guest_reads_their_own_member_with_no_store()
     {
         using var client = _api.CreateClient().Authorize(TestTokens.Guest(_guest));
