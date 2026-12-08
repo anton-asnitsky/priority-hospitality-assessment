@@ -168,6 +168,7 @@ journeys run serially because the token endpoint allows five sign-ins a minute p
 | Notification worker | `dotnet test tests/Notification.UnitTests` and `dotnet test tests/Notification.IntegrationTests` (Docker) |
 | Pricing service | `dotnet test tests/Pricing.UnitTests` and `dotnet test tests/Pricing.IntegrationTests` (Docker) |
 | E2E | `docker compose up -d --build --wait`, then `cd frontend && npx playwright install chromium && npm run e2e` |
+| Load (k6, F-63) | `bash scripts/load-test.sh` on the built full stack; scenarios in [tests/load/](../../tests/load), results in [performance.md](performance.md) |
 
 `E2E_BASE_URL` points the journeys at another URL. In CI the journeys run in the `compose-smoke` job
 after the smoke script; on failure the Playwright report and traces are uploaded as `playwright-report`.

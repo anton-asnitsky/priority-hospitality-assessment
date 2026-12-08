@@ -374,6 +374,12 @@ jobs:
           E2E_BASE_URL: http://localhost:8080
           E2E_FULL_MODE: '1'
         run: npx playwright test e2e/analytics.e2e.ts
+      - name: k6 smoke through the gateway (F-63)
+        # Every Booking API operation once, as a guest and as staff, with the default rate limits (tests/load/smoke.js).
+        # The full load test is .github/workflows/load-test.yml.
+        run: |
+          mkdir -p tests/load/results
+          K6_USER="$(id -u):$(id -g)" docker compose --env-file deploy/full.env --profile loadtest run --rm k6 run --quiet smoke.js
       - name: Telemetry files (F-64)
         # Every service exports traces, metrics and logs; one trace crosses gateway -> booking-api -> RabbitMQ ->
         # notification-worker; logs share trace ids and carry correlation.id; a forged traceparent is not trusted;
@@ -439,6 +445,10 @@ jobs:
           fetch-depth: 0 # gitleaks scans every commit, not only the tip
       - name: Install scanners (pinned, checksum-verified)
         run: sh scripts/ci/install-scanners.sh
+      - name: The load-test overlay stays out of every deploy path (F-63, RR-30)
+        run: |
+          found=$(grep -rlE 'compose\.loadtest\.yaml|PermitLimit: "100000"' compose.yaml deploy .github/workflows/release.yml .github/workflows/k8s.yml | grep -v '^deploy/loadtest/' || true)
+          if [ -n "$found" ]; then echo "::error::raised load-test limits referenced in: $found"; exit 1; fi
       - name: gitleaks (full history, .gitleaks.toml)
         run: gitleaks git --redact --verbose --no-banner --exit-code 1 .
       - name: Trivy misconfiguration scan (Dockerfiles and other IaC)
