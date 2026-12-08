@@ -36,6 +36,20 @@
     "title": "Not your bookings",
     "body": "You can only see your own bookings."
   },
+  "data": {
+    "heading": "Your data",
+    "intro": "Download a copy of everything the hotel holds about you, or erase your personal data. Erasure keeps your bookings for our accounts, but without your name, e-mail or phone.",
+    "download": "Download my data",
+    "downloading": "Preparing download...",
+    "rateLimited": "You can download your data 3 times an hour. Please try again later.",
+    "erase": "Erase my data",
+    "confirmTitle": "Erase your personal data?",
+    "confirmBody": "Your name, e-mail and phone will be removed for good and you will be signed out. You cannot sign in with this account again. This cannot be undone.",
+    "confirmLabel": "Type {{word}} to confirm",
+    "confirm": "Erase my data",
+    "keep": "Keep my data",
+    "activeBookings": "Cancel your current and upcoming bookings first, then erase your data."
+  },
   "live": {
     "updated": "The booking for room {{number}} was updated elsewhere. The list shows the latest details.",
     "cancelled": "The booking for room {{number}} was cancelled elsewhere."

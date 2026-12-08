@@ -6,5 +6,6 @@ declare const styles: {
   readonly link: string;
   readonly user: string;
   readonly content: string;
+  readonly notice: string;
 };
 export default styles;

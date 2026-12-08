@@ -15,7 +15,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
   const [endReason, setEndReason] = useState<AuthContextValue['endReason']>('none');
 
   const end = useCallback(
-    (reason: 'signedOut' | 'expired') => {
+    (reason: 'signedOut' | 'expired' | 'erased') => {
       setAccessToken(null);
       setSession(null);
       setEndReason(reason);
@@ -35,9 +35,12 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
     });
   }, []);
 
-  const signOut = useCallback(() => {
-    end('signedOut');
-  }, [end]);
+  const signOut = useCallback(
+    (reason?: 'erased') => {
+      end(reason ?? 'signedOut');
+    },
+    [end],
+  );
 
   useEffect(() => {
     onUnauthorized(() => {

@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Booking.Contracts;
 using Booking.Infrastructure.Messaging;
 using Booking.Infrastructure.Persistence;
+using Booking.IntegrationTests.Guests;
 using Booking.IntegrationTests.Persistence;
 using Json.Schema;
 using Microsoft.AspNetCore.Hosting;
@@ -99,6 +100,35 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
         messages.Select(m => JsonNode.Parse(m.Body)!["eventId"]!.GetValue<string>())
             .ShouldBe(stored.Select(e => e.EventId.ToString()));
         stored.Select(e => e.StreamVersion).ShouldBe([1, 2, 3]);
+    }
+
+    [Fact]
+    public async Task Erasing_a_guest_publishes_guest_erased_without_personal_data()
+    {
+        await using var admin = await broker.ConnectAsAdminAsync(Ct);
+        await using var channel = await admin.CreateChannelAsync(cancellationToken: Ct);
+        await channel.ExchangeDeclareAsync(BookingEvents.Exchange, ExchangeType.Topic, durable: true, cancellationToken: Ct);
+        var queue = (await channel.QueueDeclareAsync(string.Empty, durable: false, exclusive: true, autoDelete: true, cancellationToken: Ct)).QueueName;
+        await channel.QueueBindAsync(queue, BookingEvents.Exchange, BookingEvents.GuestErasedRoutingKey, cancellationToken: Ct);
+        var guestId = await TestGuests.InsertAsync(database, Ct);
+
+        using var api = new MessagingApiFactory(database, broker);
+        using var client = await api.CreateClientAsAsync("admin");
+        using (var erased = await TestGuests.EraseAsync(client, guestId, Ct))
+        {
+            erased.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        var message = (await ReceiveAsync(channel, queue, $"guest-{guestId}", count: 1)).ShouldHaveSingleItem();
+        message.RoutingKey.ShouldBe(BookingEvents.GuestErasedRoutingKey);
+        var envelope = JsonNode.Parse(message.Body)!;
+        var result = EventSchemas.Evaluate(message.RoutingKey, envelope);
+        result.IsValid.ShouldBeTrue(EventSchemas.Errors(result));
+        envelope["eventType"]!.GetValue<string>().ShouldBe(BookingEvents.GuestErased);
+        envelope["data"]!["guestId"]!.GetValue<string>().ShouldBe(guestId.ToString());
+        envelope["data"]!["requestedByRole"]!.GetValue<string>().ShouldBe("Admin");
+        message.Body.ShouldNotContain(TestGuests.FirstName);
+        message.Body.ShouldNotContain("@", Case.Sensitive);
     }
 
     [Fact]
@@ -322,6 +352,7 @@ internal static class EventSchemas
             [BookingEvents.CreatedRoutingKey] = JsonSchema.FromFile(Path.Combine(folder, "booking-created.v1.schema.json")),
             [BookingEvents.DatesChangedRoutingKey] = JsonSchema.FromFile(Path.Combine(folder, "booking-dates-changed.v1.schema.json")),
             [BookingEvents.CancelledRoutingKey] = JsonSchema.FromFile(Path.Combine(folder, "booking-cancelled.v1.schema.json")),
+            [BookingEvents.GuestErasedRoutingKey] = JsonSchema.FromFile(Path.Combine(folder, "guest-erased.v1.schema.json")),
         };
     }
 }

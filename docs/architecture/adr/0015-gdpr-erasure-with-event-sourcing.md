@@ -77,6 +77,32 @@ Client: on 204 the SPA logs out and wipes PWA offline storage.
 - Bad: schema discipline required - every new event is reviewed by the security architect.
 - Follow-ups: F-54 (event schemas, payload PII test), F-62 (endpoints, projections, tombstone), F-52 (contact lookup at send time, skip on 410, DLQ TTL), F-18 (`Changes` rule), F-67 (wipe on erasure/logout), F-70 (preferences outside events).
 
+## As built (F-62, 2026-12-08)
+- `DELETE /api/guests/{id}` and `GET /api/guests/{id}/export` as specified, self or Admin (`GuestPrivacyAccess`; Staff 403).
+  "Active future bookings" = not cancelled, not checked out, check-out after today in the hotel's time zone.
+- `Phone` becomes an empty string, not NULL: the column stays `NOT NULL` and `CK_Guests_Erased_Anonymised` makes
+  every anonymised value (including the empty phone) mandatory once `ErasedAt` is set.
+- `GuestErased` is stored in the event store on stream `guest-{id}` (the `BookingEvents` table; replays filter on the
+  `booking-` prefix), projected to AuditLog (`Erased`, entity `Guest`, field names and role only) and published as
+  `guest-erased.v1` with `requestedByRole` and `legalHoldRetained: [Bookings, AuditLog]`. The data carries the
+  requesting role rather than the actor id; the actor id is in the event metadata and the security log.
+- Token deny-list: booking-api refuses Guest tokens whose `guest_id` has a tombstone (cached "erased" for longer than
+  any token lives; "not erased" for 10 s, so another instance follows within 10 s). The demo login of an erased guest
+  answers the generic 401.
+- Step 3 needs no projection change: the read models hold no personal data. Step 4 consumers: notification deletes its
+  send-log rows (`notification.guest-erased.v1`); pricing and loyalty queues join with F-71. `GuestPreferences` joins
+  with F-70.
+- Concurrency: the erasure runs in one transaction holding a per-guest advisory lock that new bookings of the guest
+  also take (after their room locks), and a new booking re-checks `ErasedAt` under it. So a booking and an erasure of
+  the same guest never interleave, concurrent erasures both answer 204, and Staff/Admin cannot book for an erased
+  guest (404 `guest_not_found`).
+- The export limit (3 per hour) is per user, so it also caps an Admin across all guests.
+- Accepted by Anton 2026-12-08 (RR-22..RR-25 in the threat model): a booking event that the notification worker handles after
+  `GuestErased` (out of order) logs one more id-only send-log row (skipped e-mail, contact 410); the internal 410
+  tells `guests.contact` callers that a guest was erased.
+- `Down()` of the migration refuses to drop `ErasedGuests` while it holds tombstones.
+- Not built: the restore runbook that re-applies `ErasedGuests` (cloud deployments only).
+
 ## Links
 - Requirements: R-12, R-14; B-17, B-21, B-22, B-07
 - Features: F-18, F-52, F-54, F-55, F-62, F-67, F-70

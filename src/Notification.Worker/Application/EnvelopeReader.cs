@@ -13,7 +13,13 @@ public static class EnvelopeReader
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { RespectNullableAnnotations = true };
 
-    public static BookingMail Read(ReadOnlyMemory<byte> body)
+    /// <summary>A booking e-mail; any other event type is <c>unknown_event_type</c>.</summary>
+    public static BookingMail Read(ReadOnlyMemory<byte> body) =>
+        ReadEvent(body) as BookingMail
+            ?? throw new UnprocessableEventException("unknown_event_type", "This consumer does not handle the event type.");
+
+    /// <summary>A booking e-mail or, from F-62, a guest erasure.</summary>
+    public static WorkerEvent ReadEvent(ReadOnlyMemory<byte> body)
     {
         EventEnvelope envelope;
         try
@@ -35,6 +41,7 @@ public static class EnvelopeReader
         {
             return envelope.EventType switch
             {
+                BookingEvents.GuestErased => FromGuestErased(envelope, Data<GuestErasedV1>(envelope)),
                 BookingEvents.Created => FromCreated(envelope, Data<BookingCreatedV1>(envelope)),
                 BookingEvents.DatesChanged => FromDatesChanged(envelope, Data<BookingDatesChangedV1>(envelope)),
                 BookingEvents.Cancelled => FromCancelled(envelope, Data<BookingCancelledV1>(envelope)),
@@ -53,6 +60,11 @@ public static class EnvelopeReader
         envelope.Data.ValueKind == JsonValueKind.Object
             ? envelope.Data.Deserialize<T>(Json) ?? throw new JsonException("Empty event data.")
             : throw new JsonException("Event data is not an object.");
+
+    private static GuestErasure FromGuestErased(EventEnvelope envelope, GuestErasedV1 data) =>
+        envelope.StreamId == $"guest-{data.GuestId}"
+            ? new(envelope.EventId, envelope.EventType, Required(data.GuestId))
+            : throw new ArgumentException("The stream is not the erased guest's.", nameof(envelope));
 
     private static BookingMail FromCreated(EventEnvelope envelope, BookingCreatedV1 data) => new(
         envelope.EventId,

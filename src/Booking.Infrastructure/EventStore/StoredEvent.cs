@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
+using Booking.Domain.Guests;
 
 namespace Booking.Infrastructure.EventStore;
 
@@ -49,6 +50,9 @@ public static class StoredEventTypes
 
     /// <summary>Baseline written by the F-54 migration for each booking that existed before the event store.</summary>
     public const string BookingImported = nameof(BookingImported);
+
+    /// <summary>F-62: stream <c>guest-{id}</c>, ids, time and role only (ADR 0015).</summary>
+    public const string GuestErased = nameof(GuestErased);
 }
 
 /// <summary>
@@ -84,6 +88,7 @@ public static class StoredEventSerializer
         BookingCreated created => (StoredEventTypes.BookingCreated, JsonSerializer.Serialize(created, Json)),
         BookingUpdated updated => (StoredEventTypes.BookingDatesChanged, JsonSerializer.Serialize(updated, Json)),
         BookingCancelled cancelled => (StoredEventTypes.BookingCancelled, JsonSerializer.Serialize(cancelled, Json)),
+        GuestErased erased => (StoredEventTypes.GuestErased, JsonSerializer.Serialize(erased, Json)),
         _ => throw new NotSupportedException($"No stored event type for {domainEvent.GetType().Name}."),
     };
 
@@ -102,6 +107,7 @@ public static class StoredEventSerializer
             StoredEventTypes.BookingDatesChanged => Read<BookingUpdated>(stored),
             StoredEventTypes.BookingCancelled => Read<BookingCancelled>(stored),
             StoredEventTypes.BookingImported => Read<BookingImported>(stored),
+            StoredEventTypes.GuestErased => Read<GuestErased>(stored),
             _ => throw new NotSupportedException($"Unknown stored event type {stored.EventType}."),
         };
     }

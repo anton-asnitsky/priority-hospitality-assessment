@@ -5,6 +5,7 @@ using Booking.Application.Security;
 using Booking.Contracts;
 using Booking.Domain.Bookings;
 using Booking.Domain.Common;
+using Booking.Domain.Guests;
 using Booking.Domain.Rooms;
 using Booking.Infrastructure.Auditing;
 using BuildingBlocks.Messaging;
@@ -38,6 +39,7 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(pending);
+        EnqueueGuestEvents(context, pending);
         var bookings = pending.Where(p => p.Aggregate is BookingEntity && p.Events.Count > 0).ToList();
         if (bookings.Count == 0)
         {
@@ -82,6 +84,56 @@ public sealed class OutboxWriter(ICurrentUser? currentUser, ICorrelationContext?
             }
         }
     }
+
+    /// <summary>F-62 (ADR 0015 step 4): <c>GuestErased</c> fans out to every service that holds data for the guest.</summary>
+    private void EnqueueGuestEvents(DbContext context, IReadOnlyList<PendingEvents> pending)
+    {
+        var guests = pending.Where(p => p.Aggregate is Guest && p.Events.Count > 0).ToList();
+        if (guests.Count == 0)
+        {
+            return;
+        }
+
+        var correlationId = CorrelationIds.Bounded(correlation?.CorrelationId) ?? CorrelationIds.Bounded(Activity.Current?.TraceId.ToString());
+        var headers = TraceHeaders(correlationId);
+        foreach (var (aggregate, raised) in guests)
+        {
+            var guest = (Guest)aggregate;
+            foreach (var (domainEvent, eventId, version) in raised)
+            {
+                if (domainEvent is not GuestErased erased)
+                {
+                    throw new NotSupportedException($"No integration event for {domainEvent.GetType().Name}.");
+                }
+
+                var data = new GuestErasedV1(erased.GuestId, erased.OccurredAt.ToUniversalTime(), erased.RequestedByRole, LegalHoldRetained);
+                var envelope = new EventEnvelope(
+                    eventId,
+                    BookingEvents.GuestErased,
+                    Version: 1,
+                    erased.OccurredAt.ToUniversalTime(),
+                    correlationId ?? eventId.ToString("N"),
+                    CausationId: null,
+                    BookingEvents.Producer,
+                    GuestEvents.StreamId(guest.Id),
+                    version,
+                    JsonSerializer.SerializeToElement(data, Json));
+                context.Add(new OutboxMessage
+                {
+                    EventId = eventId,
+                    EventType = BookingEvents.GuestErased,
+                    RoutingKey = BookingEvents.GuestErasedRoutingKey,
+                    Payload = JsonSerializer.Serialize(envelope, Json),
+                    Headers = JsonSerializer.Serialize(headers, Json),
+                    OccurredAt = envelope.OccurredAt,
+                    NextAttemptAt = envelope.OccurredAt,
+                });
+            }
+        }
+    }
+
+    /// <summary>What booking-api keeps after an erasure, under legal obligation (ADR 0015 step 5).</summary>
+    private static readonly string[] LegalHoldRetained = ["Bookings", "AuditLog"];
 
     private static IEnumerable<int> RoomIds(IDomainEvent domainEvent) => domainEvent switch
     {

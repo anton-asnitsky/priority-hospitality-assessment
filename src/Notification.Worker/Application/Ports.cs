@@ -35,4 +35,7 @@ public interface IInboxTransaction : IAsyncDisposable
     bool IsDuplicate { get; }
 
     Task CompleteAsync(SentNotification notification, CancellationToken cancellationToken);
+
+    /// <summary>F-62: deletes the guest's send log rows and commits with the inbox row; returns how many went.</summary>
+    Task<int> CompletePurgeAsync(Guid guestId, CancellationToken cancellationToken);
 }

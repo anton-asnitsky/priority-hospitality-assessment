@@ -9,6 +9,6 @@ internal sealed class GuestContactQuery(BookingDbContext db) : IGuestContactQuer
     public Task<GuestContactDto?> FindAsync(Guid guestId, CancellationToken cancellationToken) =>
         db.Guests.AsNoTracking()
             .Where(g => g.Id == guestId)
-            .Select(g => new GuestContactDto(g.Id, g.Email, g.FirstName))
+            .Select(g => new GuestContactDto(g.Id, g.Email, g.FirstName) { Erased = g.ErasedAt != null })
             .SingleOrDefaultAsync(cancellationToken);
 }

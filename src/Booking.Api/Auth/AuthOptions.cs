@@ -89,3 +89,18 @@ public sealed class AvailabilitySearchRateLimitOptions
     [Range(1, 60)]
     public int SegmentsPerWindow { get; set; } = 6;
 }
+
+/// <summary>
+/// F-62 policy <c>guest-export</c> (ADR 0015: 3 per hour), section <c>RateLimiting:GuestExport</c>: a fixed window per
+/// user (<c>sub</c>). An export is the whole of a guest's data, so it is cheap to ask for and costly to leak.
+/// </summary>
+public sealed class GuestExportRateLimitOptions
+{
+    public const string SectionName = "RateLimiting:GuestExport";
+
+    [Range(1, 1_000)]
+    public int PermitLimit { get; set; } = 3;
+
+    [Range(1, 86_400)]
+    public int WindowSeconds { get; set; } = 3_600;
+}

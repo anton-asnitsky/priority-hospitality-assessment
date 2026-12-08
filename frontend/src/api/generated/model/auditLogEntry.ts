@@ -51,7 +51,7 @@ export interface AuditLogEntry {
   /** UTC instant */
   timestamp: string;
   /**
-   * Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change
+   * Created: the new values; Updated: changed fields as { from, to }; Cancelled: the status change; Erased (entity Guest): the anonymised field names and the role
    * @nullable
    */
   changes?: AuditLogEntryChanges;

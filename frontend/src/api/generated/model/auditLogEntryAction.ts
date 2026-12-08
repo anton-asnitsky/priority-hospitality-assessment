@@ -39,4 +39,5 @@ export const AuditLogEntryAction = {
   Created: 'Created',
   Updated: 'Updated',
   Cancelled: 'Cancelled',
+  Erased: 'Erased',
 } as const;

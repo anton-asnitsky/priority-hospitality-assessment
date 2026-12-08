@@ -32,8 +32,20 @@ public static class BookingEvents
     public const string DatesChangedRoutingKey = "booking-dates-changed.v1";
     public const string CancelledRoutingKey = "booking-cancelled.v1";
 
-    public static string StreamId(Guid bookingId) => $"booking-{bookingId}";
+    /// <summary>F-62 (GDPR, ADR 0015): published on the same exchange, stream <c>guest-{id}</c>.</summary>
+    public const string GuestErased = "GuestErased";
+    public const string GuestErasedRoutingKey = "guest-erased.v1";
+
+    public const string StreamPrefix = "booking-";
+
+    public static string StreamId(Guid bookingId) => $"{StreamPrefix}{bookingId}";
 }
+
+/// <summary>
+/// <c>guest-erased.v1</c> data (<c>guest-erased.v1.schema.json</c>): ids, a time and a role, no personal data. Every
+/// consumer deletes or pseudonymises what it holds for <see cref="GuestId"/>.
+/// </summary>
+public sealed record GuestErasedV1(Guid GuestId, DateTimeOffset ErasedAt, string RequestedByRole, IReadOnlyList<string> LegalHoldRetained);
 
 /// <summary><c>booking-created.v1</c> data.</summary>
 public sealed record BookingCreatedV1(

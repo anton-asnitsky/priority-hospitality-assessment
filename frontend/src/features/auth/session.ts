@@ -16,11 +16,12 @@ export interface AuthContextValue {
   readonly session: Session | null;
   /**
    * Why there is no session: `signedOut` after the user signed out (protected pages go to search),
-   * `expired` when the API rejected the token or it ran out (protected pages go to login with a notice).
+   * `expired` when the API rejected the token or it ran out (protected pages go to login with a notice),
+   * `erased` after the guest erased their data (F-62: like `signedOut`, plus a notice in the layout).
    */
-  readonly endReason: 'none' | 'signedOut' | 'expired';
+  readonly endReason: 'none' | 'signedOut' | 'expired' | 'erased';
   readonly signIn: (username: string, token: TokenResponse) => void;
-  readonly signOut: () => void;
+  readonly signOut: (reason?: 'erased') => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

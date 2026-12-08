@@ -34,7 +34,7 @@ namespace Notification.Worker.Infrastructure.Contacts.Generated.Internal.Guests.
         {
         }
         /// <summary>
-        /// Scope `guests.contact`. Returns only what an e-mail needs (T-51). Each read is logged with the client idand guest id, never the contact itself. Rate limited per client (600 per minute by default).
+        /// Scope `guests.contact`. Returns only what an e-mail needs (T-51). Each read is logged with the client idand guest id, never the contact itself. Rate limited per client (600 per minute by default). An erased guest(F-62) answers 410 `guest_erased`.
         /// </summary>
         /// <returns>A <see cref="global::Notification.Worker.Infrastructure.Contacts.Generated.Models.GuestContact"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
@@ -42,6 +42,7 @@ namespace Notification.Worker.Infrastructure.Contacts.Generated.Internal.Guests.
         /// <exception cref="global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails">When receiving a 401 status code</exception>
         /// <exception cref="global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails">When receiving a 403 status code</exception>
         /// <exception cref="global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails">When receiving a 404 status code</exception>
+        /// <exception cref="global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails">When receiving a 410 status code</exception>
         /// <exception cref="global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails">When receiving a 429 status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -58,12 +59,13 @@ namespace Notification.Worker.Infrastructure.Contacts.Generated.Internal.Guests.
                 { "401", global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails.CreateFromDiscriminatorValue },
                 { "403", global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails.CreateFromDiscriminatorValue },
                 { "404", global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails.CreateFromDiscriminatorValue },
+                { "410", global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails.CreateFromDiscriminatorValue },
                 { "429", global::Notification.Worker.Infrastructure.Contacts.Generated.Models.ProblemDetails.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::Notification.Worker.Infrastructure.Contacts.Generated.Models.GuestContact>(requestInfo, global::Notification.Worker.Infrastructure.Contacts.Generated.Models.GuestContact.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Scope `guests.contact`. Returns only what an e-mail needs (T-51). Each read is logged with the client idand guest id, never the contact itself. Rate limited per client (600 per minute by default).
+        /// Scope `guests.contact`. Returns only what an e-mail needs (T-51). Each read is logged with the client idand guest id, never the contact itself. Rate limited per client (600 per minute by default). An erased guest(F-62) answers 410 `guest_erased`.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>

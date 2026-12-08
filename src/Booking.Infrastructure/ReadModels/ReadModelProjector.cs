@@ -1,4 +1,5 @@
 using System.Data;
+using Booking.Contracts;
 using Booking.Domain.Bookings;
 using Booking.Domain.Rooms;
 using Booking.Infrastructure.EventStore;
@@ -164,7 +165,9 @@ public static class ReadModelRebuilder
         var history = new List<GuestBookingHistory>();
         var nights = new List<RoomNightOccupancy>();
         var stream = new List<StoredEvent>();
+        // Booking streams only: guest streams (GuestErased, F-62) have no read-model rows.
         var events = db.BookingEvents.AsNoTracking()
+            .Where(e => e.StreamId.StartsWith(BookingEvents.StreamPrefix))
             .OrderBy(e => e.StreamId).ThenBy(e => e.StreamVersion)
             .AsAsyncEnumerable();
         await foreach (var stored in events.WithCancellation(cancellationToken))

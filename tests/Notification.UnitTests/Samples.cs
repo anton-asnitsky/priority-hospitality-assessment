@@ -28,7 +28,10 @@ public static class Samples
     public static BookingCancelledV1 Cancelled() => new(
         BookingId, 1, GuestId, 3, "Suite", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 4), 3, 300m, "USD", DateTimeOffset.UnixEpoch, "Guest");
 
-    public static byte[] Envelope(string eventType, object data, Guid? eventId = null, string producer = BookingEvents.Producer, int version = 1) =>
+    public static GuestErasedV1 GuestErased() => new(GuestId, DateTimeOffset.UnixEpoch, "Guest", ["Bookings", "AuditLog"]);
+
+    public static byte[] Envelope(
+        string eventType, object data, Guid? eventId = null, string producer = BookingEvents.Producer, int version = 1, string? streamId = null) =>
         Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
             new EventEnvelope(
                 eventId ?? Guid.CreateVersion7(),
@@ -38,7 +41,7 @@ public static class Samples
                 "corr-1",
                 null,
                 producer,
-                BookingEvents.StreamId(BookingId),
+                streamId ?? BookingEvents.StreamId(BookingId),
                 1,
                 JsonSerializer.SerializeToElement(data, data.GetType(), Json)),
             Json));
