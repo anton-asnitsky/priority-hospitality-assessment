@@ -32,12 +32,15 @@ namespace Analytics.Api.Infrastructure.Persistence.Migrations
                     BookedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     CancelledAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     StreamVersion = table.Column<int>(type: "integer", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_BookingFacts", x => x.BookingId);
+                    table.CheckConstraint("CK_BookingFacts_Currency", "\"Currency\" ~ '^[A-Z]{3}$'");
                     table.CheckConstraint("CK_BookingFacts_Dates", "\"CheckOut\" > \"CheckIn\"");
+                    table.CheckConstraint("CK_BookingFacts_HotelId", "\"HotelId\" > 0");
                     table.CheckConstraint("CK_BookingFacts_Nights", "\"Nights\" = \"CheckOut\" - \"CheckIn\"");
                     table.CheckConstraint("CK_BookingFacts_RoomType", "\"RoomType\" IN ('Standard', 'Deluxe', 'Suite')");
                     table.CheckConstraint("CK_BookingFacts_StreamVersion", "\"StreamVersion\" >= 1");
@@ -56,6 +59,7 @@ namespace Analytics.Api.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_RoomInventory", x => x.RoomId);
+                    table.CheckConstraint("CK_RoomInventory_HotelId", "\"HotelId\" > 0");
                     table.CheckConstraint("CK_RoomInventory_RoomType", "\"RoomType\" IN ('Standard', 'Deluxe', 'Suite')");
                     table.CheckConstraint("CK_RoomInventory_Status", "\"Status\" IN ('Active', 'Maintenance', 'OutOfService')");
                 });
@@ -63,7 +67,7 @@ namespace Analytics.Api.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_BookingFacts_ActiveStays",
                 table: "BookingFacts",
-                columns: new[] { "HotelId", "CheckIn", "CheckOut" },
+                columns: new[] { "HotelId", "CheckOut", "CheckIn" },
                 filter: "NOT \"Cancelled\"");
 
             migrationBuilder.CreateIndex(

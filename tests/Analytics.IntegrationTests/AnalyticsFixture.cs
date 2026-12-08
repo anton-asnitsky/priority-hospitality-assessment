@@ -85,6 +85,18 @@ public sealed class AnalyticsFixture : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Runs <c>04-create-analytics-database.sh</c> again inside the container, as compose's
+    /// <c>analytics-db-init</c> does on every <c>up</c>.</summary>
+    public async Task RerunInitScriptAsync(CancellationToken cancellationToken)
+    {
+        var result = await _postgres.ExecAsync(
+            ["env", "POSTGRES_USER=postgres", "sh", "/docker-entrypoint-initdb.d/04-create-analytics-database.sh"], cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"The init script failed ({result.ExitCode}): {result.Stderr}");
+        }
+    }
+
     public string ConnectionString(string username, string password, string database = "analytics") =>
         new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = database, Username = username, Password = password }.ConnectionString;
 

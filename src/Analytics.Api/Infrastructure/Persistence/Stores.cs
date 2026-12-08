@@ -9,7 +9,7 @@ namespace Analytics.Api.Infrastructure.Persistence;
 /// <summary>
 /// Upserts a booking fact. Two queues may deliver events of the same booking at once. For a new booking the loser of
 /// the insert race gets a unique violation; for an existing one the loser's UPDATE matches no row because
-/// <see cref="BookingFact.UpdatedAt"/> is a concurrency token. Both are transient: the consumer retries, re-reads the
+/// the row's <c>xmin</c> is a concurrency token. Both are transient: the consumer retries, re-reads the
 /// row and applies the event again, which keeps the newer state and adds any one-time fact the event carries.
 /// </summary>
 internal sealed class BookingFactStore(AnalyticsDbContext db, TimeProvider time) : IBookingFactStore

@@ -98,3 +98,46 @@ whitespace.
 
 Never edit a merged migration. A change is a new migration plus a regenerated script, and it
 needs DBA review (project rule).
+
+## Analytics database `analytics` (F-68)
+
+analytics-api's own database (services.md 6.4), migrated by `analytics_migrator`, used at run time by `analytics_app`
+(ADR 0018; `db/init/04-create-analytics-database.sh`: CONNECTION LIMIT 20, `statement_timeout` 30 s,
+`idle_in_transaction_session_timeout` 60 s, time zone UTC, PUBLIC revoked). Neither table holds personal data.
+
+```mermaid
+erDiagram
+    BookingFacts {
+        uuid BookingId PK
+        int HotelId
+        varchar RoomType
+        date CheckIn
+        date CheckOut
+        int Nights
+        numeric TotalAmount "12,2"
+        char Currency "3"
+        bool Cancelled
+        timestamptz BookedAt "nullable, set once"
+        timestamptz CancelledAt "nullable, set once"
+        bigint StreamVersion
+        timestamptz UpdatedAt
+    }
+    RoomInventory {
+        int RoomId PK
+        int HotelId
+        varchar RoomType
+        varchar Status
+    }
+```
+
+| Table | `analytics_app` | Constraints | Indexes and the query they serve |
+|-------|-----------------|-------------|----------------------------------|
+| `BookingFacts` | SELECT, INSERT, UPDATE (an event never deletes a fact) | dates ordered, `Nights = CheckOut - CheckIn`, room type, total >= 0, currency `^[A-Z]{3}$`, hotel > 0, stream version >= 1 | `IX_BookingFacts_ActiveStays (HotelId, CheckOut, CheckIn) WHERE NOT Cancelled`: occupancy and revenue (stays overlapping the range; `CheckOut` leads so past stays are skipped); `(HotelId, BookedAt)` and `(HotelId, CancelledAt) WHERE CancelledAt IS NOT NULL`: the trend (BitmapOr) |
+| `RoomInventory` | SELECT, INSERT, UPDATE, DELETE (replaced on each reload) | room type, status, hotel > 0 | `(HotelId, RoomType)`: sellable rooms |
+
+Ordering: the highest `StreamVersion` decides the current state; `BookedAt` and `CancelledAt` are set once from
+whichever event carries them, so out-of-order queues still count both. Concurrency: PostgreSQL `xmin` as the row
+version (as `Bookings`), so two events of one booking applied at once make the loser retry. The idempotent script is
+`db/scripts/analytics.sql`, checked like `booking.sql` (`--check` in CI, applied twice in the `db` job and in
+`ContractAndPrivilegeTests`). Known cost: the room-type CHECK repeats booking's enum, as pricing's does, so a new room
+type needs a migration in three databases.

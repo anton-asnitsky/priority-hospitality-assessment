@@ -67,8 +67,13 @@ namespace Analytics.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(12,2)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
-                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("BookingId");
 
@@ -77,13 +82,17 @@ namespace Analytics.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("HotelId", "CancelledAt")
                         .HasFilter("\"CancelledAt\" IS NOT NULL");
 
-                    b.HasIndex("HotelId", "CheckIn", "CheckOut")
+                    b.HasIndex("HotelId", "CheckOut", "CheckIn")
                         .HasDatabaseName("IX_BookingFacts_ActiveStays")
                         .HasFilter("NOT \"Cancelled\"");
 
                     b.ToTable("BookingFacts", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BookingFacts_Currency", "\"Currency\" ~ '^[A-Z]{3}$'");
+
                             t.HasCheckConstraint("CK_BookingFacts_Dates", "\"CheckOut\" > \"CheckIn\"");
+
+                            t.HasCheckConstraint("CK_BookingFacts_HotelId", "\"HotelId\" > 0");
 
                             t.HasCheckConstraint("CK_BookingFacts_Nights", "\"Nights\" = \"CheckOut\" - \"CheckIn\"");
 
@@ -119,6 +128,8 @@ namespace Analytics.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("RoomInventory", null, t =>
                         {
+                            t.HasCheckConstraint("CK_RoomInventory_HotelId", "\"HotelId\" > 0");
+
                             t.HasCheckConstraint("CK_RoomInventory_RoomType", "\"RoomType\" IN ('Standard', 'Deluxe', 'Suite')");
 
                             t.HasCheckConstraint("CK_RoomInventory_Status", "\"Status\" IN ('Active', 'Maintenance', 'OutOfService')");

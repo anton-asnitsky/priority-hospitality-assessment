@@ -76,7 +76,9 @@ public sealed partial class ContractAndPrivilegeTests(AnalyticsFixture fixture)
     [Fact]
     public async Task The_init_script_is_idempotent_and_sets_the_role_timeouts()
     {
-        await fixture.ExecuteAsSuperuserAsync("SELECT 1", "postgres");
+        // A second run (compose's analytics-db-init on every up) must succeed and leave the roles as they were.
+        await fixture.RerunInitScriptAsync(Ct);
+        await fixture.RerunInitScriptAsync(Ct);
         await using var connection = new NpgsqlConnection(fixture.AppConnectionString);
         await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand("SHOW statement_timeout", connection);
