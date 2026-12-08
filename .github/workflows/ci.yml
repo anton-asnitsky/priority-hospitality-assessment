@@ -367,6 +367,13 @@ jobs:
         # Staff/Admin only through the gateway, no-store, inventory loaded, and a booking and its cancellation reaching
         # occupancy, the trend and revenue through booking-api -> RabbitMQ -> analytics-api.
         run: sh scripts/analytics-smoke.sh
+      - name: Analytics dashboard E2E in full mode (F-68)
+        # Staff sees the three charts (axe clean) for a range with known data; a guest is sent to /search.
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          E2E_FULL_MODE: '1'
+        run: npx playwright test e2e/analytics.e2e.ts
       - name: Telemetry files (F-64)
         # Every service exports traces, metrics and logs; one trace crosses gateway -> booking-api -> RabbitMQ ->
         # notification-worker; logs share trace ids and carry correlation.id; a forged traceparent is not trusted;
