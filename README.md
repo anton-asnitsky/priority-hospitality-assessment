@@ -120,6 +120,15 @@ The API's Swagger UI is at <http://localhost:5080/swagger> (Development only): *
 `POST /api/auth/token` to try the protected endpoints.
 `docker compose --profile "*" down -v` stops everything and deletes the data.
 
+**Monitoring (F-64, B-25).** Full mode also starts an OpenTelemetry collector: every service exports traces, metrics
+and logs, written as OTLP JSON lines to `observability/data/{traces,metrics,logs}.jsonl` (rotated, 14 days; on Linux
+set `OTELCOL_USER="$(id -u):$(id -g)"` first). One trace follows a booking from the gateway through booking-api, the
+outbox and RabbitMQ to the e-mail worker. `pwsh scripts/telemetry-report.ps1` turns the files into a Markdown report
+(RED per route, dependencies, business counts). Optional: a live viewer on http://127.0.0.1:18888
+(`-f deploy/observability/compose.viewer.yaml --profile viewer`) and Datadog (`-f deploy/observability/compose.datadog.yaml`
+with `DD_API_KEY`), both without code changes. Core stack plus telemetry only: `--env-file deploy/observability.env`.
+Details and `jq` recipes: [docs/quality/observability.md](docs/quality/observability.md).
+
 ## Choose a deployment option
 
 Both options run the same images with the same settings and serve the same URLs and demo users. Run one at a time:
@@ -142,7 +151,8 @@ in one Secret per workload, PostgreSQL, Redis, RabbitMQ, Mailpit) and `apps` (th
 the node, the migrate Jobs as Helm hooks, then the services). Passwords are generated at apply time and live only in
 the cluster and in the OpenTofu state, which is encrypted with a key generated into the git-ignored
 `deploy/k8s/.local/`. Development access is loopback-only while it runs: `pwsh scripts/k8s.ps1 forward db` (5432),
-`api` (5080), `rabbitmq` (15672) or `mailpit` (8025). Details: [deployment view, section 10](docs/architecture/deployment.md#10-deployment-option-b-local-kubernetes-terragruntterraform).
+`api` (5080), `rabbitmq` (15672), `mailpit` (8025) or `viewer` (18888, with `up -Profile full -Viewer`). The full
+profile adds a fifth unit, `observability` (the collector, writing to the same `observability/data` folder). Details: [deployment view, section 10](docs/architecture/deployment.md#10-deployment-option-b-local-kubernetes-terragruntterraform).
 On Windows clone to a short path without spaces and use `pwsh`, not Windows PowerShell 5.1. Antivirus that inspects TLS on
 loopback (Norton's encrypted-connection scanning, for example) breaks OpenTofu's handshake with its own provider
 processes (`Plugin did not respond ... x509: certificate signed by unknown authority`): exclude `tofu.exe` and the
@@ -213,6 +223,7 @@ Hebrew.
 | Frontend architecture and budgets | [docs/architecture/frontend.md](docs/architecture/frontend.md) |
 | API contract and later endpoints | [docs/api/openapi.yaml](docs/api/openapi.yaml), [docs/api/README.md](docs/api/README.md) |
 | Test coverage: baseline, gates, report locations | [docs/quality/coverage.md](docs/quality/coverage.md) |
+| Observability: telemetry files, report, viewer, Datadog | [docs/quality/observability.md](docs/quality/observability.md) |
 | Threat model and OWASP ASVS mapping | [docs/security/threat-model.md](docs/security/threat-model.md), [docs/security/asvs-mapping.md](docs/security/asvs-mapping.md) |
 | Decision log | [aidlc/spaces/default/memory/project.md](aidlc/spaces/default/memory/project.md) |
 

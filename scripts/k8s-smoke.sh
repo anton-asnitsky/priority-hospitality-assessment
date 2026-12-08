@@ -50,15 +50,23 @@ expect_flow blocked booking-api mailpit 1025
 expect_flow open notification-worker mailpit 1025
 # No pod reaches the internet (only DNS leaves the namespace).
 expect_flow blocked booking-api 1.1.1.1 80
+# F-64: OTLP from the services to the collector, nothing else (compose network `observability`).
+collector=otel-collector.hotel-observability.svc.cluster.local
+expect_flow open booking-api "$collector" 4317
+expect_flow open notification-worker "$collector" 4317
+expect_flow blocked frontend "$collector" 4317
+expect_flow blocked booking-api "$collector" 13133
 
 # --- Pod Security and hardening (ADR 0020 section 5) ---
-for ns in hotel hotel-data; do
+for ns in hotel hotel-data hotel-observability; do
   kubectl get namespace "$ns" -o json > "$tmp/ns"
   jq -e '.metadata.labels["pod-security.kubernetes.io/enforce"] != null' "$tmp/ns" > /dev/null || fail "$ns has no Pod Security label"
 done
-[ "$(kubectl get namespace hotel -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')" = restricted ] \
-  || fail "namespace hotel does not enforce restricted"
-for ns in hotel hotel-data; do
+for ns in hotel hotel-observability; do
+  [ "$(kubectl get namespace "$ns" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')" = restricted ] \
+    || fail "namespace $ns does not enforce restricted"
+done
+for ns in hotel hotel-data hotel-observability; do
   kubectl -n "$ns" get pods -o json > "$tmp/pods"
   jq -r '.items[] | select(.status.phase == "Running") | .metadata.name' "$tmp/pods" | while read -r pod; do
     jq -e --arg p "$pod" '.items[] | select(.metadata.name == $p) |
@@ -76,7 +84,7 @@ for ns in hotel hotel-data; do
 done
 
 # --- No ServiceAccount can read the API beyond discovery (threat model T-55: no RBAC bindings) ---
-for ns in hotel hotel-data; do
+for ns in hotel hotel-data hotel-observability; do
   for sa in $(kubectl -n "$ns" get serviceaccounts -o jsonpath='{.items[*].metadata.name}'); do
     for verb_resource in "get secrets" "list pods" "create pods" "get configmaps"; do
       # shellcheck disable=SC2086 # two words on purpose: verb and resource
@@ -91,7 +99,7 @@ done
 echo "ok  no ServiceAccount can read secrets or pods; default ServiceAccounts mount no token"
 
 # --- Secrets are generated: no committed dev-only default reaches the cluster ---
-for ns in hotel hotel-data; do
+for ns in hotel hotel-data hotel-observability; do
   if kubectl -n "$ns" get secrets -o json | jq -r '.items[].data // {} | .[]' | while read -r v; do printf '%s' "$v" | base64 -d; echo; done | grep -q 'dev-only'; then
     fail "a Secret in $ns holds a dev-only default"
   fi

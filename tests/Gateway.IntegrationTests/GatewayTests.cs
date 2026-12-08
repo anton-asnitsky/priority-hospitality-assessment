@@ -184,6 +184,7 @@ public sealed class GatewayTests : IAsyncLifetime
         request.Headers.Add("X-User-Id", "01a24f44-7e40-7d1f-b509-9d80c0bba6cc");
         request.Headers.Add("X-Role", "Admin");
         request.Headers.Add("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+        request.Headers.Add("baggage", "correlation.id=forged");
         request.Headers.Add("X-Forwarded-For", "203.0.113.9");
         request.Headers.Add("X-Forwarded-Host", "evil.example");
 
@@ -196,6 +197,9 @@ public sealed class GatewayTests : IAsyncLifetime
         headers.ShouldNotContainKey("X-Forwarded-Host");
         headers.TryGetValue("traceparent", out var traceparent);
         traceparent.ShouldNotBe("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+        // F-64: not even the trace id survives - the gateway starts a new root trace (ADR 0012 section 2).
+        (traceparent ?? string.Empty).ShouldNotContain("4bf92f3577b34da6a3ce929d0e0e4736");
+        headers.ShouldNotContainKey("baggage");
         // The peer is not a trusted proxy (none configured): its own address is used, the header is replaced.
         headers["X-Forwarded-For"].ShouldBe(GatewayFactory.PeerIp);
     }

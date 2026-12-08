@@ -9,7 +9,9 @@
   pwsh scripts/k8s.ps1 up                 # core: http://localhost:3000 (guest1 / guest1-demo)
   pwsh scripts/k8s.ps1 up -Profile full   # full: http://localhost:8080 (gateway, pricing, notification, cache, messaging)
   pwsh scripts/k8s.ps1 status             # pods, services and the URLs
-  pwsh scripts/k8s.ps1 forward db         # 127.0.0.1:5432 (also: api 5080, rabbitmq 15672, mailpit 8025)
+  pwsh scripts/k8s.ps1 forward db         # 127.0.0.1:5432 (also: api 5080, rabbitmq 15672, mailpit 8025, viewer 18888)
+  pwsh scripts/k8s.ps1 up -Profile full -Viewer    # F-64: + the Aspire dashboard (forward viewer -> 127.0.0.1:18888)
+  pwsh scripts/k8s.ps1 up -Profile full -Datadog   # F-64: + the Datadog exporter (DD_API_KEY, DD_SITE in the shell)
   pwsh scripts/k8s.ps1 down               # delete the kind cluster and its (encrypted) state
 #>
 [CmdletBinding()]
@@ -19,11 +21,17 @@ param(
     [string] $Command,
 
     [Parameter(Position = 1)]
-    [ValidateSet('db', 'api', 'swagger', 'rabbitmq', 'mailpit')]
+    [ValidateSet('db', 'api', 'swagger', 'rabbitmq', 'mailpit', 'viewer')]
     [string] $Target,
 
     [ValidateSet('core', 'full')]
-    [string] $Profile = 'core'
+    [string] $Profile = 'core',
+
+    # F-64 (D-19): the opt-in Aspire dashboard next to the telemetry files (full profile).
+    [switch] $Viewer,
+
+    # F-64 (ADR 0012 section 5): also export to Datadog; DD_API_KEY (and DD_SITE) come from the shell only.
+    [switch] $Datadog
 )
 
 $ErrorActionPreference = 'Stop'
@@ -149,15 +157,49 @@ function Invoke-Up {
     }
 
     $env:HOTEL_PROFILE = $Profile
+    # F-64: the collector's files go to <repo>/observability/data, as in compose. kind mounts the folder, so it must
+    # exist first; on Linux the collector runs as its owner (Docker Desktop maps any UID).
+    $telemetry = Join-Path $repo 'observability/data'
+    New-Item -ItemType Directory -Force -Path $telemetry | Out-Null
+    if ($IsLinux -and -not $env:HOTEL_OTELCOL_USER) {
+        $uid = (& id -u).Trim()
+        $gid = (& id -g).Trim()
+        # The collector never runs as root (Pod Security restricted): a root shell keeps the image's user.
+        if ($uid -ne '0') { $env:HOTEL_OTELCOL_USER = "${uid}:${gid}" }
+    }
+    $env:HOTEL_VIEWER = if ($Viewer) { 'true' } else { 'false' }
+    $env:HOTEL_DATADOG = 'false'
+    if (($Viewer -or $Datadog) -and $Profile -ne 'full') { throw '-Viewer and -Datadog need -Profile full (the collector is part of full).' }
     # OpenTofu is the default (D-22); state encryption needs it.
     if (-not $env:TG_TF_PATH) { $env:TG_TF_PATH = 'tofu' }
     $env:HOTEL_IMAGE_IDS = ($ids | ConvertTo-Json -Compress)
-    Write-Host "Applying cluster -> platform -> data -> apps ($Profile)..."
+    Write-Host "Applying cluster -> platform -> data -> observability -> apps ($Profile)..."
+    $applied = $false
+    if ($Datadog) {
+        if (-not $env:DD_API_KEY) { throw '-Datadog needs DD_API_KEY in the environment (never in a committed file).' }
+        # The key goes into a Secret straight from the shell: never a Terragrunt input, never in the state. The
+        # namespace comes from the platform unit, so a new cluster is applied once without Datadog first.
+        if (-not (Test-ClusterExists) -or -not (& kubectl --kubeconfig $kubeconfig get namespace hotel-observability --ignore-not-found -o name 2>$null)) {
+            Invoke-Apply
+            $applied = $true
+        }
+        $secret = & kubectl --kubeconfig $kubeconfig -n hotel-observability create secret generic otel-datadog `
+            "--from-literal=DD_API_KEY=$($env:DD_API_KEY)" --dry-run=client -o yaml
+        if ($LASTEXITCODE -ne 0) { throw 'Could not render the otel-datadog Secret.' }
+        $secret | & kubectl --kubeconfig $kubeconfig apply -f - | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Could not apply the otel-datadog Secret.' }
+        $env:HOTEL_DATADOG = 'true'
+        $applied = $false
+    }
+    if (-not $applied) { Invoke-Apply }
+
+    Show-Urls
+}
+
+function Invoke-Apply {
     Push-Location $liveDir
     try { Invoke-Native terragrunt @('run', '--all', '--non-interactive', '--', 'apply', '-auto-approve') }
     finally { Pop-Location }
-
-    Show-Urls
 }
 
 function Show-Urls {
@@ -168,6 +210,12 @@ function Show-Urls {
         Write-Host '  http://localhost:8080   gateway (full profile)'
     }
     Write-Host '  pwsh scripts/k8s.ps1 forward db|api|rabbitmq|mailpit   loopback-only access while it runs'
+    if ((& kubectl --kubeconfig $kubeconfig -n hotel-observability get deploy otel-collector --ignore-not-found -o name 2>$null)) {
+        Write-Host "  $(Join-Path $repo 'observability/data')   telemetry files (docs/quality/observability.md)"
+    }
+    if ((& kubectl --kubeconfig $kubeconfig -n hotel-observability get deploy aspire-dashboard --ignore-not-found -o name 2>$null)) {
+        Write-Host '  pwsh scripts/k8s.ps1 forward viewer   live viewer on http://127.0.0.1:18888'
+    }
     Write-Host "  kubectl --kubeconfig $kubeconfig get pods -A"
 }
 
@@ -186,6 +234,7 @@ function Invoke-Status {
     if (-not (Test-ClusterExists)) { Write-Host 'No kind cluster "hotel". Run: pwsh scripts/k8s.ps1 up'; return }
     Invoke-Native kubectl @('--kubeconfig', $kubeconfig, 'get', 'pods,svc', '-n', 'hotel-data', '-o', 'wide')
     Invoke-Native kubectl @('--kubeconfig', $kubeconfig, 'get', 'pods,svc', '-n', 'hotel', '-o', 'wide')
+    Invoke-Native kubectl @('--kubeconfig', $kubeconfig, 'get', 'pods,svc', '-n', 'hotel-observability', '-o', 'wide')
     Show-Urls
 }
 
@@ -197,8 +246,9 @@ function Invoke-Forward {
         swagger  = @('hotel', 'svc/booking-api', '5080:8080')
         rabbitmq = @('hotel-data', 'svc/rabbitmq', '15672:15672')
         mailpit  = @('hotel-data', 'svc/mailpit', '8025:8025')
+        viewer   = @('hotel-observability', 'svc/aspire-dashboard', '18888:18888')
     }
-    if (-not $Target) { throw 'forward needs a target: db, api, swagger, rabbitmq or mailpit.' }
+    if (-not $Target) { throw 'forward needs a target: db, api, swagger, rabbitmq, mailpit or viewer.' }
     $ns, $svc, $ports = $map[$Target]
     Write-Host "Forwarding 127.0.0.1:$($ports.Split(':')[0]) -> $svc ($ns). Ctrl+C to stop."
     Invoke-Native kubectl @('--kubeconfig', $kubeconfig, 'port-forward', '--address', '127.0.0.1', '-n', $ns, $svc, $ports)

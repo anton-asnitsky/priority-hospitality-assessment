@@ -1,0 +1,17 @@
+{
+  "name": "[Grand Hotel] Messages in a dead-letter queue",
+  "type": "query alert",
+  "query": "max(last_5m):sum:rabbitmq_detailed_queue_messages_ready{queue:*.dead-letter} > 0",
+  "message": "A consumer dead-lettered a message (ADR 0006). Inspect it in the RabbitMQ management UI and replay after the fix.",
+  "tags": [
+    "service:grand-hotel",
+    "managed-by:datadog-apply",
+    "feature:F-64"
+  ],
+  "options": {
+    "thresholds": {
+      "critical": 0
+    },
+    "notify_no_data": false
+  }
+}

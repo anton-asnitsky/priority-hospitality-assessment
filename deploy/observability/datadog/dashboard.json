@@ -1,0 +1,246 @@
+{
+  "title": "Grand Hotel - Service RED, dependencies, business (F-64)",
+  "description": "Versioned in deploy/observability/datadog/ and applied by scripts/datadog-apply.ps1 (ADR 0012 section 5). Same sections as scripts/telemetry-report.ps1.",
+  "layout_type": "ordered",
+  "template_variables": [
+    {
+      "name": "env",
+      "prefix": "env",
+      "default": "*"
+    },
+    {
+      "name": "service",
+      "prefix": "service",
+      "default": "*"
+    }
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "group",
+        "title": "Service RED",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "Requests per second by service and route",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "sum:http.server.request.duration.count{$env,$service} by {service,http.route}.as_rate()"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "bars"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "5xx error rate (%) by service",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "100 * sum:http.server.request.duration.count{$env,$service,http.response.status_code:5*} by {service}.as_count() / sum:http.server.request.duration.count{$env,$service} by {service}.as_count()"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "line"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "p50 / p95 / p99 latency (s) by route",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "p95:http.server.request.duration{$env,$service} by {service,http.route}"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "line"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "409 conflicts and 429 rejections",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "sum:http.server.request.duration.count{$env,$service,http.response.status_code:409} by {service}.as_count(), sum:http.server.request.duration.count{$env,$service,http.response.status_code:429} by {service}.as_count()"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "bars"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "group",
+        "title": "Dependencies",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "type": "query_value",
+              "title": "Availability cache hit ratio (%)",
+              "autoscale": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "100 * sum:cache_requests_total{$env,result:hit}.as_count() / sum:cache_requests_total{$env}.as_count()",
+                      "aggregator": "avg"
+                    }
+                  ],
+                  "response_format": "scalar"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "Pricing fallbacks ($100/night)",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "sum:pricing_fallback_total{$env}.as_count()"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "bars"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "RabbitMQ messages ready and dead-lettered",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "max:rabbitmq_detailed_queue_messages_ready{$env} by {queue}"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "line"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "Database operation p95 (s) by service",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "p95:db.client.operation.duration{$env,$service} by {service}"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "line"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "group",
+        "title": "Business",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "Bookings created / cancelled per hour",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "sum:http.server.request.duration.count{$env,service:booking-api,http.route:api/bookings,http.request.method:post,http.response.status_code:201}.as_count().rollup(sum, 3600), sum:http.server.request.duration.count{$env,service:booking-api,http.request.method:delete,http.response.status_code:204}.as_count().rollup(sum, 3600)"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "bars"
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "type": "timeseries",
+              "title": "Booking conflicts (409) per hour",
+              "show_legend": true,
+              "requests": [
+                {
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "q",
+                      "query": "sum:http.server.request.duration.count{$env,service:booking-api,http.response.status_code:409}.as_count().rollup(sum, 3600)"
+                    }
+                  ],
+                  "response_format": "timeseries",
+                  "display_type": "bars"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{{- /* F-64 (D-19): the opt-in Aspire dashboard. ClusterIP only: `pwsh scripts/k8s.ps1 forward viewer`. */}}
+{{- if .Values.viewer.enabled }}
+{{- $v := .Values.viewer }}
+{{- $labels := dict "name" "aspire-dashboard" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: aspire-dashboard
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aspire-dashboard
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: aspire-dashboard
+  ports:
+    - { name: ui, port: 18888, targetPort: ui }
+    - { name: otlp-grpc, port: 18889, targetPort: otlp-grpc }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aspire-dashboard
+  labels:
+    {{- include "hotel-observability.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aspire-dashboard
+  template:
+    metadata:
+      labels:
+        {{- include "hotel-observability.labels" $labels | nindent 8 }}
+    spec:
+      serviceAccountName: aspire-dashboard
+      {{- include "hotel-observability.podSecurity" (dict "uid" 1654 "gid" 1654) | nindent 6 }}
+      containers:
+        - name: aspire-dashboard
+          image: {{ $v.image }}
+          imagePullPolicy: IfNotPresent
+          env:
+            # Unauthenticated UI: reachable only through kubectl port-forward on 127.0.0.1 (RR-13).
+            - { name: Dashboard__Frontend__AuthMode, value: Unsecured }
+            - { name: Dashboard__Otlp__AuthMode, value: ApiKey }
+            - name: Dashboard__Otlp__PrimaryApiKey
+              valueFrom:
+                secretKeyRef: { name: {{ $v.keySecret }}, key: VIEWER_OTLP_KEY }
+            - { name: DOTNET_DASHBOARD_MCP_ENDPOINT_URL, value: "" }
+            - { name: Dashboard__Mcp__Disabled, value: "true" }
+            - { name: DOTNET_CLI_TELEMETRY_OPTOUT, value: "1" }
+          ports:
+            - { name: ui, containerPort: 18888 }
+            - { name: otlp-grpc, containerPort: 18889 }
+          {{- include "hotel-observability.containerSecurity" . | nindent 10 }}
+          readinessProbe:
+            tcpSocket: { port: ui }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: ui }
+            periodSeconds: 10
+            failureThreshold: 5
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

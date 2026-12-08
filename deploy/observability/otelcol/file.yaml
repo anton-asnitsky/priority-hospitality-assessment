@@ -1,0 +1,39 @@
+# F-64 (ADR 0012 section 4, D-07): the first and default exporter - OTLP JSON lines, one file per signal, written to
+# /data (compose: ./observability/data; option B: the same host folder through kind). Rotation keeps at most 14 files
+# of 20 MB and 14 days per signal (threat model: application telemetry <= 14 days). The file exporter is alpha: the
+# collector image is pinned and CI validates every fragment combination.
+exporters:
+  file/traces:
+    path: /data/traces.jsonl
+    format: json
+    flush_interval: 1s
+    rotation: &rotation
+      max_megabytes: 20
+      max_days: 14
+      max_backups: 14
+      localtime: false
+  file/metrics:
+    path: /data/metrics.jsonl
+    format: json
+    flush_interval: 1s
+    rotation: *rotation
+  file/logs:
+    path: /data/logs.jsonl
+    format: json
+    flush_interval: 1s
+    rotation: *rotation
+
+service:
+  pipelines:
+    traces/file:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [file/traces]
+    metrics/file:
+      receivers: [otlp, prometheus/rabbitmq]
+      processors: [memory_limiter, batch]
+      exporters: [file/metrics]
+    logs/file:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [file/logs]

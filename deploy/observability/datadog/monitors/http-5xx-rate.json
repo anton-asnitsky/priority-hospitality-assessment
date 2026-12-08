@@ -1,0 +1,19 @@
+{
+  "name": "[Grand Hotel] 5xx error rate above 1 % on {{service.name}}",
+  "type": "query alert",
+  "query": "sum(last_5m):100 * sum:http.server.request.duration.count{http.response.status_code:5*} by {service}.as_count() / sum:http.server.request.duration.count{*} by {service}.as_count() > 1",
+  "message": "More than 1 % of requests to {{service.name}} failed with 5xx in the last 5 minutes. Runbook: docs/quality/observability.md (find the correlation id, then the trace).",
+  "tags": [
+    "service:grand-hotel",
+    "managed-by:datadog-apply",
+    "feature:F-64"
+  ],
+  "options": {
+    "thresholds": {
+      "critical": 1,
+      "warning": 0.5
+    },
+    "notify_no_data": false,
+    "require_full_window": false
+  }
+}

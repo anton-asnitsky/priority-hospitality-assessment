@@ -1,9 +1,14 @@
 # F-47: = `docker compose --env-file deploy/full.env up` (COMPOSE_PROFILES=full). The values are the deploy/full.env
 # strings: REDIS_HOST=redis (in booking-api's generated ConnectionStrings__Redis), RABBITMQ_HOST=rabbitmq,
-# PRICING_URL=http://pricing-api:8080, API_UPSTREAM=http://gateway:8080.
+# PRICING_URL=http://pricing-api:8080, API_UPSTREAM=http://gateway:8080, OTLP_ENDPOINT (F-64: the collector of the
+# observability unit, by its full name because hotel pods search hotel-data, not hotel-observability).
 services:
   booking-api:
     env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.hotel-observability.svc.cluster.local:4317
+      OTEL_SERVICE_NAME: booking-api
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
+      OTEL_TRACES_SAMPLER: parentbased_always_on
       RabbitMq__Host: rabbitmq
       PricingService__BaseUrl: http://pricing-api:8080
   frontend:
@@ -11,12 +16,26 @@ services:
       API_UPSTREAM: http://gateway:8080
   gateway:
     enabled: true
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.hotel-observability.svc.cluster.local:4317
+      OTEL_SERVICE_NAME: gateway
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
+      OTEL_TRACES_SAMPLER: parentbased_always_on
   pricing-api:
     enabled: true
     env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.hotel-observability.svc.cluster.local:4317
+      OTEL_SERVICE_NAME: pricing-api
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
+      OTEL_TRACES_SAMPLER: parentbased_always_on
       RabbitMq__Host: rabbitmq
   notification-worker:
     enabled: true
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.hotel-observability.svc.cluster.local:4317
+      OTEL_SERVICE_NAME: notification-worker
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=hotel,service.version=dev,deployment.environment.name=local-k8s
+      OTEL_TRACES_SAMPLER: parentbased_always_on
 
 migrations:
   notification-migrate:

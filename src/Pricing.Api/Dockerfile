@@ -10,11 +10,13 @@ COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY src/Booking.Contracts/Booking.Contracts.csproj src/Booking.Contracts/packages.lock.json src/Booking.Contracts/
 COPY src/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj src/BuildingBlocks.Messaging/packages.lock.json src/BuildingBlocks.Messaging/
 COPY src/BuildingBlocks.ServiceClients/BuildingBlocks.ServiceClients.csproj src/BuildingBlocks.ServiceClients/packages.lock.json src/BuildingBlocks.ServiceClients/
+COPY src/BuildingBlocks.Observability/BuildingBlocks.Observability.csproj src/BuildingBlocks.Observability/packages.lock.json src/BuildingBlocks.Observability/
 COPY src/Pricing.Api/Pricing.Api.csproj src/Pricing.Api/packages.lock.json src/Pricing.Api/
 RUN dotnet restore src/Pricing.Api/Pricing.Api.csproj --locked-mode
 COPY src/Booking.Contracts/ src/Booking.Contracts/
 COPY src/BuildingBlocks.Messaging/ src/BuildingBlocks.Messaging/
 COPY src/BuildingBlocks.ServiceClients/ src/BuildingBlocks.ServiceClients/
+COPY src/BuildingBlocks.Observability/ src/BuildingBlocks.Observability/
 COPY src/Pricing.Api/ src/Pricing.Api/
 RUN dotnet publish src/Pricing.Api/Pricing.Api.csproj -c Release --no-restore -o /app /p:UseAppHost=false \
     && rm -f /app/appsettings.Development.json

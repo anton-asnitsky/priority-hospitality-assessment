@@ -13,6 +13,12 @@ variable "repo_root" {
   type = string
 }
 
+variable "datadog" {
+  type        = bool
+  default     = false
+  description = "F-64: open internet egress on 443 for the otel-collector only (k8s.ps1 up -Datadog)."
+}
+
 provider "kubernetes" {
   config_path    = var.kubeconfig_path
   config_context = "kind-${var.cluster_name}"
@@ -28,9 +34,11 @@ provider "helm" {
 locals {
   # hotel: the application tier, Pod Security `restricted` enforced.
   # hotel-data: official database images, `baseline` enforced and `restricted` reported (warn/audit).
+  # hotel-observability (F-64): the collector and the opt-in viewer, `restricted` enforced.
   namespaces = {
-    hotel      = { enforce = "restricted", zone = "apps" }
-    hotel-data = { enforce = "baseline", zone = "data" }
+    hotel               = { enforce = "restricted", zone = "apps" }
+    hotel-data          = { enforce = "baseline", zone = "data" }
+    hotel-observability = { enforce = "restricted", zone = "observability" } # F-64: collector and the opt-in viewer
   }
 }
 
@@ -69,6 +77,8 @@ resource "helm_release" "network" {
   atomic    = true
   wait      = true
   timeout   = 120
+
+  values = [yamlencode({ datadogEgress = var.datadog })]
 
   depends_on = [kubernetes_namespace_v1.ns]
 }

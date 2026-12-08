@@ -6,6 +6,7 @@
     <Project Path="src/Booking.Domain/Booking.Domain.csproj" />
     <Project Path="src/Booking.Infrastructure/Booking.Infrastructure.csproj" />
     <Project Path="src/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj" />
+    <Project Path="src/BuildingBlocks.Observability/BuildingBlocks.Observability.csproj" />
     <Project Path="src/BuildingBlocks.ServiceClients/BuildingBlocks.ServiceClients.csproj" />
     <Project Path="src/Gateway/Gateway.csproj" />
     <Project Path="src/Notification.Worker/Notification.Worker.csproj" />

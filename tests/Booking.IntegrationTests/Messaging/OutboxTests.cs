@@ -64,7 +64,9 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
             message.Properties.DeliveryMode.ShouldBe(DeliveryModes.Persistent);
             Header(message, "X-Correlation-ID").ShouldBe("f52-lifecycle");
             message.Properties.Headers!["x-event-version"].ShouldBe(1);
-            Header(message, "traceparent").ShouldMatch("^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$");
+            // The asyncapi.yaml pattern: any two-digit flags. F-64: RabbitMQ.Client's publish span (child of
+            // outbox.publish) writes the header and may set the W3C level 2 "random" flag (02).
+            Header(message, "traceparent").ShouldMatch("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$");
 
             var result = EventSchemas.Evaluate(message.RoutingKey, envelope);
             result.IsValid.ShouldBeTrue(EventSchemas.Errors(result));

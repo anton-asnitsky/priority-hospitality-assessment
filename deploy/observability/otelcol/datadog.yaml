@@ -1,0 +1,58 @@
+# F-64 (ADR 0012 section 5, D-07): Datadog - supported but not configured. Loaded only by the overlay
+# deploy/observability/compose.datadog.yaml (option B: `pwsh scripts/k8s.ps1 up -Profile full -Datadog`), which also
+# passes DD_API_KEY and DD_SITE to this container only. Files keep being written by file.yaml in parallel.
+# A decision to send data to Datadog is recorded per environment (third-party processor, threat model T-56, RR-24).
+connectors:
+  # APM stats from every span, before any sampling (cloud tail sampling would sit after it).
+  datadog/connector: {}
+
+processors:
+  # Containers have no stable host name for Datadog's unified service tagging.
+  resourcedetection/datadog:
+    detectors: [env, system]
+    system:
+      hostname_sources: [os]
+  # Egress to a third party: no client IP addresses or user agents (they stay in the local files only, 14 days).
+  transform/datadog-egress:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - delete_key(attributes, "client.address")
+          - delete_key(attributes, "user_agent.original")
+          - delete_key(attributes, "network.peer.address")
+    log_statements:
+      - context: log
+        statements:
+          - delete_key(attributes, "client.address")
+          - delete_key(attributes, "user_agent.original")
+          - delete_key(attributes, "ClientIp")
+
+exporters:
+  datadog:
+    api:
+      key: ${env:DD_API_KEY}
+      site: ${env:DD_SITE}
+      fail_on_invalid_key: false
+    traces:
+      # APM stats come from the connector.
+      compute_stats_by_span_kind: false
+
+service:
+  pipelines:
+    traces/datadog-stats:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact]
+      exporters: [datadog/connector]
+    traces/datadog:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, transform/datadog-egress, resourcedetection/datadog, batch]
+      exporters: [datadog]
+    metrics/datadog:
+      receivers: [otlp, prometheus/rabbitmq, datadog/connector]
+      processors: [memory_limiter, resourcedetection/datadog, batch]
+      exporters: [datadog]
+    logs/datadog:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, transform/datadog-egress, resourcedetection/datadog, batch]
+      exporters: [datadog]
