@@ -16,10 +16,10 @@
   "concurrency_conflict": "ההזמנה שונתה במקום אחר, והיא נטענה מחדש.",
   "validation_failed": "בדקו את השדות המסומנים.",
   "required": "שדה חובה.",
-  "invalid_format": "יש להזין תאריך בתבנית YYYY-MM-DD.",
-  "checkin_in_past": "יש לבחור תאריך צ'ק-אין מהיום והלאה.",
+  "invalid_format": "יש להזין תאריך בתבנית שנה-חודש-יום.",
+  "checkin_in_past": "יש לבחור תאריך צ׳ק-אין מהיום והלאה.",
   "checkin_too_far": "ההזמנות פתוחות עד 18 חודשים קדימה.",
-  "checkout_after_checkin": "הצ'ק-אאוט חייב להיות אחרי הצ'ק-אין.",
+  "checkout_after_checkin": "הצ׳ק-אאוט חייב להיות אחרי הצ׳ק-אין.",
   "max_stay_exceeded": "שהייה מוגבלת ל-30 לילות.",
   "booking_limit_reached": "הגעת למספר המרבי של הזמנות פעילות."
 }

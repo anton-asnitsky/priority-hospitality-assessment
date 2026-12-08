@@ -5,7 +5,7 @@
     "myBookings": "ההזמנות שלי",
     "signIn": "כניסה",
     "signOut": "יציאה",
-    "signedInAs": "מחובר/ת בתור {{username}}"
+    "signedInAs": "חשבון: {{username}}"
   },
   "language": {
     "label": "שפה",
@@ -28,16 +28,16 @@
   },
   "supportId": "מזהה לתמיכה: {{id}}",
   "stayDates": {
-    "checkIn": "צ'ק-אין",
-    "checkOut": "צ'ק-אאוט",
+    "checkIn": "צ׳ק-אין",
+    "checkOut": "צ׳ק-אאוט",
     "checkInHint": "מהיום ועד {{months}} חודשים קדימה (לפי שעון המלון).",
     "checkOutHint": "שהייה של עד {{nights}} לילות.",
     "validation": {
-      "checkInRequired": "יש לבחור תאריך צ'ק-אין.",
-      "checkOutRequired": "יש לבחור תאריך צ'ק-אאוט.",
-      "checkInInPast": "יש לבחור תאריך צ'ק-אין מהיום והלאה.",
+      "checkInRequired": "יש לבחור תאריך צ׳ק-אין.",
+      "checkOutRequired": "יש לבחור תאריך צ׳ק-אאוט.",
+      "checkInInPast": "יש לבחור תאריך צ׳ק-אין מהיום והלאה.",
       "checkInTooFar": "ההזמנות פתוחות עד {{months}} חודשים קדימה.",
-      "checkOutAfterCheckIn": "הצ'ק-אאוט חייב להיות אחרי הצ'ק-אין.",
+      "checkOutAfterCheckIn": "הצ׳ק-אאוט חייב להיות אחרי הצ׳ק-אין.",
       "maxStay": "שהייה מוגבלת ל-{{nights}} לילות.",
       "invalidDate": "יש להזין תאריך תקין."
     }

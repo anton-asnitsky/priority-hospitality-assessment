@@ -40,6 +40,8 @@ describe('Hebrew resources', () => {
     it(`${ns}: no empty strings, and the same placeholders as English`, () => {
       for (const [key, text] of hebrew) {
         expect(text.trim(), key).not.toBe('');
+        // escapeValue is off because React escapes (T-27): translations must never carry markup.
+        expect(text, key).not.toMatch(/[<>]/);
         // Hebrew may spell out one and two ("לילה אחד") instead of {{count}}; every other placeholder must survive.
         const english = en.get(key) ?? en.get(key.replace(PLURAL, '_other')) ?? '';
         const expected = placeholders(english).filter((p) => !(p === 'count' && /_(one|two)$/.test(key)));

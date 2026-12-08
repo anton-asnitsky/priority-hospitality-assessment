@@ -5,9 +5,9 @@
   "subtitleStaff": "ההזמנות של האורח {{id}}.",
   "loading": "טוען הזמנות...",
   "tabs": {
-    "upcoming": "קרובות ({{count}})",
-    "past": "קודמות ({{count}})",
-    "cancelled": "מבוטלות ({{count}})",
+    "upcoming": "הזמנות קרובות ({{count}})",
+    "past": "שהיות קודמות ({{count}})",
+    "cancelled": "הזמנות מבוטלות ({{count}})",
     "label": "הזמנות לפי סטטוס"
   },
   "emptyAll": "אין עדיין הזמנות",

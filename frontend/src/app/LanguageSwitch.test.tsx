@@ -19,7 +19,7 @@ describe('language switch', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'חיפוש חדר' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'חיפוש חדרים פנויים' })).toBeInTheDocument();
-    expect(screen.getByLabelText("צ'ק-אין")).toBeInTheDocument();
+    expect(screen.getByLabelText('צ׳ק-אין')).toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute('dir', 'rtl');
     expect(document.documentElement).toHaveAttribute('lang', 'he');
     // AntD renders its right-to-left variants under ConfigProvider direction="rtl".
@@ -42,10 +42,10 @@ describe('language switch', () => {
     await setLanguage('he', { remember: false });
     const { user } = renderApp('/search');
 
-    await user.clear(await screen.findByLabelText("צ'ק-אין"));
+    await user.clear(await screen.findByLabelText('צ׳ק-אין'));
     await user.click(screen.getByRole('button', { name: 'חיפוש חדרים פנויים' }));
 
-    expect(await screen.findByText("יש לבחור תאריך צ'ק-אין.")).toBeInTheDocument();
+    expect(await screen.findByText('יש לבחור תאריך צ׳ק-אין.')).toBeInTheDocument();
   });
 
   it('turns a validation message already shown into the new language', async () => {
@@ -57,7 +57,7 @@ describe('language switch', () => {
 
     await user.click(screen.getByRole('button', { name: 'עברית' }));
 
-    expect(await screen.findByText("יש לבחור תאריך צ'ק-אין.")).toBeInTheDocument();
+    expect(await screen.findByText('יש לבחור תאריך צ׳ק-אין.')).toBeInTheDocument();
     expect(screen.queryByText('Choose a check-in date.')).toBeNull();
   });
 });

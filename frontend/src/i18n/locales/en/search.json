@@ -4,8 +4,10 @@
   "submit": "Search availability",
   "results": {
     "heading": "Available rooms",
-    "summary_one": "{{count}} room available for {{nights}} nights",
-    "summary_other": "{{count}} rooms available for {{nights}} nights",
+    "summary_one": "{{count}} room available {{forNights}}",
+    "summary_other": "{{count}} rooms available {{forNights}}",
+    "forNights_one": "for {{count}} night",
+    "forNights_other": "for {{count}} nights",
     "loading": "Searching for rooms...",
     "emptyTitle": "No rooms available for these dates",
     "emptyHint": "Try other dates.",

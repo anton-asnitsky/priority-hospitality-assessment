@@ -81,7 +81,10 @@ export function SearchPage() {
           </h2>
           <p aria-live="polite" className={styles.summary}>
             {results && results.rooms.length > 0
-              ? t('results.summary', { count: results.rooms.length, nights: results.nights })
+              ? t('results.summary', {
+                  count: results.rooms.length,
+                  forNights: t('results.forNights', { count: results.nights }),
+                })
               : ''}
           </p>
           {booking.access === 'notGuest' && (
