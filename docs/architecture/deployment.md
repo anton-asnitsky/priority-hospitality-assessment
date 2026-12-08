@@ -921,9 +921,15 @@ Review outcomes recorded here (DBA and security review of PR 106):
 - **ServiceAccounts.** Each workload has its own ServiceAccount without a token; the namespaces' `default` ServiceAccounts mount none either. iac-lint checks every rendered pod template (hook Jobs included); k8s-smoke checks the running pods and that no ServiceAccount can read Secrets, ConfigMaps or Pods.
 
 Data-store pods meet `restricted` too (non-root UIDs of the images, read-only root file system with `emptyDir` for
-the sockets and temp files, no capabilities, no token) although `hotel-data` only enforces `baseline`. Not yet done:
-the Windows spike (`extraMounts` paths, CRLF) on Anton's machine; the CRLF risk is already reduced because the
-units read `db/init/*.sh`, `deploy/rabbitmq/*` and `db/scripts/*.sql` with CRLF stripped.
+the sockets and temp files, no capabilities, no token) although `hotel-data` only enforces `baseline`.
+
+**Windows spike (Anton's machine, 2026-12-08): passed.** `up -Profile full` in 2 min 31 s from the build cache; the
+idempotent re-apply (`HOTEL_SKIP_BUILD=true`) in 11.5 s with no changes in all four units. compose-smoke 15/15 on
+:3000 and on :8080, gateway-smoke 7/7, k8s-smoke (11 NetworkPolicy flows, 9/9 pods hardened) and Playwright 3/3
+passed; `down` removed the cluster. Clone on `D:\`, `core.autocrlf=true` (`.gitattributes` keeps `*.sh` LF),
+`state.key` restricted to the user. Findings: Norton 360 HTTPS Scanning breaks OpenTofu's plugin handshake (pause it
+or exclude `tofu.exe` and the clone; README), and Windows `jq.exe` writes CRLF, so the smoke scripts call `jq -b`
+when it is available.
 
 ## 11. Traceability
 

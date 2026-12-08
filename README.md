@@ -147,7 +147,8 @@ On Windows clone to a short path without spaces and use `pwsh`, not Windows Powe
 loopback (Norton's encrypted-connection scanning, for example) breaks OpenTofu's handshake with its own provider
 processes (`Plugin did not respond ... x509: certificate signed by unknown authority`): exclude `tofu.exe` and the
 clone folder (provider binaries live under `.terragrunt-cache`), or pause that scanning while `up` runs. Never work
-around it by disabling the plugin TLS.
+around it by disabling the plugin TLS. If the same antivirus stops `git fetch` writing objects (`unable to write file
+.git/objects/...`), `git -c fetch.unpackLimit=1 fetch` works around it.
 
 ## Running the tests
 
