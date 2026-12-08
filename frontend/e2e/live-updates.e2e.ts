@@ -17,7 +17,9 @@ test('the booking page updates live when the booking is cancelled elsewhere', as
   await page.goto('/login');
   // The sign-in budget is 5 a minute per address (ADR 0016) and the suite runs in under one, so the "other device"
   // below reuses this sign-in's token instead of signing in again.
-  const tokenResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/token'));
+  const tokenResponse = page.waitForResponse(
+    (response) => response.url().endsWith('/api/auth/token') && response.status() === 200,
+  );
   await signIn(page, GUEST_1);
   const { accessToken } = (await (await tokenResponse).json()) as { accessToken: string };
   await expect(page).toHaveURL(/\/search/);
