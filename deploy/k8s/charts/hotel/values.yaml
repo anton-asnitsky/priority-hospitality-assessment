@@ -132,6 +132,24 @@ services:
       BookingApi__ClientId: analytics
       BookingApi__AllowDemoClientSecret: "false"
 
+  loyalty-api:
+    enabled: false
+    zone: internal
+    port: 8080
+    service: ClusterIP
+    secretEnv: true
+    uid: 1654
+    probes: { live: /health/live, ready: /health/ready }
+    resources:
+      requests: { cpu: 250m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      Loyalty__TimeZone: Asia/Jerusalem
+      RabbitMq__Host: ""
+      RabbitMq__Username: loyalty
+
   notification-worker:
     enabled: false
     zone: internal
@@ -153,7 +171,7 @@ services:
       Smtp__Host: mailpit
       Smtp__Port: "1025"
 
-# One-shot schema Jobs (compose `migrate`, `notification-migrate`, `pricing-migrate`, `analytics-migrate`): Helm pre-install/pre-upgrade
+# One-shot schema Jobs (compose `migrate`, `notification-migrate`, `pricing-migrate`, `analytics-migrate`, `loyalty-migrate`): Helm pre-install/pre-upgrade
 # hooks, so the release fails (and rolls back) unless the schema is applied before any service starts.
 migrations:
   migrate:
@@ -176,3 +194,8 @@ migrations:
     user: analytics_migrator
     database: analytics
     script: analytics.sql
+  loyalty-migrate:
+    enabled: false
+    user: loyalty_migrator
+    database: loyalty
+    script: loyalty.sql

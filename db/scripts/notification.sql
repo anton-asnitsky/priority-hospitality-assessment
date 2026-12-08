@@ -115,3 +115,42 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208195417_AddTierUpgradeNotifications') THEN
+    ALTER TABLE "Notifications" DROP CONSTRAINT "CK_Notifications_Kind";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208195417_AddTierUpgradeNotifications') THEN
+    ALTER TABLE "Notifications" ALTER COLUMN "BookingId" DROP NOT NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208195417_AddTierUpgradeNotifications') THEN
+    ALTER TABLE "Notifications" ADD CONSTRAINT "CK_Notifications_BookingId" CHECK (("Kind" = 'TierUpgrade') = ("BookingId" IS NULL));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208195417_AddTierUpgradeNotifications') THEN
+    ALTER TABLE "Notifications" ADD CONSTRAINT "CK_Notifications_Kind" CHECK ("Kind" IN ('Confirmation', 'Change', 'Cancellation', 'TierUpgrade'));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208195417_AddTierUpgradeNotifications') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261208195417_AddTierUpgradeNotifications', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

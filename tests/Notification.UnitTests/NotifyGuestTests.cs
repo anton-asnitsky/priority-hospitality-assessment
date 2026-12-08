@@ -44,6 +44,23 @@ public class NotifyGuestTests
     }
 
     [Fact]
+    public async Task A_tier_upgrade_sends_one_email_logged_without_a_booking()
+    {
+        _contacts.Add(Samples.GuestId, new GuestContact("guest1@grandhotel.example", "Avery"));
+        var mail = new TierUpgradeMail(Guid.CreateVersion7(), "LoyaltyTierChanged", Samples.GuestId, null, "Silver", 5_000);
+
+        await Handler().HandleAsync(mail, Ct);
+        await Handler().HandleAsync(mail, Ct);
+
+        _email.Sent.ShouldHaveSingleItem().Subject.ShouldStartWith("Welcome to Silver");
+        var logged = _store.Completed.ShouldHaveSingleItem();
+        logged.Kind.ShouldBe(NotificationKind.TierUpgrade);
+        logged.BookingId.ShouldBeNull();
+        logged.GuestId.ShouldBe(Samples.GuestId);
+        logged.Outcome.ShouldBe(NotificationOutcome.Sent);
+    }
+
+    [Fact]
     public async Task Configured_languages_are_used()
     {
         _contacts.Add(Samples.GuestId, new GuestContact("guest1@grandhotel.example", "Avery"));

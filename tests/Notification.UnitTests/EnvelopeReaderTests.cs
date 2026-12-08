@@ -70,3 +70,49 @@ public class EnvelopeReaderTests
     public void Malformed_or_foreign_messages_are_unprocessable(byte[] body, string reason) =>
         Should.Throw<UnprocessableEventException>(() => EnvelopeReader.Read(body)).Reason.ShouldBe(reason);
 }
+
+/// <summary>F-71: <c>LoyaltyTierChanged</c> from loyalty-api.</summary>
+public class TierChangedReaderTests
+{
+    private static byte[] TierChanged(string? previous, string? tier, int balance = 10_000, Guid? guestId = null, string? streamId = null) =>
+        Samples.Envelope(LoyaltyEvents.TierChanged, new LoyaltyTierChangedV1(guestId ?? Samples.GuestId, previous, tier, balance, DateTimeOffset.UnixEpoch),
+            producer: LoyaltyEvents.Producer, streamId: streamId ?? LoyaltyEvents.StreamId(guestId ?? Samples.GuestId));
+
+    [Theory]
+    [InlineData(null, "Silver")]
+    [InlineData("Silver", "Gold")]
+    [InlineData(null, "Platinum")]
+    public void A_promotion_becomes_a_tier_upgrade_mail(string? previous, string tier)
+    {
+        var mail = EnvelopeReader.ReadEvent(TierChanged(previous, tier)).ShouldBeOfType<TierUpgradeMail>();
+
+        mail.GuestId.ShouldBe(Samples.GuestId);
+        mail.PreviousTier.ShouldBe(previous);
+        mail.Tier.ShouldBe(tier);
+        mail.PointsBalance.ShouldBe(10_000);
+    }
+
+    [Theory]
+    [InlineData("Gold", "Silver")]
+    [InlineData("Silver", null)]
+    [InlineData(null, "Diamond")]
+    public void A_demotion_or_unknown_tier_sends_nothing(string? previous, string? tier)
+    {
+        EnvelopeReader.ReadEvent(TierChanged(previous, tier)).ShouldBeOfType<IgnoredEvent>();
+    }
+
+    [Fact]
+    public void Another_members_stream_or_a_negative_balance_is_invalid()
+    {
+        Should.Throw<UnprocessableEventException>(() => EnvelopeReader.ReadEvent(TierChanged(null, "Gold", streamId: "member-other")))
+            .Reason.ShouldBe("schema_invalid");
+        Should.Throw<UnprocessableEventException>(() => EnvelopeReader.ReadEvent(TierChanged(null, "Gold", balance: -1)))
+            .Reason.ShouldBe("schema_invalid");
+    }
+
+    [Fact]
+    public void A_tier_change_is_not_a_booking_mail()
+    {
+        Should.Throw<UnprocessableEventException>(() => EnvelopeReader.Read(TierChanged(null, "Gold"))).Reason.ShouldBe("unknown_event_type");
+    }
+}

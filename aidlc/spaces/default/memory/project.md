@@ -96,6 +96,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: The `/search` initial JS budget is raised again to **260 kB gzip**. The real F-21 page measures 243 kB: React Hook Form and Zod add about 26 kB to the 208 kB shell, and without them it would still be about 225 kB. The form stack stays (Human decision, 2026-12-07)
 - DECIDED: RR-20 (telemetry files and CI artifacts readable by whoever can read the folder, demo data only) and RR-21 (unauthenticated OTLP ingest into the local collector) are **accepted** (Anton, 2026-12-08, F-64 security review). Revisit when real personal data or a shared or hosted environment is involved: no file exporter or telemetry artifacts, and collector authentication per service.
 - DECIDED: RR-30 (F-70 consent to keep dietary restrictions recorded as a timestamp only: no wording version, no consent/withdrawal history) is **accepted** (Anton, decision card, 2026-12-08). Revisit before real personal data or when the consent wording changes: store the consent text version and a consent/withdrawal log.
+- DECIDED: RR-33 (F-71 points for booked, not stayed, nights), RR-34 (F-71 adjustments by one Admin, no idempotency key, actor kept as a role in the ledger) and RR-35 (F-71 loyalty data exported by loyalty-api, not in the booking export) are **accepted** (Anton, project thread, 2026-12-08), with the revisit triggers in the threat model section 6.
 
 ## Proposed (not decided)
 

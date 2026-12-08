@@ -8,7 +8,7 @@ namespace Notification.Worker.Infrastructure.Messaging;
 /// <summary>
 /// The worker's queues (<c>docs/api/asyncapi.yaml</c>, consumer <c>notification</c>): one per booking event it e-mails
 /// about, and <c>notification.guest-erased.v1</c> (F-62) to purge its send log. <c>notification.loyalty-tier-changed.v1</c>
-/// joins with F-71.
+/// (F-71) is bound to <c>loyalty.events</c> for the tier upgrade e-mail.
 /// </summary>
 public static class NotificationTopology
 {
@@ -20,6 +20,7 @@ public static class NotificationTopology
         new($"{Consumer}.{BookingEvents.DatesChangedRoutingKey}", BookingEvents.Exchange, BookingEvents.DatesChangedRoutingKey),
         new($"{Consumer}.{BookingEvents.CancelledRoutingKey}", BookingEvents.Exchange, BookingEvents.CancelledRoutingKey),
         new($"{Consumer}.{BookingEvents.GuestErasedRoutingKey}", BookingEvents.Exchange, BookingEvents.GuestErasedRoutingKey),
+        new($"{Consumer}.{LoyaltyEvents.TierChangedRoutingKey}", LoyaltyEvents.Exchange, LoyaltyEvents.TierChangedRoutingKey),
     ];
 
     public static ConsumerTopology Create(IReadOnlyList<DelayTier>? delayTiers = null) => new(Consumer, Queues, delayTiers);
@@ -48,6 +49,11 @@ internal sealed class NotificationMessageHandler(NotifyGuest notifyGuest, PurgeE
                 break;
             case GuestErasure erasure:
                 await purgeErasedGuest.HandleAsync(erasure, cancellationToken);
+                break;
+            case TierUpgradeMail upgrade:
+                await notifyGuest.HandleAsync(upgrade, cancellationToken);
+                break;
+            case IgnoredEvent:
                 break;
             default:
                 throw new PermanentMessageException("unknown_event_type", "This consumer does not handle the event type.", null);

@@ -5,6 +5,7 @@
 #   db/scripts/notification.sql   src/Notification.Worker           (F-52)
 #   db/scripts/pricing.sql        src/Pricing.Api                   (F-53)
 #   db/scripts/analytics.sql      src/Analytics.Api                 (F-68)
+#   db/scripts/loyalty.sql        src/Loyalty.Api                   (F-71)
 #   sh db/generate-script.sh           regenerate the committed files
 #   sh db/generate-script.sh --check   fail if a committed file is stale (CI)
 # Needs a built solution (Release) and `dotnet tool restore`. On Windows run it from Git Bash.
@@ -15,7 +16,7 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp" "$tmp.clean"' EXIT
 status=0
 
-for pair in booking:src/Booking.Infrastructure notification:src/Notification.Worker pricing:src/Pricing.Api analytics:src/Analytics.Api; do
+for pair in booking:src/Booking.Infrastructure notification:src/Notification.Worker pricing:src/Pricing.Api analytics:src/Analytics.Api loyalty:src/Loyalty.Api; do
   name=${pair%%:*}
   project=${pair#*:}
   target=db/scripts/$name.sql

@@ -62,6 +62,40 @@ public sealed partial class NotifyGuest(
         LogHandled(logger, mail.Kind, mail.BookingId, outcome);
     }
 
+    /// <summary>F-71: the tier upgrade e-mail, with the same inbox, contact lookup and send log as a booking e-mail.</summary>
+    public async Task HandleAsync(TierUpgradeMail mail, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mail);
+        await using var inbox = await store.BeginAsync(mail.EventId, cancellationToken);
+        if (inbox.IsDuplicate)
+        {
+            LogDuplicate(logger, mail.EventType, mail.EventId);
+            return;
+        }
+
+        var languages = options.Value.EffectiveLanguages;
+        var contact = await contacts.FindAsync(mail.GuestId, cancellationToken);
+        NotificationOutcome outcome;
+        if (contact is null)
+        {
+            outcome = NotificationOutcome.SkippedGuestNotFound;
+        }
+        else
+        {
+            await email.SendAsync(EmailComposer.Compose(mail, contact, languages), cancellationToken);
+            outcome = NotificationOutcome.Sent;
+        }
+
+        await inbox.CompleteAsync(
+            SentNotification.Create(mail.EventId, mail.EventType, bookingId: null, mail.GuestId, NotificationKind.TierUpgrade, outcome, languages,
+                time.GetUtcNow()),
+            cancellationToken);
+        LogTierHandled(logger, mail.Tier, mail.GuestId, outcome);
+    }
+
+    [LoggerMessage(EventId = 5314, Level = LogLevel.Information, Message = "Tier upgrade ({Tier}) e-mail for guest {GuestId}: {Outcome}")]
+    private static partial void LogTierHandled(ILogger logger, string tier, Guid guestId, NotificationOutcome outcome);
+
     [LoggerMessage(EventId = 5311, Level = LogLevel.Information, Message = "{Kind} e-mail for booking {BookingId}: {Outcome}")]
     private static partial void LogHandled(ILogger logger, NotificationKind kind, Guid bookingId, NotificationOutcome outcome);
 

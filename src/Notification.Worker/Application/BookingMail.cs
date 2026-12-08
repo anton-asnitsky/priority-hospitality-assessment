@@ -21,3 +21,13 @@ public sealed record BookingMail(
     StayDetails Stay,
     string Currency,
     StayDetails? PreviousStay = null) : WorkerEvent(EventId, EventType);
+
+/// <summary>
+/// F-71: <c>LoyaltyTierChanged</c> that promoted the guest: one e-mail with the new tier (services.md 6.3). Tiers are
+/// coded values; the balance is a number. A demotion or an unknown tier is <see cref="IgnoredEvent"/>: no e-mail.
+/// </summary>
+public sealed record TierUpgradeMail(Guid EventId, string EventType, Guid GuestId, string? PreviousTier, string Tier, int PointsBalance)
+    : WorkerEvent(EventId, EventType);
+
+/// <summary>A valid event this worker has nothing to do for (a loyalty demotion): acknowledged without an e-mail.</summary>
+public sealed record IgnoredEvent(Guid EventId, string EventType) : WorkerEvent(EventId, EventType);

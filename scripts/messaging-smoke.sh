@@ -38,18 +38,22 @@ put() {
   curl -sS -o /dev/null -w '%{http_code}' $admin -X PUT -H 'Content-Type: application/json' --data "$2" "$mgmt/$1"
 }
 
-curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","analytics","booking","notification","pricing"]' > /dev/null || fail "unexpected broker users"
+curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","analytics","booking","loyalty","notification","pricing"]' > /dev/null || fail "unexpected broker users"
 for user in booking notification pricing; do
   [ "$(curl -sS -o /dev/null -w '%{http_code}' --netrc-file "$tmp/$user.netrc" "$mgmt/whoami")" = 401 ] \
     || fail "the $user user can use the management API"
 done
 curl -sS $admin "$mgmt/permissions/$vhost/notification" \
-  | jq -e '.configure == "^notification\\." and .write == "^notification\\." and .read == "^(booking\\.events$|notification\\.)"' > /dev/null \
-  || fail "notification's broker permissions are not limited to notification.* (+ read booking.events)"
+  | jq -e '.configure == "^notification\\." and .write == "^notification\\." and .read == "^(booking\\.events$|loyalty\\.events$|notification\\.)"' > /dev/null \
+  || fail "notification's broker permissions are not limited to notification.* (+ read booking.events, loyalty.events)"
 curl -sS $admin "$mgmt/permissions/$vhost/pricing" \
   | jq -e '.configure == "^pricing\\." and .write == "^pricing\\." and .read == "^(booking\\.events$|pricing\\.)"' > /dev/null \
   || fail "pricing's broker permissions are not limited to pricing.* (+ read booking.events)"
-echo "ok  vhost /hotel with users admin, analytics, booking, notification and pricing; least privilege, no management access"
+# F-71: loyalty may write loyalty.events (its outbox) but never configure (delete) it.
+curl -sS $admin "$mgmt/permissions/$vhost/loyalty" \
+  | jq -e '(.configure | test("events") | not) and (.write | startswith("^loyalty\\.(events$|")) and (.read | startswith("^(booking\\.events$|loyalty\\."))' > /dev/null \
+  || fail "loyalty's broker permissions are not limited to its own loyalty.* objects (+ read booking.events)"
+echo "ok  vhost /hotel with users admin, analytics, booking, loyalty, notification and pricing; least privilege, no management access"
 
 case "$(put "exchanges/$vhost/booking.events" '{"type":"topic","durable":true}')" in 201 | 204) ;; *) fail "cannot declare booking.events" ;; esac
 case "$(put "queues/$vhost/$queue" '{"durable":true,"auto_delete":false}')" in 201 | 204) ;; *) fail "cannot declare the smoke queue" ;; esac

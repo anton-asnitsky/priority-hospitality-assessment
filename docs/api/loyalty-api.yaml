@@ -1,0 +1,343 @@
+openapi: 3.1.0
+info:
+  title: Grand Hotel - Loyalty Service API
+  version: 1.0.0
+  summary: Points, tiers and the points ledger of loyalty-api (F-71, B-09).
+  description: |
+    Provider-owned contract of loyalty-api (services.md 6.5, ADR 0004 D-10). The SPA generates its typed client from
+    this file; an integration test fails when a mapped route and this file disagree.
+
+    - **Earning.** 10 points per whole $1 of a booking's total. A booking's points are **pending** until its check-out
+      day (hotel time zone) and **posted** from then on; a change of dates or room adjusts them by the difference of the
+      totals, a cancellation reverses them. Points come from booking events over RabbitMQ (`BookingCreated`,
+      `BookingDatesChanged`, `BookingCancelled`), so they appear within a second normally, later while the broker or
+      this service is down.
+    - **Tiers** follow the posted balance: Silver from 5,000, Gold from 10,000, Platinum from 25,000 points (the
+      `TierRules` table; `GET /api/loyalty/tiers`). Benefits: a discount on the nightly rate, applied by Pricing from
+      `LoyaltyTierChanged` (ADR 0008), and a late-checkout flag for the front desk. A tier change is published as
+      `LoyaltyTierChanged` (`docs/api/asyncapi.yaml`).
+    - **Ledger.** Every movement is an append-only ledger entry (`Earn`, `Adjust`, `Reverse`, `Manual`): the audit
+      trail of the balance. One entry per booking event, so a redelivered event never credits twice.
+    - **Access** (ADR 0014 section 3): a Guest reads their own member (another guest's is 403), Staff read any member,
+      an Admin reads and adjusts. The export is the guest's own or an Admin's. loyalty-api validates the token itself
+      (ES256 public key from booking-api's JWKS) and never trusts identity headers.
+    - **Erasure** (F-62, ADR 0015): after `GuestErased` the member answers 404; the ledger totals are kept
+      (pseudonymous ids and amounts only).
+    - Every response is `Cache-Control: no-store` (personal data). 60 requests per minute per user; the export 3 per
+      hour.
+    - Errors are RFC 9457 problem details with a stable `code`, as in the booking API.
+  contact:
+    name: Architecture team (arch-software-architect)
+  license:
+    name: Proprietary - assessment use
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /
+    description: Through the gateway (`/api/loyalty/**`, full mode); never routed in the core stack.
+tags:
+  - name: Loyalty
+    description: Points, tiers and the ledger
+security:
+  - bearer: []
+
+paths:
+  /api/loyalty/tiers:
+    get:
+      tags: [Loyalty]
+      operationId: getLoyaltyTiers
+      summary: The tiers and their benefits
+      responses:
+        '200':
+          description: 'Lowest tier first (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Tier'
+              examples:
+                defaults:
+                  value:
+                    - { tier: Silver, minPoints: 5000, discountPercent: 2, lateCheckout: false }
+                    - { tier: Gold, minPoints: 10000, discountPercent: 5, lateCheckout: true }
+                    - { tier: Platinum, minPoints: 25000, discountPercent: 10, lateCheckout: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/loyalty/members/{guestId}:
+    get:
+      tags: [Loyalty]
+      operationId: getLoyaltyMember
+      summary: A member's points and tier
+      description: A guest who has not earned anything yet is a member with 0 points and no tier.
+      parameters:
+        - $ref: '#/components/parameters/GuestId'
+      responses:
+        '200':
+          description: 'The member (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyMember'
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/loyalty/members/{guestId}/ledger:
+    get:
+      tags: [Loyalty]
+      operationId: getLoyaltyLedger
+      summary: The member's ledger, newest first
+      parameters:
+        - $ref: '#/components/parameters/GuestId'
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, format: int32, minimum: 1, maximum: 10000, default: 1 }
+        - name: pageSize
+          in: query
+          required: false
+          schema: { type: integer, format: int32, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: 'One page of entries (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerPage'
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/loyalty/members/{guestId}/export:
+    get:
+      tags: [Loyalty]
+      operationId: exportLoyaltyMember
+      summary: GDPR export of the member (F-62, ADR 0015)
+      description: |
+        The member and the whole ledger as a JSON download (schema version 1). The guest themself or an Admin; Staff get
+        403. 3 per hour per user; every export is written to the security log.
+      parameters:
+        - $ref: '#/components/parameters/GuestId'
+      responses:
+        '200':
+          description: 'The export (`Content-Disposition: attachment`, `Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyExport'
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/loyalty/members/{guestId}/adjustments:
+    post:
+      tags: [Loyalty]
+      operationId: adjustLoyaltyPoints
+      summary: Admin credit or debit of points
+      description: |
+        Admin only. Adds a `Manual` ledger entry with a reason code (never free text) and re-evaluates the tier. A debit
+        may not take the posted balance below zero (409 `insufficient_points`). Written to the security log.
+      parameters:
+        - $ref: '#/components/parameters/GuestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointsAdjustment'
+            examples:
+              goodwill:
+                value: { points: 500, reason: Goodwill }
+      responses:
+        '200':
+          description: 'The member after the adjustment (`Cache-Control: no-store`)'
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyMember'
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: User token from `POST /api/auth/token` (booking API).
+  parameters:
+    GuestId:
+      name: guestId
+      in: path
+      required: true
+      description: The guest's id (UUIDv7, ADR 0017).
+      schema: { type: string, format: uuid }
+  responses:
+    ValidationFailed:
+      description: '`validation_failed`: malformed guest id, page or body'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetails'
+    Unauthorized:
+      description: No token, or an invalid or expired one
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+    Forbidden:
+      description: '`forbidden`: another guest''s member, Staff asking for an export, or a non-Admin adjusting'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: '`member_erased`: the guest was erased (F-62)'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Conflict:
+      description: '`insufficient_points`: the debit is larger than the balance; `concurrency_conflict`: try again'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    RateLimited:
+      description: '`rate_limited`'
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+  schemas:
+    Tier:
+      type: object
+      required: [tier, minPoints, discountPercent, lateCheckout]
+      additionalProperties: false
+      properties:
+        tier: { type: string, enum: [Silver, Gold, Platinum] }
+        minPoints: { type: integer, format: int32, minimum: 1, description: Posted points needed to hold the tier }
+        discountPercent: { type: number, format: double, minimum: 0, maximum: 50, description: Discount on the nightly rate (applied by Pricing) }
+        lateCheckout: { type: boolean, description: The front desk may grant a late checkout }
+    LoyaltyMember:
+      type: object
+      required: [guestId, tier, pointsBalance, pendingPoints, nextTier, pointsToNextTier, updatedAt]
+      additionalProperties: false
+      properties:
+        guestId: { type: string, format: uuid }
+        tier:
+          description: The current tier; null below Silver.
+          oneOf:
+            - $ref: '#/components/schemas/Tier'
+            - type: 'null'
+        pointsBalance: { type: integer, format: int32, minimum: 0, description: 'Posted points: stays that ended, and adjustments' }
+        pendingPoints: { type: integer, format: int32, minimum: 0, description: Points of stays that have not ended yet }
+        nextTier:
+          description: The next tier up; null at Platinum.
+          oneOf:
+            - $ref: '#/components/schemas/Tier'
+            - type: 'null'
+        pointsToNextTier: { type: [integer, 'null'], format: int32, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time, description: Last change; null for a guest who never earned }
+    LedgerEntry:
+      type: object
+      required: [id, kind, points, bookingId, stayCheckOut, pending, reasonCode, actorRole, occurredAt]
+      additionalProperties: false
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [Earn, Adjust, Reverse, Manual] }
+        points: { type: integer, format: int32, description: Signed; never 0 }
+        bookingId: { type: [string, 'null'], format: uuid, description: 'The booking of an Earn, Adjust or Reverse entry' }
+        stayCheckOut: { type: [string, 'null'], format: date, description: 'The booking''s current check-out: the day its points post' }
+        pending: { type: boolean, description: The booking's stay has not ended yet }
+        reasonCode: { type: [string, 'null'], enum: [Goodwill, Correction, null], description: Manual entries only }
+        actorRole: { type: [string, 'null'], enum: [Admin, null], description: 'Manual entries only; a role, never an identity' }
+        occurredAt: { type: string, format: date-time }
+    LedgerPage:
+      type: object
+      required: [items, page, pageSize, total]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/LedgerEntry'
+        page: { type: integer, format: int32, minimum: 1 }
+        pageSize: { type: integer, format: int32, minimum: 1, maximum: 100 }
+        total: { type: integer, format: int32, minimum: 0 }
+    LoyaltyExport:
+      type: object
+      required: [schemaVersion, exportedAt, member, ledger]
+      additionalProperties: false
+      properties:
+        schemaVersion: { type: string, const: '1' }
+        exportedAt: { type: string, format: date-time }
+        member:
+          $ref: '#/components/schemas/LoyaltyMember'
+        ledger:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/LedgerEntry'
+    PointsAdjustment:
+      type: object
+      required: [points, reason]
+      properties:
+        points: { type: integer, format: int32, minimum: -1000000, maximum: 1000000, description: 'Non-zero: a credit, or a debit when negative' }
+        reason: { type: string, enum: [Goodwill, Correction] }
+    ProblemDetails:
+      type: object
+      description: RFC 9457 problem details, as in the booking API.
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        code: { type: string, description: 'Stable code: validation_failed, forbidden, member_erased, insufficient_points, concurrency_conflict, rate_limited' }
+        traceId: { type: string }
+      additionalProperties: true
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors, errorCodes]
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+            errorCodes:
+              type: object
+              description: 'Per field: required, invalid_format, invalid_value'
+              additionalProperties:
+                type: array
+                items: { type: string }

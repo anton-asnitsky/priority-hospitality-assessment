@@ -27,7 +27,7 @@ namespace Notification.Worker.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("BookingId")
+                    b.Property<Guid?>("BookingId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -70,7 +70,9 @@ namespace Notification.Worker.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Notifications", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Notifications_Kind", "\"Kind\" IN ('Confirmation', 'Change', 'Cancellation')");
+                            t.HasCheckConstraint("CK_Notifications_BookingId", "(\"Kind\" = 'TierUpgrade') = (\"BookingId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Notifications_Kind", "\"Kind\" IN ('Confirmation', 'Change', 'Cancellation', 'TierUpgrade')");
 
                             t.HasCheckConstraint("CK_Notifications_Languages", "\"Languages\" ~ '^[a-z]{2}(,[a-z]{2})*$'");
 

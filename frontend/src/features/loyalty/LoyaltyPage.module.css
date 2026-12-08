@@ -1,0 +1,176 @@
+/* Mobile-first (R-23): one column at 360 px; logical properties for RTL (F-60). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 48rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.problemTitle {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tierLine {
+  margin: 0;
+}
+
+.tierTag {
+  margin: 0;
+  font-size: 1rem;
+  padding-block: 2px;
+  padding-inline: 10px;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.figures dt {
+  color: var(--ant-color-text-secondary);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.benefits,
+.tiers,
+.ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.benefits li::before {
+  content: '✓';
+  margin-inline-end: 8px;
+  color: var(--ant-color-success);
+}
+
+.tierItem,
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.tierItem[aria-current='true'] {
+  border-color: var(--ant-color-primary);
+}
+
+.entry {
+  flex-direction: column;
+}
+
+.entryHead,
+.entryBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.entryBody {
+  justify-content: flex-start;
+  color: var(--ant-color-text-secondary);
+}
+
+.credit {
+  color: var(--ant-color-success-text-active);
+}
+
+.debit {
+  color: var(--ant-color-error-text-active);
+}
+
+/* Tier badges: dark text on a light tint (WCAG 1.4.3 at least 4.5:1). */
+.tierSilver {
+  color: var(--ant-color-text);
+  background: var(--ant-color-fill-secondary);
+}
+
+.tierGold {
+  color: #613400;
+  background: #fff7e6;
+  border-color: #ffd591;
+}
+
+.tierPlatinum {
+  color: #22075e;
+  background: #f9f0ff;
+  border-color: #d3adf7;
+}
+
+.currentTag {
+  margin-inline-start: 8px;
+}
+
+.entryBody a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.empty {
+  margin: 0;
+}
+
+.pagination {
+  margin-block-start: 12px;
+}

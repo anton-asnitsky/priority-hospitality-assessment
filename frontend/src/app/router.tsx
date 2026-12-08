@@ -60,6 +60,20 @@ export const routes: RouteObject[] = [
         },
       },
       {
+        // F-71: the owner guest and staff; loyalty-api enforces who may read which member (ADR 0014).
+        path: 'guest/:id/loyalty',
+        lazy: async () => {
+          const { LoyaltyPage } = await import('../features/loyalty/LoyaltyPage.tsx');
+          return {
+            Component: () => (
+              <RequireAuth>
+                <LoyaltyPage />
+              </RequireAuth>
+            ),
+          };
+        },
+      },
+      {
         // F-68: Staff/Admin dashboard; analytics-api enforces the roles and the hotel (ADR 0014).
         path: 'analytics',
         lazy: async () => {
