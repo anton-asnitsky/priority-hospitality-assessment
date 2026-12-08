@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Pricing.Api.Application;
 using Pricing.Api.Domain;
 
@@ -11,10 +12,24 @@ namespace Pricing.IntegrationTests;
 /// <summary>
 /// pricing-api on the fixture's database. <paramref name="occupancy"/> also switches on the occupancy rule, the
 /// RabbitMQ consumer and the inventory sync, with booking-api replaced by <see cref="FakeInventory"/>.
+/// <paramref name="startHost"/> false builds the host without starting it, to check start-up validation
+/// deterministically (a failed start can surface as <c>ObjectDisposedException</c> from the deferred host instead).
 /// </summary>
-public sealed class PricingApiFactory(PricingFixture fixture, bool occupancy = false, IReadOnlyDictionary<string, string>? settings = null)
+public sealed class PricingApiFactory(
+    PricingFixture fixture, bool occupancy = false, IReadOnlyDictionary<string, string>? settings = null, bool startHost = true)
     : WebApplicationFactory<Program>
 {
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        if (startHost)
+        {
+            return base.CreateHost(builder);
+        }
+
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.Build();
+    }
+
     public FakeInventory Inventory { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
