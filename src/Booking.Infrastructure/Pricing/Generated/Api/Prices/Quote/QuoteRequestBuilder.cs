@@ -22,7 +22,7 @@ namespace Booking.Infrastructure.Pricing.Generated.Api.Prices.Quote
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public QuoteRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/prices/quote?checkin={checkin}&checkout={checkout}&roomType={roomType}{&hotelId*}", pathParameters)
+        public QuoteRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/prices/quote?checkin={checkin}&checkout={checkout}&roomType={roomType}{&guestId*,hotelId*}", pathParameters)
         {
         }
         /// <summary>
@@ -30,11 +30,11 @@ namespace Booking.Infrastructure.Pricing.Generated.Api.Prices.Quote
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public QuoteRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/prices/quote?checkin={checkin}&checkout={checkout}&roomType={roomType}{&hotelId*}", rawUrl)
+        public QuoteRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/api/prices/quote?checkin={checkin}&checkout={checkout}&roomType={roomType}{&guestId*,hotelId*}", rawUrl)
         {
         }
         /// <summary>
-        /// Quote a stay per night
+        /// Anonymous. A bearer token is read only together with `guestId`, and only to decide whether it counts.
         /// </summary>
         /// <returns>A <see cref="global::Booking.Infrastructure.Pricing.Generated.Models.PriceQuote"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
@@ -59,7 +59,7 @@ namespace Booking.Infrastructure.Pricing.Generated.Api.Prices.Quote
             return await RequestAdapter.SendAsync<global::Booking.Infrastructure.Pricing.Generated.Models.PriceQuote>(requestInfo, global::Booking.Infrastructure.Pricing.Generated.Models.PriceQuote.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Quote a stay per night
+        /// Anonymous. A bearer token is read only together with `guestId`, and only to decide whether it counts.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -87,7 +87,7 @@ namespace Booking.Infrastructure.Pricing.Generated.Api.Prices.Quote
             return new global::Booking.Infrastructure.Pricing.Generated.Api.Prices.Quote.QuoteRequestBuilder(rawUrl, RequestAdapter);
         }
         /// <summary>
-        /// Quote a stay per night
+        /// Anonymous. A bearer token is read only together with `guestId`, and only to decide whether it counts.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
         public partial class QuoteRequestBuilderGetQueryParameters 
@@ -98,6 +98,9 @@ namespace Booking.Infrastructure.Pricing.Generated.Api.Prices.Quote
             /// <summary>Departure day, after `checkin`; at most 30 nights later.</summary>
             [QueryParameter("checkout")]
             public Date? Checkout { get; set; }
+            /// <summary>The guest to price for (F-71): their loyalty tier applies when the caller may ask for this guest (see above). Ignored otherwise. A malformed value is a 400.</summary>
+            [QueryParameter("guestId")]
+            public Guid? GuestId { get; set; }
             /// <summary>Hotel id; 1 (the Grand Hotel) when omitted.</summary>
             [QueryParameter("hotelId")]
             public int? HotelId { get; set; }

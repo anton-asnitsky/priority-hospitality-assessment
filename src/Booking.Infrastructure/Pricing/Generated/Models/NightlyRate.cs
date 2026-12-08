@@ -13,7 +13,7 @@ namespace Booking.Infrastructure.Pricing.Generated.Models
     public partial class NightlyRate : IParsable
     #pragma warning restore CS1591
     {
-        /// <summary>`season:{name}` and/or `occupancy`; empty = base rate.</summary>
+        /// <summary>`season:{name}`, `occupancy` and/or `loyalty:{tier}`; empty = base rate.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<string>? AppliedRules { get; set; }
