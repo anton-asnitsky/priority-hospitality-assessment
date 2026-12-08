@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- F-71 (B-09, services.md 6.5, ADR 0004 D-10): loyalty-api, the points ledger and tiers. One project with Domain /
+       Application / Infrastructure / Endpoints folders like pricing-api and analytics-api (ADR 0003 "proportionate
+       size"); an architecture test keeps the dependency rule on namespaces. Consumes booking events (RabbitMQ) into an
+       append-only ledger, posts the points of ended stays, and publishes LoyaltyTierChanged through its own outbox. -->
+  <ItemGroup>
+    <ProjectReference Include="..\BuildingBlocks.Observability\BuildingBlocks.Observability.csproj" />
+    <ProjectReference Include="..\Booking.Contracts\Booking.Contracts.csproj" />
+    <ProjectReference Include="..\BuildingBlocks.Messaging\BuildingBlocks.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loyalty.UnitTests" />
+    <InternalsVisibleTo Include="Loyalty.IntegrationTests" />
+  </ItemGroup>
+</Project>

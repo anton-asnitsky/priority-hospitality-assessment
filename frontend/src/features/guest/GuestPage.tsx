@@ -83,6 +83,12 @@ export function GuestPage() {
           {t('link', { ns: 'preferences' })}
         </Link>
       )}
+      {/* F-71: points and tier, served by loyalty-api (full mode). */}
+      {session && online && (
+        <Link to={`/guest/${id}/loyalty`} className={styles.headerLink}>
+          {t('loyaltyLink')}
+        </Link>
+      )}
       <LiveStatus />
       <SavedAt updatedAt={query.dataUpdatedAt} />
       <p aria-live="polite" className={styles.notice}>

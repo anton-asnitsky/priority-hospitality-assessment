@@ -114,6 +114,7 @@ jobs:
           dotnet ef migrations has-pending-model-changes --project src/Notification.Worker --startup-project src/Notification.Worker --configuration Release --no-build
           dotnet ef migrations has-pending-model-changes --project src/Pricing.Api --startup-project src/Pricing.Api --configuration Release --no-build
           dotnet ef migrations has-pending-model-changes --project src/Analytics.Api --startup-project src/Analytics.Api --configuration Release --no-build
+          dotnet ef migrations has-pending-model-changes --project src/Loyalty.Api --startup-project src/Loyalty.Api --configuration Release --no-build
           sh db/generate-script.sh --check
       - name: Verify the Kiota clients match the provider contracts (D-15)
         # F-52, F-53, F-68: notification-worker's, pricing-api's and analytics-api's booking-api clients are generated from
@@ -160,13 +161,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # Script names are a contract with F-01: lint, typecheck, test:coverage, build.
       - run: npm ci
-      # F-20 (D-15): the typed clients are generated from docs/api/openapi.yaml and (F-68) docs/api/analytics-api.yaml
+      # F-20 (D-15): the typed clients are generated from docs/api/openapi.yaml, (F-68) docs/api/analytics-api.yaml and (F-71) docs/api/loyalty-api.yaml
       # and committed; they must not drift.
       - name: Generated API clients match the contracts
         run: |
           npm run api:generate
-          if [ -n "$(git status --porcelain -- src/api/generated src/api/generated-analytics)" ]; then
-            git status --porcelain -- src/api/generated src/api/generated-analytics
+          if [ -n "$(git status --porcelain -- src/api/generated src/api/generated-analytics src/api/generated-loyalty)" ]; then
+            git status --porcelain -- src/api/generated src/api/generated-analytics src/api/generated-loyalty
             echo "::error::src/api/generated* is out of date. Run 'npm run api:generate' in frontend/ and commit the result."
             exit 1
           fi
@@ -278,6 +279,19 @@ jobs:
           done
           docker compose exec -T -e PGPASSWORD=dev-only-analytics db \
             psql -h 127.0.0.1 -U analytics_app -d analytics -Atc 'SELECT count(*) FROM "BookingFacts"' | grep -qx 0
+      - name: Apply db/scripts/loyalty.sql twice as loyalty_migrator (F-71)
+        run: |
+          for run in 1 2; do
+            docker compose exec -T -e PGPASSWORD=dev-only-loyalty-migrator db \
+              psql -h 127.0.0.1 -U loyalty_migrator -d loyalty -v ON_ERROR_STOP=1 --no-psqlrc -q < db/scripts/loyalty.sql
+          done
+          # The three tiers are seeded once; the ledger is empty and loyalty_app may not change it.
+          docker compose exec -T -e PGPASSWORD=dev-only-loyalty db \
+            psql -h 127.0.0.1 -U loyalty_app -d loyalty -Atc 'SELECT count(*) FROM "TierRules"' | grep -qx 3
+          # Refused for lack of privilege, not for any other reason (wrong password, missing table).
+          refused=$(docker compose exec -T -e PGPASSWORD=dev-only-loyalty db \
+            psql -h 127.0.0.1 -U loyalty_app -d loyalty -v ON_ERROR_STOP=1 -Atc 'DELETE FROM "PointsLedger"' 2>&1 || true)
+          echo "$refused" | grep -q 'permission denied for table PointsLedger'
       - name: Database logs
         if: ${{ failure() }}
         run: docker compose logs db
@@ -299,14 +313,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Build images
-        # --profile full: the gateway (F-50), notification-worker (F-52), pricing-api (F-53) and analytics-api (F-68) are
-        # built and scanned too.
+        # --profile full: the gateway (F-50), notification-worker (F-52), pricing-api (F-53), analytics-api (F-68) and
+        # loyalty-api (F-71) are built and scanned too.
         run: docker compose --profile full build
       - name: Install scanners (pinned, checksum-verified)
         run: sh scripts/ci/install-scanners.sh
       - name: Trivy image scan (HIGH/CRITICAL with a fix available fails, F-43)
         run: |
-          for image in booking-api frontend gateway notification-worker pricing-api analytics-api; do
+          for image in booking-api frontend gateway notification-worker pricing-api analytics-api loyalty-api; do
             trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "ghcr.io/local/$image:dev"
           done
       - name: Start the stack
@@ -374,6 +388,10 @@ jobs:
           E2E_BASE_URL: http://localhost:8080
           E2E_FULL_MODE: '1'
         run: npx playwright test e2e/analytics.e2e.ts
+      - name: Loyalty points and tiers in full mode (F-71)
+        # Through the gateway: 401 without a token, a guest reads only their own member (403 otherwise), Admin adjusts;
+        # a booking earns pending points and its cancellation reverses them (booking-api -> RabbitMQ -> loyalty-api).
+        run: sh scripts/loyalty-smoke.sh
       - name: Telemetry files (F-64)
         # Every service exports traces, metrics and logs; one trace crosses gateway -> booking-api -> RabbitMQ ->
         # notification-worker; logs share trace ids and carry correlation.id; a forged traceparent is not trusted;
@@ -409,7 +427,7 @@ jobs:
           echo "ready 503 while db was down, live stayed 200, ready recovered"
       - name: Containers run as non-root
         run: |
-          for service in booking-api frontend gateway redis rabbitmq notification-worker mailpit pricing-api analytics-api; do
+          for service in booking-api frontend gateway redis rabbitmq notification-worker mailpit pricing-api analytics-api loyalty-api; do
             uid=$(docker compose exec -T "$service" id -u)
             echo "$service runs as uid $uid"
             [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }

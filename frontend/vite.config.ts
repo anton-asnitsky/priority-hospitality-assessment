@@ -78,6 +78,7 @@ export default defineConfig({
         'src/**/*.d.css.ts',
         'src/api/generated/**',
         'src/api/generated-analytics/**',
+        'src/api/generated-loyalty/**',
       ],
       // Regression floor a few points under the F-33 baseline (docs/quality/coverage.md).
       thresholds: { lines: 90, statements: 90, functions: 85, branches: 80 },

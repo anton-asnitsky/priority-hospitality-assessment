@@ -36,6 +36,9 @@ services:
       # Read by db/init/04-create-analytics-database.sh (F-68) on a new volume.
       ANALYTICS_MIGRATOR_PASSWORD: ${ANALYTICS_MIGRATOR_PASSWORD:-dev-only-analytics-migrator}
       ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-dev-only-analytics}
+      # Read by db/init/05-create-loyalty-database.sh (F-71) on a new volume.
+      LOYALTY_MIGRATOR_PASSWORD: ${LOYALTY_MIGRATOR_PASSWORD:-dev-only-loyalty-migrator}
+      LOYALTY_DB_PASSWORD: ${LOYALTY_DB_PASSWORD:-dev-only-loyalty}
     ports:
       # Loopback only: reachable from this machine (psql, IDE, tests), never from the network.
       - "127.0.0.1:${DB_PORT:-5432}:5432"
@@ -98,7 +101,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       # GSS Encryption Mode=Disable: no Kerberos here, and Npgsql would probe for libgssapi (a non-JSON stderr line).
       # Maximum Pool Size: below the role's CONNECTION LIMIT (db/init) even with two instances during a rolling update
-      # (booking_app 50 -> 20 per instance; notification_app, pricing_app and analytics_app 20 -> 8 per instance).
+      # (booking_app 50 -> 20 per instance; notification_app, pricing_app, analytics_app and loyalty_app 20 -> 8 per instance).
       ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking};Maximum Pool Size=20;GSS Encryption Mode=Disable
       # No key is committed: without JWT_SIGNING_KEY the API generates a random one per start, so
       # demo tokens end with the container (the SPA keeps them in memory anyway).
@@ -232,6 +235,8 @@ services:
       pricing-api: { condition: service_healthy, required: false }
       # F-68: without analytics-api only /api/analytics/* is 503 (the dashboard says so).
       analytics-api: { condition: service_healthy, required: false }
+      # F-71: without loyalty-api only /api/loyalty/* is 503 (the loyalty page says so).
+      loyalty-api: { condition: service_healthy, required: false }
       otel-collector: { condition: service_started, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
@@ -320,6 +325,7 @@ services:
       RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}
       RABBITMQ_PRICING_PASSWORD: ${RABBITMQ_PRICING_PASSWORD:-dev-only-rabbitmq-pricing}
       RABBITMQ_ANALYTICS_PASSWORD: ${RABBITMQ_ANALYTICS_PASSWORD:-dev-only-rabbitmq-analytics}
+      RABBITMQ_LOYALTY_PASSWORD: ${RABBITMQ_LOYALTY_PASSWORD:-dev-only-rabbitmq-loyalty}
     ports:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
@@ -684,6 +690,106 @@ services:
         limits: { cpus: "0.5", memory: 256M }
     restart: unless-stopped
 
+  loyalty-db-init:
+    # F-71: one-shot, like analytics-db-init: creates database `loyalty` and its roles if they are missing (also on a
+    # volume created before F-71) and re-applies their passwords.
+    profiles: [loyalty, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/05-create-loyalty-database.sh"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      LOYALTY_MIGRATOR_PASSWORD: ${LOYALTY_MIGRATOR_PASSWORD:-dev-only-loyalty-migrator}
+      LOYALTY_DB_PASSWORD: ${LOYALTY_DB_PASSWORD:-dev-only-loyalty}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+    restart: "no"
+
+  loyalty-migrate:
+    # F-71: one-shot: applies db/scripts/loyalty.sql as the DDL owner; loyalty-api never migrates.
+    profiles: [loyalty, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    command:
+      - psql
+      - --host=db
+      - --username=loyalty_migrator
+      - --dbname=loyalty
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --file=/scripts/loyalty.sql
+    environment:
+      PGPASSWORD: ${LOYALTY_MIGRATOR_PASSWORD:-dev-only-loyalty-migrator}
+    volumes:
+      - ./db/scripts:/scripts:ro
+    depends_on:
+      loyalty-db-init: { condition: service_completed_successfully }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: "no"
+
+  loyalty-api:
+    # F-71 (B-09, services.md 6.5): GET /api/loyalty/** (points, tier, ledger, export) and Admin adjustments, through the
+    # gateway only (the core stack's nginx sends /api to booking-api, so the loyalty page needs full mode). Points from
+    # booking events, tier changes published to loyalty.events through its own outbox. No published port.
+    profiles: [loyalty, full]
+    build:
+      context: .
+      dockerfile: src/Loyalty.Api/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/loyalty-api:${TAG:-dev}
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: loyalty-api
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__LoyaltyDb: Host=db;Port=5432;Database=loyalty;Username=loyalty_app;Password=${LOYALTY_DB_PASSWORD:-dev-only-loyalty};Maximum Pool Size=8;GSS Encryption Mode=Disable
+      # User tokens are validated with booking-api's public key (internal JWKS, never routed); no secret here.
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      # Points post on the check-out day in the hotel's zone (same zone as booking-api's Hotel__TimeZone).
+      Loyalty__TimeZone: ${HOTEL_TIME_ZONE:-Asia/Jerusalem}
+      # Booking events in, tier changes out: only with the broker (profiles messaging / full).
+      RabbitMq__Host: ${RABBITMQ_HOST:-}
+      RabbitMq__Username: loyalty
+      RabbitMq__Password: ${RABBITMQ_LOYALTY_PASSWORD:-dev-only-rabbitmq-loyalty}
+    depends_on:
+      loyalty-migrate: { condition: service_completed_successfully }
+      booking-api: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy, required: false }
+      otel-collector: { condition: service_started, required: false }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    # edge: the gateway's upstream; internal: booking-api (JWKS), the database and the broker.
+    networks: [edge, internal, otlp]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: unless-stopped
+
   otel-collector:
     # F-64 (B-25, ADR 0012 section 4): one pinned contrib collector. Services push OTLP (gRPC 4317) over the
     # otlp / otlp-edge networks; the default exporter writes OTLP JSON lines per signal to ./observability/data
@@ -718,7 +824,7 @@ networks:
   # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
   internal: {}
   # F-64: telemetry links, each joining the otel-collector to one peer group only (security review of F-64):
-  # otlp = booking-api, pricing-api, analytics-api, notification-worker (already together on `internal`); otlp-edge = gateway;
+  # otlp = booking-api, pricing-api, analytics-api, loyalty-api, notification-worker (already together on `internal`); otlp-edge = gateway;
   # metrics-rabbitmq = rabbitmq's :15692 scrape. The viewer overlay adds `viewer` (collector + dashboard).
   otlp: {}
   otlp-edge: {}

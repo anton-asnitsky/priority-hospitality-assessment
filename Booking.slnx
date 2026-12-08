@@ -10,6 +10,7 @@
     <Project Path="src/BuildingBlocks.Observability/BuildingBlocks.Observability.csproj" />
     <Project Path="src/BuildingBlocks.ServiceClients/BuildingBlocks.ServiceClients.csproj" />
     <Project Path="src/Gateway/Gateway.csproj" />
+    <Project Path="src/Loyalty.Api/Loyalty.Api.csproj" />
     <Project Path="src/Notification.Worker/Notification.Worker.csproj" />
     <Project Path="src/Pricing.Api/Pricing.Api.csproj" />
   </Folder>
@@ -19,6 +20,8 @@
     <Project Path="tests/Booking.IntegrationTests/Booking.IntegrationTests.csproj" />
     <Project Path="tests/Booking.UnitTests/Booking.UnitTests.csproj" />
     <Project Path="tests/Gateway.IntegrationTests/Gateway.IntegrationTests.csproj" />
+    <Project Path="tests/Loyalty.IntegrationTests/Loyalty.IntegrationTests.csproj" />
+    <Project Path="tests/Loyalty.UnitTests/Loyalty.UnitTests.csproj" />
     <Project Path="tests/Notification.IntegrationTests/Notification.IntegrationTests.csproj" />
     <Project Path="tests/Notification.UnitTests/Notification.UnitTests.csproj" />
     <Project Path="tests/Pricing.IntegrationTests/Pricing.IntegrationTests.csproj" />

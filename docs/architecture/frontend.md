@@ -43,7 +43,7 @@ the same shell.
 | `/guest/:id` | Guest dashboard (R-22) | owner, staff | `['guest', id, 'bookings', filters]` | M2 |
 | `/me` | redirect to `/guest/{guestId}` (the `guest_id` claim, a UUIDv7) | Guest | - | M2 |
 | `/guest/:id/preferences` | Preferences (F-70): owner edits (radio groups, dietary checkboxes with a consent box), Staff/Admin read-only; also a Staff/Admin card on `/booking/:id` and the `/search` room-filter pre-fill; online only, never in the offline snapshot | owner, staff | `['guest', id, 'preferences']` | M7 |
-| `/guest/:id/loyalty` | Points and tier (F-71) | owner, staff | `['loyalty', guestId]` | M7 |
+| `/guest/:id/loyalty` | Points and tier (F-71): tier, posted and pending points, progress to the next tier, benefits, tiers, paged ledger; linked from `/guest/:id`; says the service is unavailable in core mode | owner, staff | `['loyalty', 'member', guestId]`, `['loyalty', 'ledger', guestId, page]`, `['loyalty', 'tiers']` | M7 |
 | `/analytics` | Analytics dashboard (F-68): occupancy, bookings and cancellations, revenue; range in the URL (`?from&to`) | Staff, Admin | `['analytics', kind, range]` | M6 |
 | `*` | Not found | public | - | M2 |
 
@@ -262,7 +262,7 @@ frontend/
       booking/           # BookingPage, EditDatesForm, CancelDialog, schemas.ts, hooks.ts
       guest/             # GuestDashboardPage, BookingList, hooks.ts
       preferences/       # M7
-      loyalty/           # M7
+      loyalty/           # M7 - LoyaltyPage (route chunk) over the Orval loyalty client (src/api/generated-loyalty)
       analytics/         # M6 - staff dashboard: AnalyticsPage (route chunk), BarChart (plain SVG, no chart library), range.ts
     realtime/            # M6 - SignalR connection + query invalidation
     pwa/                 # M6 - SW registration, offline banner, persister config

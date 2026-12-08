@@ -37,4 +37,20 @@ export default defineConfig({
       },
     },
   },
+  // F-71: loyalty-api's own contract (points, tiers, ledger), in its own folder like analytics.
+  loyalty: {
+    input: { target: '../docs/api/loyalty-api.yaml' },
+    output: {
+      mode: 'single',
+      target: 'src/api/generated-loyalty/loyalty.ts',
+      schemas: 'src/api/generated-loyalty/model',
+      client: 'fetch',
+      clean: true,
+      formatter: 'prettier',
+      override: {
+        mutator: { path: 'src/api/http.ts', name: 'apiFetch' },
+        fetch: { includeHttpResponseReturnType: false },
+      },
+    },
+  },
 });

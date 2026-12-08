@@ -99,6 +99,15 @@ inventory from booking-api, so it counts bookings made after it started; seed da
 `sh scripts/analytics-smoke.sh` books and cancels through the gateway and checks all three reports. In core mode the page
 says the service is not running.
 
+**Loyalty points (F-71, B-09).** Full mode also starts `loyalty-api` with its own database (`loyalty`, created and
+migrated by `loyalty-db-init` and `loyalty-migrate`). Every booking earns 10 points per $1, pending until the check-out
+day and posted from then on; a change of dates adjusts them and a cancellation takes them back. Tiers: Silver from
+5,000 points, Gold from 10,000, Platinum from 25,000, with a discount and (Gold and up) late checkout; a promotion sends
+an e-mail (Mailpit). Sign in as `guest1` / `guest1-demo` and open **Loyalty points** on your bookings page; Staff can
+open any guest's page, and an Admin can credit or debit points through the API with a reason code.
+`sh scripts/loyalty-smoke.sh` checks access, earning and reversal through the gateway. In core mode the page says the
+service is not running.
+
 ### Development setup (API and frontend from source)
 
 **Prerequisites:** [.NET SDK 10](https://dotnet.microsoft.com/download) (pinned by `global.json`),
@@ -354,6 +363,7 @@ npm run styles:antd && npm run lint && npm run typecheck && npm run test:coverag
 | `tests/Booking.IntegrationTests` | `WebApplicationFactory` API tests (Testcontainers PostgreSQL from F-10) |
 | `src/Gateway`, `tests/Gateway.IntegrationTests` | YARP edge gateway (F-50, full mode) and its tests against a fake upstream |
 | `src/Analytics.Api`, `tests/Analytics.*Tests` | analytics-api read side (F-68, full mode): booking events -> `BookingFacts` -> dashboard reports |
+| `src/Loyalty.Api`, `tests/Loyalty.*Tests` | loyalty-api (F-71, full mode): booking events -> points ledger and tiers -> `LoyaltyTierChanged` |
 | `frontend/` | Vite + React 19 + strict TypeScript, Ant Design 6 (zero-runtime CSS), React Router, TanStack Query with an Orval-generated client, i18next, React Hook Form + Zod; ESLint + Prettier, Vitest + Testing Library + MSW |
 
 ### Demo users (mock authentication, A-05 / ADR 0014)

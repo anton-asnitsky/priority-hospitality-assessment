@@ -121,6 +121,25 @@ services' queues. The gateway suite checks the `/api/analytics` route. In CI, `s
 cancels on the full compose stack and checks the three reports through the gateway, then `e2e/analytics.e2e.ts` signs in
 as staff, checks the charts and tables (axe clean) and sends a guest back to `/search`.
 
+**Loyalty service** (F-71): `tests/Loyalty.UnitTests` covers the points arithmetic (10 per whole unit, the cap), the
+tier for a balance and the next tier, the per-booking accrual (first event, delta on a date change, reversal, a stale or
+duplicate version changes nothing, a cancellation that overtakes the creation, a cancelled booking never earns again),
+balances (posted on the check-out day, pending before, cancelled bookings count for nothing), promotions and demotions
+with their stream version, erasure, event reading (each type, malformed, foreign producer, nights or totals that do not
+match), the use cases over an in-memory store (earn once, posting at midnight in the hotel zone, reversal demotes,
+erased members, the ledger's pending flag, Admin credits and the zero floor, the export), who may read, export and
+adjust, the queues against `asyncapi.yaml`, and the layering rule. `tests/Loyalty.IntegrationTests` runs loyalty-api
+against real PostgreSQL 18 and RabbitMQ 4.4 and a stubbed JWKS: no token or forged tokens 401; another guest 403; staff
+read any member but not the export; only an Admin adjusts; bad ids, paging and adjustments 400; a debit below zero 409;
+always `no-store`; booking events over the broker earn, adjust and reverse exactly once; an Admin's credit is published
+as `LoyaltyTierChanged` on `loyalty.events`; `GuestErased` closes the member and later events change nothing; the mapped
+routes equal `loyalty-api.yaml`; the database role has exactly its grants (`PointsLedger` append-only) and no DDL;
+`db/scripts/loyalty.sql` builds the same schema twice; the broker user cannot publish booking events, declare other
+services' queues or delete its exchange. Notification's suites cover the tier-upgrade e-mail (promotion only, EN + HE,
+logged without a booking id). The frontend's `LoyaltyPage.test.tsx` covers the owner and staff views, the top tier,
+paging, 403, an erased member and the unavailable service (404/502/503). In CI, `scripts/loyalty-smoke.sh` checks
+access, earning and reversal through the gateway on the full compose stack.
+
 Cross-cutting suites: error handling (ProblemDetails, no internals), bearer validation, startup guards,
 health checks, correlation ids, audit rows, constraints, grants, migrations and the idempotent SQL script.
 

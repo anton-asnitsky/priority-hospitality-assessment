@@ -25,25 +25,30 @@ flows:
   - { from: gateway, to: booking-api, port: 8080 }             # /api/** and the JWKS
   - { from: gateway, to: pricing-api, port: 8080 }             # /api/prices/*
   - { from: gateway, to: analytics-api, port: 8080 }           # /api/analytics/** (F-68)
+  - { from: gateway, to: loyalty-api, port: 8080 }             # /api/loyalty/** (F-71)
   # internal, east-west
   - { from: booking-api, to: pricing-api, port: 8080 }         # direct quote (ADR 0008)
   - { from: notification-worker, to: booking-api, port: 8080 } # /internal/* with a service token (ADR 0014)
   - { from: pricing-api, to: booking-api, port: 8080 }         # /internal/rooms
   - { from: analytics-api, to: booking-api, port: 8080 }       # /internal/rooms and the JWKS (F-68)
+  - { from: loyalty-api, to: booking-api, port: 8080 }         # the JWKS only (F-71)
   # internal, data stores in hotel-data
   - { from: migrate, to: postgres, port: 5432, toData: true }
   - { from: notification-migrate, to: postgres, port: 5432, toData: true }
   - { from: pricing-migrate, to: postgres, port: 5432, toData: true }
   - { from: analytics-migrate, to: postgres, port: 5432, toData: true }
+  - { from: loyalty-migrate, to: postgres, port: 5432, toData: true }
   - { from: booking-api, to: postgres, port: 5432, toData: true }
   - { from: notification-worker, to: postgres, port: 5432, toData: true }
   - { from: pricing-api, to: postgres, port: 5432, toData: true }
   - { from: analytics-api, to: postgres, port: 5432, toData: true }
+  - { from: loyalty-api, to: postgres, port: 5432, toData: true }
   - { from: booking-api, to: redis, port: 6379, toData: true }
   - { from: booking-api, to: rabbitmq, port: 5672, toData: true }
   - { from: notification-worker, to: rabbitmq, port: 5672, toData: true }
   - { from: pricing-api, to: rabbitmq, port: 5672, toData: true }
   - { from: analytics-api, to: rabbitmq, port: 5672, toData: true }
+  - { from: loyalty-api, to: rabbitmq, port: 5672, toData: true }
   - { from: notification-worker, to: mailpit, port: 1025, toData: true }
   - { from: otel-collector, fromNs: observability, to: rabbitmq, port: 15692, toData: true }  # F-64: broker metrics
   # observability (F-64, compose network `observability`): OTLP gRPC from every .NET service to the collector, and the
@@ -52,5 +57,6 @@ flows:
   - { from: gateway, to: otel-collector, port: 4317, toNs: observability }
   - { from: pricing-api, to: otel-collector, port: 4317, toNs: observability }
   - { from: analytics-api, to: otel-collector, port: 4317, toNs: observability }
+  - { from: loyalty-api, to: otel-collector, port: 4317, toNs: observability }
   - { from: notification-worker, to: otel-collector, port: 4317, toNs: observability }
   - { from: otel-collector, fromNs: observability, to: aspire-dashboard, port: 18889, toNs: observability }

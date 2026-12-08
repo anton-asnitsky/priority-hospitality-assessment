@@ -375,10 +375,42 @@ running.
 | Aspect | Detail |
 |--------|--------|
 | Responsibility | Points per paid night (10 pts per $1 of `TotalAmount`), pending until the stay ends, reversed on cancellation; tiers Silver / Gold / Platinum with benefits (late checkout flag, discount applied by Pricing) |
-| API | `GET /api/loyalty/members/{guestId}`, `GET /api/loyalty/members/{guestId}/ledger`, `GET /api/loyalty/members/{guestId}/export` (GDPR) |
+| API | `GET /api/loyalty/tiers`, `GET /api/loyalty/members/{guestId}`, `GET /api/loyalty/members/{guestId}/ledger`, `GET /api/loyalty/members/{guestId}/export` (GDPR), `POST /api/loyalty/members/{guestId}/adjustments` (Admin) |
 | Publishes | `LoyaltyTierChanged` (own outbox) |
 | Consumes | `BookingCreated` (earn, pending), `BookingDatesChanged` (adjust by delta), `BookingCancelled` (reverse), `GuestErased` (pseudonymise member, keep ledger totals) |
 | Store | PostgreSQL `loyalty`; `PointsLedger` unique on `(SourceEventId)` -> replays cannot double-credit |
+
+Implementation (F-71): `src/Loyalty.Api`, one project with Domain / Application / Infrastructure / Endpoints folders
+and an architecture test (ADR 0003), contract `docs/api/loyalty-api.yaml`, event `LoyaltyTierChanged`
+(`docs/architecture/events/loyalty-tier-changed.v1.schema.json`). As built:
+
+- **Earning.** `floor(TotalAmount x 10)` points per booking (the event total; there is no payment flow, RR-33). A
+  booking's points are **pending** until its check-out day in the hotel zone (`Loyalty:TimeZone`, default
+  `Asia/Jerusalem`) and **posted** from then on. `BookingDatesChanged` moves them by the difference of the totals,
+  `BookingCancelled` takes them all back, before or after the stay.
+- **Per-booking state** (`BookingAccruals`): the three queues are independent, so events of one booking can arrive out
+  of order. The highest stream version wins; an older or duplicate event changes nothing, and a cancelled booking never
+  earns again. Each applied event writes one ledger entry with the change of the booking's points (`Earn`, `Adjust`,
+  `Reverse`), keyed by the event id (`SourceEventId`, unique).
+- **Tiers** (`TierRules`, seeded): Silver from 5,000 posted points (2 %), Gold from 10,000 (5 %, late checkout),
+  Platinum from 25,000 (10 %, late checkout). The tier follows the posted balance, up and down. A change is written to
+  loyalty's own outbox in the same transaction and relayed to `loyalty.events` as `LoyaltyTierChanged` (stream
+  `member-{guestId}`), only when RabbitMQ is configured. notification-worker e-mails promotions (EN + HE); Pricing's
+  discount comes with the second F-71 PR.
+- **Posting job.** Every 5 minutes (`Loyalty:PostingInterval`) loyalty-api recomputes members whose next pending stay
+  has ended (`Members.NextPostingOn`, filtered index), so points post and tiers move without a booking event.
+- **Admin adjustments** (`POST /api/loyalty/members/{guestId}/adjustments`): signed points with a coded reason
+  (`Goodwill`, `Correction`), at most 1,000,000 either way, never below a zero balance (409 `insufficient_points`);
+  the ledger stores the role, the security log the actor id (RR-34).
+- **Reads.** `GET /api/loyalty/tiers` and the member, ledger (paged, newest first, pending flag per entry) and export
+  routes. A Guest reads their own member only (403 otherwise); Staff read any member; the export is the owner's or an
+  Admin's (3 per hour). A guest who never earned reads as a member with zero points. Every response is `no-store`.
+- **Erasure.** `GuestErased` (`loyalty.guest-erased.v1`) pseudonymises the member: tier and pending gone, later events
+  ignored, reads answer 404 `member_erased`. The ledger stays as ids and amounts, like the bookings (RR-11). The
+  booking export does not include loyalty yet (RR-35).
+
+loyalty-api runs only in full mode (compose profile `loyalty`/`full`, option B); in core mode the loyalty page says the
+service is not running. The SPA's page is `/guest/:id/loyalty`, linked from the guest page.
 
 ### 6.6 Guest preferences (B-08, M7) and multi-property (B-10, M7) - Booking modules
 

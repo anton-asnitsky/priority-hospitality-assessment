@@ -23,12 +23,27 @@ public static class EmailComposer
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(contact);
         ArgumentNullException.ThrowIfNull(languages);
+        return Render(languages.Select(language => Template(language, mail, contact)), contact, languages);
+    }
+
+    /// <summary>F-71: the tier upgrade e-mail. Tier names stay in English in both languages (they are the programme's names).</summary>
+    public static EmailMessage Compose(TierUpgradeMail mail, GuestContact contact, IReadOnlyList<string> languages)
+    {
+        ArgumentNullException.ThrowIfNull(mail);
+        ArgumentNullException.ThrowIfNull(contact);
+        ArgumentNullException.ThrowIfNull(languages);
+        return Render(languages.Select(language => language == Hebrew ? TierPartHe(mail, contact) : TierPartEn(mail, contact)), contact, languages);
+    }
+
+    private static EmailMessage Render(IEnumerable<Part> templates, GuestContact contact, IReadOnlyList<string> languages)
+    {
+        ArgumentNullException.ThrowIfNull(languages);
         if (languages.Count == 0 || languages.Any(language => !SupportedLanguages.Contains(language)))
         {
             throw new ArgumentException("Languages must be a non-empty list of supported languages (en, he).", nameof(languages));
         }
 
-        var parts = languages.Select(language => Template(language, mail, contact)).ToList();
+        var parts = templates.ToList();
         var subject = string.Join(" | ", parts.Select(part => part.Subject));
         var text = string.Join("\n\n----------\n\n", parts.Select(part => string.Join('\n', part.Lines)));
         var html = new StringBuilder("<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif\">");
@@ -51,6 +66,38 @@ public static class EmailComposer
         html.Append("</body></html>");
         return new EmailMessage(contact.Email, contact.FirstName, subject, text, html.ToString());
     }
+
+    private static Part TierPartEn(TierUpgradeMail mail, GuestContact contact) => new(English, $"Welcome to {mail.Tier} at the Grand Hotel",
+    [
+        $"Hello {contact.FirstName},",
+        string.Empty,
+        $"Congratulations: you are now a {mail.Tier} member of the Grand Hotel loyalty programme.",
+        $"Your points balance: {Amount(mail.PointsBalance)}",
+        "Your new benefits are shown on your loyalty page.",
+        string.Empty,
+        "We look forward to welcoming you.",
+        "Grand Hotel",
+    ]);
+
+    private static Part TierPartHe(TierUpgradeMail mail, GuestContact contact) => new(Hebrew, $"ברוכים הבאים לדרגת {TierHe(mail.Tier)} במלון גרנד",
+    [
+        $"שלום {contact.FirstName},",
+        string.Empty,
+        $"מזל טוב: עלית לדרגת {TierHe(mail.Tier)} במועדון הלקוחות של מלון גרנד.",
+        $"יתרת הנקודות שלך: {Amount(mail.PointsBalance)}",
+        "ההטבות החדשות שלך מופיעות בדף מועדון הלקוחות.",
+        string.Empty,
+        "נשמח לארח אותך.",
+        "מלון גרנד",
+    ]);
+
+    private static string TierHe(string tier) => tier switch
+    {
+        "Silver" => "כסף",
+        "Gold" => "זהב",
+        "Platinum" => "פלטינה",
+        _ => tier,
+    };
 
     private static Part Template(string language, BookingMail mail, GuestContact contact) => language == Hebrew
         ? HebrewPart(mail, contact)
@@ -153,6 +200,8 @@ public static class EmailComposer
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Amount(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string Amount(int points) => points.ToString("#,0", CultureInfo.InvariantCulture);
 
     private sealed record Part(string Language, string Subject, IReadOnlyList<string> Lines);
 }

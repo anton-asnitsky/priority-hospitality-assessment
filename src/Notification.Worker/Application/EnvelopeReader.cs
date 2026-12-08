@@ -18,7 +18,10 @@ public static class EnvelopeReader
         ReadEvent(body) as BookingMail
             ?? throw new UnprocessableEventException("unknown_event_type", "This consumer does not handle the event type.");
 
-    /// <summary>A booking e-mail or, from F-62, a guest erasure.</summary>
+    /// <summary>The tiers in rank order (<c>loyalty-tier-changed.v1</c>); anything else counts as no tier.</summary>
+    private static readonly string[] TierRanks = ["Silver", "Gold", "Platinum"];
+
+    /// <summary>A booking e-mail or, from F-62, a guest erasure, or from F-71 a loyalty tier change.</summary>
     public static WorkerEvent ReadEvent(ReadOnlyMemory<byte> body)
     {
         EventEnvelope envelope;
@@ -30,6 +33,19 @@ public static class EnvelopeReader
         catch (JsonException ex)
         {
             throw new UnprocessableEventException("schema_invalid", "The envelope is not valid JSON of envelope v1.", ex);
+        }
+
+        if (envelope.EventId != Guid.Empty && envelope.Producer == LoyaltyEvents.Producer && envelope.Version == 1
+            && envelope.EventType == LoyaltyEvents.TierChanged)
+        {
+            try
+            {
+                return FromTierChanged(envelope, Data<LoyaltyTierChangedV1>(envelope));
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
+            {
+                throw new UnprocessableEventException("schema_invalid", "The event data does not match its schema.", ex);
+            }
         }
 
         if (envelope.EventId == Guid.Empty || envelope.Producer != BookingEvents.Producer || envelope.Version != 1)
@@ -65,6 +81,23 @@ public static class EnvelopeReader
         envelope.StreamId == $"guest-{data.GuestId}"
             ? new(envelope.EventId, envelope.EventType, Required(data.GuestId))
             : throw new ArgumentException("The stream is not the erased guest's.", nameof(envelope));
+
+    /// <summary>A promotion to a known tier is an e-mail; a demotion, the same tier or an unknown one is ignored.</summary>
+    private static WorkerEvent FromTierChanged(EventEnvelope envelope, LoyaltyTierChangedV1 data)
+    {
+        var guestId = Required(data.GuestId);
+        if (envelope.StreamId != LoyaltyEvents.StreamId(guestId) || data.PointsBalance < 0)
+        {
+            throw new ArgumentException("The stream is not the member's, or the balance is negative.", nameof(envelope));
+        }
+
+        var rank = Rank(data.Tier);
+        return rank > 0 && rank > Rank(data.PreviousTier)
+            ? new TierUpgradeMail(envelope.EventId, envelope.EventType, guestId, data.PreviousTier, data.Tier!, data.PointsBalance)
+            : new IgnoredEvent(envelope.EventId, envelope.EventType);
+    }
+
+    private static int Rank(string? tier) => tier is null ? 0 : Array.IndexOf(TierRanks, tier) + 1;
 
     private static BookingMail FromCreated(EventEnvelope envelope, BookingCreatedV1 data) => new(
         envelope.EventId,
