@@ -43,6 +43,7 @@ public sealed class AnalyticsFixture : IAsyncLifetime
         .WithEnvironment("RABBITMQ_NOTIFICATION_PASSWORD", "test-only-notification")
         .WithEnvironment("RABBITMQ_PRICING_PASSWORD", "test-only-pricing")
         .WithEnvironment("RABBITMQ_ANALYTICS_PASSWORD", AnalyticsBrokerPassword)
+        .WithEnvironment("RABBITMQ_LOYALTY_PASSWORD", "test-only-loyalty")
         .WithResourceMapping(Repository("deploy", "rabbitmq", "start.sh"), FilePath.Of("/opt/grand-hotel/start.sh"), 0, 0, Unix.FileMode644)
         .WithResourceMapping(Repository("deploy", "rabbitmq", "rabbitmq.conf"), FilePath.Of("/etc/rabbitmq/rabbitmq.conf"), 0, 0, Unix.FileMode644)
         .WithTmpfsMount("/run/rabbitmq")

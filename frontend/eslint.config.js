@@ -14,6 +14,7 @@ export default tseslint.config(
       'test-results',
       'src/api/generated',
       'src/api/generated-analytics',
+      'src/api/generated-loyalty',
       'src/shared/styles/generated',
     ],
   },

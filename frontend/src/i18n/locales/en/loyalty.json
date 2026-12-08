@@ -1,0 +1,62 @@
+{
+  "titleOwn": "Your loyalty points",
+  "titleStaff": "Guest loyalty",
+  "subtitle": "Earn 10 points for every $1 of a stay. Points post on your check-out day.",
+  "subtitleStaff": "Loyalty account of guest {{id}}.",
+  "backToBookings": "Back to bookings",
+  "loading": "Loading loyalty points",
+  "loadFailed": "Could not load the loyalty points.",
+  "retry": "Try again",
+  "notFound": {
+    "title": "No loyalty account",
+    "body": "This loyalty account does not exist or was erased."
+  },
+  "forbidden": {
+    "title": "Not your loyalty account",
+    "body": "You can only see your own loyalty points."
+  },
+  "unavailable": {
+    "title": "Loyalty points are not available",
+    "body": "The loyalty service is not running in this environment. Please try again later."
+  },
+  "summary": {
+    "title": "Your tier",
+    "balance": "Points balance",
+    "pending": "Pending points",
+    "pendingHint": "Pending points are for stays that have not ended yet. They post on the check-out day.",
+    "toNext": "{{points}} points to {{tier}}",
+    "progressLabel": "Progress to {{tier}}",
+    "top": "You hold the highest tier.",
+    "benefits": "Tier benefits"
+  },
+  "tier": {
+    "none": "Member",
+    "Silver": "Silver",
+    "Gold": "Gold",
+    "Platinum": "Platinum"
+  },
+  "benefit": {
+    "discount": "{{percent}}% off the nightly rate",
+    "lateCheckout": "Late checkout on request"
+  },
+  "tiers": {
+    "title": "Tiers",
+    "from": "From {{points}} points"
+  },
+  "ledger": {
+    "title": "Points history",
+    "empty": "No points yet. Book a stay to start earning.",
+    "booking": "View booking",
+    "pending": "Posts on {{date}}"
+  },
+  "kind": {
+    "Earn": "Stay booked",
+    "Adjust": "Stay changed",
+    "Reverse": "Stay cancelled",
+    "Manual": "Adjustment by the hotel"
+  },
+  "reason": {
+    "Goodwill": "Goodwill",
+    "Correction": "Correction"
+  }
+}

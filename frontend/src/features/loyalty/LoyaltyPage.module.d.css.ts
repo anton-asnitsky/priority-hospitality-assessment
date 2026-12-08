@@ -1,0 +1,25 @@
+declare const styles: {
+  readonly page: string;
+  readonly header: string;
+  readonly title: string;
+  readonly problemTitle: string;
+  readonly subtitle: string;
+  readonly cardTitle: string;
+  readonly summary: string;
+  readonly tierLine: string;
+  readonly tierTag: string;
+  readonly figures: string;
+  readonly hint: string;
+  readonly benefits: string;
+  readonly tiers: string;
+  readonly ledger: string;
+  readonly tierItem: string;
+  readonly entry: string;
+  readonly entryHead: string;
+  readonly entryBody: string;
+  readonly credit: string;
+  readonly debit: string;
+  readonly empty: string;
+  readonly pagination: string;
+};
+export default styles;

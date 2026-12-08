@@ -7,7 +7,7 @@
 .EXAMPLE
   pwsh scripts/k8s.ps1 tools              # check kind, kubectl, tofu, terragrunt and docker; print install hints
   pwsh scripts/k8s.ps1 up                 # core: http://localhost:3000 (guest1 / guest1-demo)
-  pwsh scripts/k8s.ps1 up -Profile full   # full: http://localhost:8080 (gateway, pricing, analytics, notification, cache, messaging)
+  pwsh scripts/k8s.ps1 up -Profile full   # full: http://localhost:8080 (gateway, pricing, analytics, loyalty, notification, cache, messaging)
   pwsh scripts/k8s.ps1 status             # pods, services and the URLs
   pwsh scripts/k8s.ps1 forward db         # 127.0.0.1:5432 (also: api 5080, rabbitmq 15672, mailpit 8025, viewer 18888)
   pwsh scripts/k8s.ps1 up -Profile full -Viewer    # F-64: + the Aspire dashboard (forward viewer -> 127.0.0.1:18888)
@@ -139,7 +139,7 @@ function Invoke-Up {
 
     $registry = "ghcr.io/$(if ($env:GHCR_OWNER) { $env:GHCR_OWNER } else { 'local' })"
     $tag = if ($env:TAG) { $env:TAG } else { 'dev' }
-    $services = if ($Profile -eq 'full') { 'booking-api', 'frontend', 'gateway', 'notification-worker', 'pricing-api', 'analytics-api' } else { 'booking-api', 'frontend' }
+    $services = if ($Profile -eq 'full') { 'booking-api', 'frontend', 'gateway', 'notification-worker', 'pricing-api', 'analytics-api', 'loyalty-api' } else { 'booking-api', 'frontend' }
 
     if ($env:HOTEL_SKIP_BUILD -ne 'true') {
         Write-Host "Building the images with docker compose ($Profile)..."

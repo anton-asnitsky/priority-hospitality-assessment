@@ -33,7 +33,9 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
         {
             entity.ToTable("Notifications", table =>
             {
-                table.HasCheckConstraint("CK_Notifications_Kind", "\"Kind\" IN ('Confirmation', 'Change', 'Cancellation')");
+                table.HasCheckConstraint("CK_Notifications_Kind", "\"Kind\" IN ('Confirmation', 'Change', 'Cancellation', 'TierUpgrade')");
+                // F-71: a loyalty e-mail is about the member, every other one about a booking.
+                table.HasCheckConstraint("CK_Notifications_BookingId", "(\"Kind\" = 'TierUpgrade') = (\"BookingId\" IS NULL)");
                 table.HasCheckConstraint("CK_Notifications_Outcome", "\"Outcome\" IN ('Sent', 'SkippedGuestNotFound')");
                 table.HasCheckConstraint("CK_Notifications_Languages", "\"Languages\" ~ '^[a-z]{2}(,[a-z]{2})*$'");
             });

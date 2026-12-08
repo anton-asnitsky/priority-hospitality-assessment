@@ -11,9 +11,6 @@ namespace Notification.UnitTests;
 /// </summary>
 public partial class TopologyContractTests
 {
-    /// <summary>Described in the contract, declared by the features that consume them.</summary>
-    private static readonly string[] Later = ["notification.loyalty-tier-changed.v1"];
-
     [Fact]
     public void Declared_work_queues_match_the_contract()
     {
@@ -31,7 +28,7 @@ public partial class TopologyContractTests
                 ignoreOrder: true);
         }
 
-        contract.Keys.Except(topology.Queues.Select(q => q.Name)).ShouldBe(Later, ignoreOrder: true);
+        contract.Keys.Except(topology.Queues.Select(q => q.Name)).ShouldBeEmpty();
     }
 
     [Fact]

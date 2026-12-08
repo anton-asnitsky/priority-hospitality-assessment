@@ -46,6 +46,9 @@ expect_flow blocked frontend analytics-api 8080
 expect_flow open gateway analytics-api 8080
 expect_flow open analytics-api booking-api 8080
 expect_flow blocked analytics-api redis 6379
+expect_flow blocked frontend loyalty-api 8080
+expect_flow open gateway loyalty-api 8080
+expect_flow blocked loyalty-api redis 6379
 expect_flow blocked gateway db 5432
 expect_flow blocked gateway redis 6379
 expect_flow blocked notification-worker redis 6379
@@ -61,6 +64,7 @@ expect_flow open notification-worker "$collector" 4317
 expect_flow open gateway "$collector" 4317
 expect_flow open pricing-api "$collector" 4317
 expect_flow open analytics-api "$collector" 4317
+expect_flow open loyalty-api "$collector" 4317
 expect_flow blocked frontend "$collector" 4317
 expect_flow blocked booking-api "$collector" 13133
 
@@ -114,7 +118,7 @@ done
 echo "ok  no dev-only values in any Secret"
 
 # --- Full profile: readiness, pricing through the gateway, e-mail through Mailpit ---
-for d in booking-api frontend gateway pricing-api analytics-api notification-worker; do
+for d in booking-api frontend gateway pricing-api analytics-api loyalty-api notification-worker; do
   kubectl -n hotel rollout status "deployment/$d" --timeout=120s > /dev/null || fail "$d is not ready"
 done
 kubectl -n hotel exec deploy/booking-api -- wget -qO- http://127.0.0.1:8080/health/ready > "$tmp/ready"
@@ -138,6 +142,15 @@ status=$(curl -sS -o "$tmp/occupancy" -w '%{http_code}' -H "Authorization: Beare
 [ "$status" = 200 ] || fail "staff occupancy answered $status: $(cat "$tmp/occupancy")"
 jq -e '[.days[].roomsAvailable] | all(. == 12)' "$tmp/occupancy" > /dev/null || fail "analytics inventory is not 12 rooms: $(cat "$tmp/occupancy")"
 echo "ok  analytics occupancy through the gateway (Staff, 12 sellable rooms), 401 without a token"
+
+# F-71: loyalty-api through the gateway: database, consumer and outbox ready; tiers need a token.
+kubectl -n hotel exec deploy/loyalty-api -- wget -qO- http://127.0.0.1:8080/health/ready | grep -q Healthy \
+  || fail "loyalty-api readiness is not Healthy (database, consumer or outbox)"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$gw/api/loyalty/tiers")" = 401 ] || fail "loyalty without a token is not 401"
+status=$(curl -sS -o "$tmp/tiers" -w '%{http_code}' -H "Authorization: Bearer $staff" "$gw/api/loyalty/tiers")
+[ "$status" = 200 ] || fail "loyalty tiers answered $status: $(cat "$tmp/tiers")"
+jq -e '[.[].tier] == ["Silver","Gold","Platinum"]' "$tmp/tiers" > /dev/null || fail "unexpected tiers: $(cat "$tmp/tiers")"
+echo "ok  loyalty tiers through the gateway, 401 without a token"
 
 token=$(curl -sS -H 'Content-Type: application/json' -d '{"username":"guest1","password":"guest1-demo"}' "$gw/api/auth/token" | jq -r .accessToken)
 [ -n "$token" ] && [ "$token" != null ] || fail "demo sign-in failed"

@@ -6,6 +6,9 @@ public enum NotificationKind
     Confirmation,
     Change,
     Cancellation,
+
+    /// <summary>F-71: the guest reached a higher loyalty tier (<c>LoyaltyTierChanged</c>, promotions only).</summary>
+    TierUpgrade,
 }
 
 /// <summary>What happened to a notification.</summary>
@@ -34,7 +37,8 @@ public sealed class SentNotification
 
     public string EventType { get; private set; } = string.Empty;
 
-    public Guid BookingId { get; private set; }
+    /// <summary>The booking the e-mail is about; null for a loyalty e-mail (F-71), which is about the member.</summary>
+    public Guid? BookingId { get; private set; }
 
     public Guid GuestId { get; private set; }
 
@@ -50,7 +54,7 @@ public sealed class SentNotification
     public static SentNotification Create(
         Guid sourceEventId,
         string eventType,
-        Guid bookingId,
+        Guid? bookingId,
         Guid guestId,
         NotificationKind kind,
         NotificationOutcome outcome,

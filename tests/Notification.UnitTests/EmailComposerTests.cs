@@ -97,3 +97,22 @@ public class EmailComposerTests
     public void Unsupported_language_lists_are_refused(params string[] languages) =>
         Should.Throw<ArgumentException>(() => EmailComposer.Compose(Mail(NotificationKind.Confirmation), Avery, languages));
 }
+
+public class TierUpgradeEmailTests
+{
+    private static readonly GuestContact Avery = new("guest1@grandhotel.example", "Avery");
+
+    [Fact]
+    public void The_upgrade_names_the_tier_and_the_balance_in_both_languages()
+    {
+        var mail = new TierUpgradeMail(Guid.CreateVersion7(), "LoyaltyTierChanged", Samples.GuestId, "Silver", "Gold", 12_345);
+
+        var message = EmailComposer.Compose(mail, Avery, ["en", "he"]);
+
+        message.Subject.ShouldBe("Welcome to Gold at the Grand Hotel | ברוכים הבאים לדרגת זהב במלון גרנד");
+        message.TextBody.ShouldContain("you are now a Gold member");
+        message.TextBody.ShouldContain("Your points balance: 12,345");
+        message.TextBody.ShouldContain("עלית לדרגת זהב");
+        message.HtmlBody.ShouldContain("dir=\"rtl\"");
+    }
+}

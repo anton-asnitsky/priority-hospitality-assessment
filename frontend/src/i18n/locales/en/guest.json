@@ -2,6 +2,7 @@
   "titleOwn": "Hello, {{username}}",
   "titleStaff": "Guest bookings",
   "subtitle": "Your stays at the Grand Hotel.",
+  "loyaltyLink": "Loyalty points",
   "subtitleStaff": "Bookings of guest {{id}}.",
   "loading": "Loading bookings...",
   "tabs": {

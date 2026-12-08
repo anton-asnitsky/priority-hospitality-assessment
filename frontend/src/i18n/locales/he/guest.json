@@ -2,6 +2,7 @@
   "titleOwn": "שלום, {{username}}",
   "titleStaff": "הזמנות האורח",
   "subtitle": "השהיות שלך במלון הגדול.",
+  "loyaltyLink": "נקודות מועדון",
   "subtitleStaff": "ההזמנות של האורח {{id}}.",
   "loading": "טוען הזמנות...",
   "tabs": {

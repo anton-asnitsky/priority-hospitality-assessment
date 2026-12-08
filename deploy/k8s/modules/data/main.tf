@@ -42,8 +42,8 @@ locals {
   full     = var.profile == "full"
   apps_ns  = "hotel"
   data_ns  = "hotel-data"
-  db_names = ["postgres", "booking_migrator", "booking_app", "notification_migrator", "notification_app", "pricing_migrator", "pricing_app", "analytics_migrator", "analytics_app"]
-  mq_users = ["admin", "booking", "notification", "pricing", "analytics"]
+  db_names = ["postgres", "booking_migrator", "booking_app", "notification_migrator", "notification_app", "pricing_migrator", "pricing_app", "analytics_migrator", "analytics_app", "loyalty_migrator", "loyalty_app"]
+  mq_users = ["admin", "booking", "notification", "pricing", "analytics", "loyalty"]
 
   db = { for name in local.db_names : name => random_password.db[name].result }
   mq = { for name in local.mq_users : name => random_password.rabbitmq[name].result }
@@ -60,6 +60,7 @@ locals {
     notification = "Host=db;Port=5432;Database=notification;Username=notification_app;Password=${local.db.notification_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
     pricing      = "Host=db;Port=5432;Database=pricing;Username=pricing_app;Password=${local.db.pricing_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
     analytics    = "Host=db;Port=5432;Database=analytics;Username=analytics_app;Password=${local.db.analytics_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
+    loyalty      = "Host=db;Port=5432;Database=loyalty;Username=loyalty_app;Password=${local.db.loyalty_app};Maximum Pool Size=8;GSS Encryption Mode=Disable"
     # compose: ${REDIS_HOST:+...}, so empty unless the cache is on (profile full).
     redis = local.full ? "redis:6379,user=booking,password=${random_password.redis.result}" : ""
   }
@@ -78,6 +79,8 @@ locals {
       PRICING_DB_PASSWORD            = local.db.pricing_app
       ANALYTICS_MIGRATOR_PASSWORD    = local.db.analytics_migrator
       ANALYTICS_DB_PASSWORD          = local.db.analytics_app
+      LOYALTY_MIGRATOR_PASSWORD      = local.db.loyalty_migrator
+      LOYALTY_DB_PASSWORD            = local.db.loyalty_app
     }
     "${local.data_ns}/redis-env" = {
       REDIS_PASSWORD = random_password.redis.result
@@ -89,12 +92,14 @@ locals {
       RABBITMQ_NOTIFICATION_PASSWORD = local.mq.notification
       RABBITMQ_PRICING_PASSWORD      = local.mq.pricing
       RABBITMQ_ANALYTICS_PASSWORD    = local.mq.analytics
+      RABBITMQ_LOYALTY_PASSWORD      = local.mq.loyalty
     }
     # --- hotel: one Secret per workload, only what that workload reads ---
     "${local.apps_ns}/migrate-env"              = { PGPASSWORD = local.db.booking_migrator }
     "${local.apps_ns}/notification-migrate-env" = { PGPASSWORD = local.db.notification_migrator }
     "${local.apps_ns}/pricing-migrate-env"      = { PGPASSWORD = local.db.pricing_migrator }
     "${local.apps_ns}/analytics-migrate-env"    = { PGPASSWORD = local.db.analytics_migrator }
+    "${local.apps_ns}/loyalty-migrate-env"      = { PGPASSWORD = local.db.loyalty_migrator }
     "${local.apps_ns}/booking-api-env" = {
       ConnectionStrings__BookingDb                     = local.conn.booking
       ConnectionStrings__Redis                         = local.conn.redis
@@ -117,6 +122,10 @@ locals {
       ConnectionStrings__AnalyticsDb = local.conn.analytics
       RabbitMq__Password             = local.mq.analytics
       BookingApi__ClientSecret       = local.client.analytics
+    }
+    "${local.apps_ns}/loyalty-api-env" = {
+      ConnectionStrings__LoyaltyDb = local.conn.loyalty
+      RabbitMq__Password           = local.mq.loyalty
     }
   }
 }

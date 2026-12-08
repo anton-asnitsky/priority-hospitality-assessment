@@ -6,10 +6,11 @@ import booking from './locales/en/booking.json';
 import common from './locales/en/common.json';
 import errors from './locales/en/errors.json';
 import guest from './locales/en/guest.json';
+import loyalty from './locales/en/loyalty.json';
 import search from './locales/en/search.json';
 
 /** English is bundled; other languages are lazy-loaded with their AntD locale (frontend.md section 8, F-60). */
-export const resources = { en: { common, auth, errors, search, booking, guest, analytics } } as const;
+export const resources = { en: { common, auth, errors, search, booking, guest, analytics, loyalty } } as const;
 
 export const LANGUAGES = ['en', 'he'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -17,7 +18,7 @@ export type Language = (typeof LANGUAGES)[number];
 /** The user's choice only: a language code, nothing sensitive (frontend.md section 8). */
 export const LANGUAGE_STORAGE_KEY = 'grand-hotel.language';
 
-const NAMESPACES = ['common', 'auth', 'errors', 'search', 'booking', 'guest', 'analytics'] as const;
+const NAMESPACES = ['common', 'auth', 'errors', 'search', 'booking', 'guest', 'analytics', 'loyalty'] as const;
 
 void i18n.use(initReactI18next).init({
   lng: 'en',
