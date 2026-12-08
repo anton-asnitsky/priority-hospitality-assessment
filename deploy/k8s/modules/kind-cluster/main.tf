@@ -53,6 +53,10 @@ output "kubeconfig_path" {
   value = kind_cluster.hotel.kubeconfig_path
 }
 
+output "endpoint" {
+  value = kind_cluster.hotel.endpoint
+}
+
 output "context" {
   value = "kind-${var.cluster_name}"
 }

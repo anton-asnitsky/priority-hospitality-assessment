@@ -44,8 +44,10 @@ metadata:
     helm.sh/hook-weight: "0"
     helm.sh/hook-delete-policy: before-hook-creation
 spec:
-  backoffLimit: 6
-  ttlSecondsAfterFinished: 600
+  # A repeated SQL error fails the Job well inside the 600 s Helm timeout (2 retries, 5 min deadline), so it surfaces as
+  # "Job failed" and not as a timeout. The finished Job (and its log) stays until the next apply replaces it.
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
   template:
     metadata:
       labels:

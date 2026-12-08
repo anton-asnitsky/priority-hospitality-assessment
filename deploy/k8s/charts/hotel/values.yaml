@@ -11,7 +11,9 @@ image:
   # ghcr.io/${GHCR_OWNER:-local}/<service>:${TAG:-dev}, as compose tags them.
   registry: ghcr.io/local
   tag: dev
-  pullPolicy: IfNotPresent
+  # Never: the images are side-loaded into the node by the apps unit. A missing image fails (ErrImageNeverPull)
+  # instead of being pulled from a registry namespace the project does not control (threat model T-59).
+  pullPolicy: Never
 
 # Docker image IDs of the side-loaded images (set by the apps unit): a rebuilt :dev rolls the pods.
 imageIds: {}
@@ -20,7 +22,7 @@ imageIds: {}
 dataNamespace: hotel-data
 
 # The PostgreSQL client image for the migrate Jobs (compose: the postgres image, user 70).
-migrateImage: postgres:18.7-alpine
+migrateImage: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
 
 # db/scripts/*.sql, passed in by the apps unit (the files compose mounts into /scripts).
 sqlScripts: {}

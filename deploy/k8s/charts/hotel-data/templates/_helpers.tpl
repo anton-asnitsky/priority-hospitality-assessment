@@ -17,7 +17,9 @@ securityContext:
   runAsNonRoot: true
   runAsUser: {{ .uid }}
   runAsGroup: {{ .gid }}
+  {{- if ne (toString .fsGroup) "false" }}
   fsGroup: {{ .gid }}
+  {{- end }}
   seccompProfile:
     type: RuntimeDefault
 {{- end }}

@@ -40,11 +40,12 @@ spec:
     metadata:
       labels:
         {{- include "hotel-data.labels" (dict "name" "postgres") | nindent 8 }}
-      annotations:
-        checksum/init: {{ toJson .Values.postgres.initScripts | sha256sum }}
     spec:
       serviceAccountName: postgres
-      {{- include "hotel-data.podSecurity" (dict "uid" 70 "gid" 70) | nindent 6 }}
+      # No fsGroup: a volume type that applies it would make PGDATA group-writable, which PostgreSQL refuses.
+      {{- include "hotel-data.podSecurity" (dict "uid" 70 "gid" 70 "fsGroup" false) | nindent 6 }}
+      # Room for the fast shutdown below (compose: STOPSIGNAL SIGINT; Kubernetes sends SIGTERM = smart shutdown).
+      terminationGracePeriodSeconds: 60
       containers:
         - name: postgres
           image: {{ .Values.images.postgres }}
@@ -55,16 +56,27 @@ spec:
           ports:
             - { name: postgres, containerPort: 5432 }
           {{- include "hotel-data.containerSecurity" . | nindent 10 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "pg_ctl -D \"$PGDATA\" -m fast -w stop"]
+          # Over TCP: the image's temporary initdb server listens on the socket only, so the pod is not ready (and the
+          # migrate Jobs do not start) until db/init has finished and the real server is up.
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\""]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
           readinessProbe:
             exec:
-              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d booking"]
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d booking"]
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 5
           livenessProbe:
             exec:
               command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\""]
-            initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 6

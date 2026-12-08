@@ -108,7 +108,11 @@ function New-StateKey {
     $bytes = [byte[]]::new(32)
     [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
     Set-Content -NoNewline -Path $stateKey -Value ([Convert]::ToBase64String($bytes))
-    if (-not $IsWindows) { & chmod 600 $stateKey }
+    if ($IsWindows) {
+        # Only the current user may read it (no inherited ACL from the repository folder).
+        & icacls $stateKey /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+    }
+    else { & chmod 600 $stateKey }
     Write-Host "Generated $stateKey (keep it: it decrypts the local state)."
 }
 

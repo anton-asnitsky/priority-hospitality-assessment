@@ -73,6 +73,21 @@ for ns in hotel hotel-data; do
   done
 done
 
+# --- No ServiceAccount can read the API beyond discovery (threat model T-55: no RBAC bindings) ---
+for ns in hotel hotel-data; do
+  for sa in $(kubectl -n "$ns" get serviceaccounts -o jsonpath='{.items[*].metadata.name}'); do
+    for verb_resource in "get secrets" "list pods" "create pods" "get configmaps"; do
+      # shellcheck disable=SC2086 # two words on purpose: verb and resource
+      if kubectl auth can-i $verb_resource -n "$ns" --as="system:serviceaccount:$ns:$sa" > /dev/null 2>&1; then
+        fail "ServiceAccount $ns/$sa can $verb_resource"
+      fi
+    done
+  done
+  kubectl -n "$ns" get serviceaccount default -o jsonpath='{.automountServiceAccountToken}' | grep -qx false \
+    || fail "the default ServiceAccount of $ns automounts a token"
+done
+echo "ok  no ServiceAccount can read secrets or pods; default ServiceAccounts mount no token"
+
 # --- Secrets are generated: no committed dev-only default reaches the cluster ---
 for ns in hotel hotel-data; do
   if kubectl -n "$ns" get secrets -o json | jq -r '.items[].data // {} | .[]' | while read -r v; do printf '%s' "$v" | base64 -d; echo; done | grep -q 'dev-only'; then

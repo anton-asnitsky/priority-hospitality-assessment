@@ -51,6 +51,17 @@ resource "kubernetes_namespace_v1" "ns" {
   }
 }
 
+# The namespaces' `default` ServiceAccounts mount no token either: a pod created without its own ServiceAccount (an
+# ad-hoc `kubectl run`, a future chart) gets no API credentials (threat model T-55).
+resource "kubernetes_default_service_account_v1" "default" {
+  for_each = local.namespaces
+
+  metadata {
+    namespace = kubernetes_namespace_v1.ns[each.key].metadata[0].name
+  }
+  automount_service_account_token = false
+}
+
 resource "helm_release" "network" {
   name      = "hotel-network"
   namespace = kubernetes_namespace_v1.ns["hotel"].metadata[0].name

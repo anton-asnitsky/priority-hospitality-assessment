@@ -72,6 +72,8 @@ jobs:
           HOTEL_STATE_KEY: ci-validate-only-not-a-secret
         run: |
           # Regenerated for every platform a reviewer may use, then uploaded: commit them to deploy/k8s/live/local/*/.
+          # Commit lock files only from runs of trusted branches, and review the provider source addresses in the diff:
+          # a fork PR controls versions.hcl and so what these files would pin.
           cd deploy/k8s/live/local
           terragrunt run --all -- providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64 -platform=windows_amd64
           ls -la */.terraform.lock.hcl
@@ -99,7 +101,23 @@ jobs:
             helm template hotel hotel -n hotel
             helm template hotel hotel -n hotel -f hotel/values-full.yaml
           } > "$RUNNER_TEMP/rendered.yaml"
-          kubeconform -strict -summary -kubernetes-version 1.33.0 "$RUNNER_TEMP/rendered.yaml"
+          kubeconform -strict -summary -kubernetes-version 1.37.0 "$RUNNER_TEMP/rendered.yaml"
+      - name: Every rendered pod is hardened, hook Jobs included (threat model T-55)
+        run: |
+          # No token, non-root, RuntimeDefault seccomp; every container read-only, no privilege escalation, no capabilities.
+          bad=$(yq ea '[select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job")
+                | select((.spec.template.spec.automountServiceAccountToken != false)
+                    or (.spec.template.spec.securityContext.runAsNonRoot != true)
+                    or (.spec.template.spec.securityContext.seccompProfile.type != "RuntimeDefault")
+                    or ([.spec.template.spec.containers[]
+                         | select(.securityContext.readOnlyRootFilesystem != true
+                             or .securityContext.allowPrivilegeEscalation != false
+                             or .securityContext.capabilities.drop != ["ALL"])] | length > 0))
+                | .kind + "/" + .metadata.name] | .[]' "$RUNNER_TEMP/rendered.yaml")
+          count=$(yq ea '[select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job")] | length' "$RUNNER_TEMP/rendered.yaml")
+          [ "$count" -gt 0 ] || { echo "::error::no workloads rendered"; exit 1; }
+          [ -z "$bad" ] || { echo "::error::not hardened: $bad"; exit 1; }
+          echo "$count rendered workloads hardened"
 
   k8s-smoke:
     name: k8s-smoke
