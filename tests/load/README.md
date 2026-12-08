@@ -45,4 +45,4 @@ One machine is one IP and the demo has two guests, so the per-client limits (sea
 gateway 300/min per IP, pricing quotes 1,200/min per caller) would turn a load test into a 429 test. Load scenarios
 therefore run with [`deploy/loadtest/compose.loadtest.yaml`](../../deploy/loadtest/compose.loadtest.yaml), which only
 raises those numbers by configuration (ADR 0016: limits are configuration). `rate_limit.js` runs without it, against
-the defaults. Never use the overlay for a demo or a deployment (threat model RR-30).
+the defaults. Never use the overlay for a demo or a deployment (threat model RR-31).

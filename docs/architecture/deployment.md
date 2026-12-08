@@ -570,7 +570,7 @@ Scenarios in [`tests/load/`](../../tests/load), runner [`scripts/load-test.sh`](
 |--------|----------|-----|
 | Dataset: seed + 2,000 bookings over 180 days | `seed.js`: ~615 stays of 1-4 nights over 180 days (~70 % occupancy) | 12 rooms x 180 days hold 2,160 room-nights; 2,000 bookings do not fit |
 | `smoke`: 1 VU for 1 min | 1 VU, one pass over every operation (guest and staff) | A one-minute loop would spend the default search and sign-in budgets of the CI runner |
-| Rate limits raised by configuration for load runs | `deploy/loadtest/compose.loadtest.yaml`: gateway search and global limits, booking-api search limits, pricing-api quote limit | The quote limit is per caller address and booking-api is one caller (finding P-1, RR-31) |
+| Rate limits raised by configuration for load runs | `deploy/loadtest/compose.loadtest.yaml`: gateway search and global limits, booking-api search limits, pricing-api quote limit | The quote limit is per caller address and booking-api is one caller (finding P-1, RR-32) |
 | `search_load` cache off: `REDIS_CONNECTION=` empty | booking-api without Redis (`REDIS_HOST=`) **and** 4,000 uniform ranges over 18 months | booking-api's HybridCache keeps a 10 s in-memory layer that has no switch; with the Zipf pool it still served ~80 % of searches |
 | `rate_limit`: 40 searches in 60 s | 40 searches in 50 s | Keeps all 40 inside one sliding window |
 | - | `capacity.js`: stepped arrival rate 50 -> 800 searches/s | Shows the knee, not only that the budget holds at 50 VUs |

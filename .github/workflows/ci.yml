@@ -445,7 +445,7 @@ jobs:
           fetch-depth: 0 # gitleaks scans every commit, not only the tip
       - name: Install scanners (pinned, checksum-verified)
         run: sh scripts/ci/install-scanners.sh
-      - name: The load-test overlay stays out of every deploy path (F-63, RR-30)
+      - name: The load-test overlay stays out of every deploy path (F-63, RR-31)
         run: |
           found=$(grep -rlE 'compose\.loadtest\.yaml|PermitLimit: "100000"' compose.yaml deploy .github/workflows/release.yml .github/workflows/k8s.yml | grep -v '^deploy/loadtest/' || true)
           if [ -n "$found" ]; then echo "::error::raised load-test limits referenced in: $found"; exit 1; fi

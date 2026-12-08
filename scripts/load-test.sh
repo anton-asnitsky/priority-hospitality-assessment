@@ -24,7 +24,7 @@ mkdir -p "$results" observability/data
 # Fallback when pwsh is not installed (CI runners have it).
 PWSH_IMAGE=mcr.microsoft.com/powershell:7.5-ubuntu-24.04@sha256:042240d57ec9e47e511033b92625a8d95875ee5860af3015992c248b58a8be81
 
-# Local stack only: the load-test overlay switches the per-client limits off (threat model RR-30).
+# Local stack only: the load-test overlay switches the per-client limits off (threat model RR-31).
 case "${K6_BASE_URL:-http://gateway:8080}" in
   http://gateway:8080 | http://localhost:8080 | http://127.0.0.1:8080) ;;
   *) echo "K6_BASE_URL must be the local gateway; this script never targets another host" >&2 && exit 2 ;;
