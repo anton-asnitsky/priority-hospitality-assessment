@@ -109,6 +109,8 @@ namespace Booking.Infrastructure.Persistence.Migrations
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
+                    -- Held to commit: no booking can enter another hotel between this check and the rollback.
+                    LOCK TABLE "Bookings" IN SHARE MODE;
                     IF EXISTS (SELECT 1 FROM "Bookings" WHERE "HotelId" <> 1) THEN
                         RAISE EXCEPTION 'AddHotels cannot be rolled back: bookings exist outside hotel 1.';
                     END IF;

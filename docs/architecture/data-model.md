@@ -121,6 +121,13 @@ erDiagram
   refuses a booking whose hotel is not its room's. Its index `IX_Bookings_RoomId_HotelId` replaces `IX_Bookings_RoomId`.
   All restrict: no hotel or room with bookings can be deleted. Existing rows were all hotel 1 (the column default since
   F-10), so the keys hold without a data fix.
+- **Lock profile**: `Up()` runs in one transaction holding ACCESS EXCLUSIVE locks on `Bookings` (drop constraint) and
+  `Rooms` (add unique constraint), then builds `IX_Bookings_RoomId_HotelId` and checks the new FK by scanning
+  `Bookings`; searches and bookings wait until commit, milliseconds at demo volume. On a large `Bookings` table the next
+  such change must split it: `CREATE INDEX CONCURRENTLY`, then `ADD CONSTRAINT ... NOT VALID` and `VALIDATE CONSTRAINT`
+  in separate migrations.
+- **Follow-up**: `Bookings.HotelId` still defaults to 1 (F-10). The composite FK already rejects a wrong default for a
+  hotel-2 room; dropping the default (a new migration) would make every insert name its hotel.
 - **Grants** (`booking_app`): SELECT only (`GrantMatrixTests`).
 - **Time zone**: the CHECK only rejects text that is not shaped like an IANA id; `HotelDirectory` logs an error and
   uses the default zone (`Hotel:TimeZone`) for an id the runtime does not know.
@@ -129,7 +136,8 @@ erDiagram
 - **Plan** (`available_rooms(2, ...)`, PostgreSQL 18.7, 20 rooms in 2 hotels, 3,000 bookings and 6,000 occupied
   nights, 2026-12-08): `Seq Scan on "Rooms"` (`HotelId = 2`, 8 of 20 rows) with a `Nested Loop Anti Join` probing
   `Index Only Scan using "PK_RoomNightOccupancy"` per room; execution 0.06 ms, 25 shared buffers. Rooms stay a
-  sequential scan at this size; an index on `Rooms (HotelId)` pays off only with hundreds of rooms.
+  sequential scan only because the table has 20 rows; as rooms grow, the existing unique index
+  `IX_Rooms_HotelId_RoomNumber`, which leads with `HotelId`, serves the hotel filter, so no new index is needed.
 
 ## `GuestPreferences` (F-70)
 

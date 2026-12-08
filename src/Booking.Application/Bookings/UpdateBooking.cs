@@ -69,11 +69,17 @@ internal sealed class UpdateBookingHandler(
             return Result.Failure<BookingDto>(ValidationError.For("checkOut", stay.Error));
         }
 
-        // The validator checked the default hotel's today; a hotel in another zone may already be a day further.
+        // The validator checked the default hotel's today; a hotel in another zone may be a day apart.
         if (command.CheckIn < today)
         {
             return Result.Failure<BookingDto>(new ValidationError(
                 [new FieldError("checkIn", StayDateCodes.CheckInInPast, "Choose a check-in date from today onwards (hotel time).")]));
+        }
+
+        if (command.CheckIn > today.AddMonths(StayDatesValidator<UpdateBooking>.MaxMonthsAhead))
+        {
+            return Result.Failure<BookingDto>(new ValidationError(
+                [new FieldError("checkIn", StayDateCodes.CheckInTooFar, $"Bookings open {StayDatesValidator<UpdateBooking>.MaxMonthsAhead} months ahead.")]));
         }
 
         var quote = await pricing.QuoteAsync(room.HotelId, room.RoomType, stay.Value, booking.GuestId, cancellationToken);

@@ -57,6 +57,7 @@ public class GrantMatrixTests(PostgresFixture database)
         { "Hotels", "INSERT", false },
         { "Hotels", "UPDATE", false },
         { "Hotels", "DELETE", false },
+        { "Hotels", "TRUNCATE", false },
         { "__EFMigrationsHistory", "SELECT", false },
     };
 

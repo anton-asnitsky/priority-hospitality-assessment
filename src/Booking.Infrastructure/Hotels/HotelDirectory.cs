@@ -10,12 +10,16 @@ namespace Booking.Infrastructure.Hotels;
 /// <summary>
 /// <see cref="IHotelDirectory"/> over <c>Hotels</c> (F-72), kept in memory for <see cref="TimeToLive"/>: hotels are
 /// reference data that change only with a migration, and every search and booking asks for its hotel. A singleton,
-/// so it opens a scope per load. A failed load is not cached; the caller sees the database error.
+/// so it opens a scope per load. When a reload fails, the last snapshot is served for <see cref="RetryAfter"/> more
+/// (hotels rarely change); with no snapshot yet the caller sees the database error.
 /// </summary>
 public sealed partial class HotelDirectory(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<HotelDirectory> logger)
     : IHotelDirectory, IHotelTimeZones, IDisposable
 {
     public static readonly TimeSpan TimeToLive = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long a stale snapshot is kept after a failed reload before the next attempt.</summary>
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Snapshot? _snapshot;
@@ -44,7 +48,17 @@ public sealed partial class HotelDirectory(IServiceScopeFactory scopes, TimeProv
                 return loaded;
             }
 
-            var fresh = await LoadAsync(now, cancellationToken);
+            Snapshot fresh;
+            try
+            {
+                fresh = await LoadAsync(now, cancellationToken);
+            }
+            catch (Exception ex) when (_snapshot is { } stale && ex is not OperationCanceledException)
+            {
+                LogReloadFailed(logger, ex.GetType().Name);
+                fresh = stale with { ExpiresAt = now + RetryAfter };
+            }
+
             Volatile.Write(ref _snapshot, fresh);
             return fresh;
         }
@@ -82,6 +96,9 @@ public sealed partial class HotelDirectory(IServiceScopeFactory scopes, TimeProv
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Hotel {HotelId} has time zone {TimeZone}, which this runtime does not know; using the default zone")]
     private static partial void LogUnknownZone(ILogger logger, int hotelId, string timeZone);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Hotel catalogue reload failed ({ErrorType}); serving the last snapshot")]
+    private static partial void LogReloadFailed(ILogger logger, string errorType);
 
     private sealed record Snapshot(IReadOnlyList<HotelDto> Hotels, IReadOnlyDictionary<int, TimeZoneInfo> Zones, DateTimeOffset ExpiresAt);
 }
