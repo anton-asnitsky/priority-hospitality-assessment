@@ -104,24 +104,12 @@ jobs:
           kubeconform -strict -summary -kubernetes-version 1.37.0 "$RUNNER_TEMP/rendered.yaml"
       - name: Every rendered pod is hardened, hook Jobs included (threat model T-55)
         run: |
-          # No token, non-root, RuntimeDefault seccomp; every container read-only, no privilege escalation, no capabilities.
-          bad=$(yq ea '[select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job")
-                | select((.spec.template.spec.automountServiceAccountToken != false)
-                    or (.spec.template.spec.securityContext.runAsNonRoot != true)
-                    or (.spec.template.spec.securityContext.seccompProfile.type != "RuntimeDefault")
-                    or ([.spec.template.spec.containers[]
-                         | select(.securityContext.readOnlyRootFilesystem != true
-                             or .securityContext.allowPrivilegeEscalation != false
-                             or .securityContext.capabilities.drop != ["ALL"])] | length > 0))
-                | .kind + "/" + .metadata.name] | .[]' "$RUNNER_TEMP/rendered.yaml")
-          count=$(yq ea '[select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job")] | length' "$RUNNER_TEMP/rendered.yaml")
+          # yq only converts YAML to JSON; the rule is scripts/ci/k8s-hardening.jq (testable with plain jq).
+          yq ea -o=json -I=0 '.' "$RUNNER_TEMP/rendered.yaml" > "$RUNNER_TEMP/rendered.jsonl"
+          count=$(jq -s '[.[] | select(. != null) | select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job")] | length' "$RUNNER_TEMP/rendered.jsonl")
           [ "$count" -gt 0 ] || { echo "::error::no workloads rendered"; exit 1; }
-          if [ -n "$bad" ]; then
-            for w in $bad; do
-              KIND=${w%%/*} NAME=${w#*/} yq ea 'select(.kind == env(KIND) and .metadata.name == env(NAME)) | .spec.template.spec' "$RUNNER_TEMP/rendered.yaml"
-            done
-            echo "::error::not hardened: $bad"; exit 1
-          fi
+          bad=$(jq -rs -f scripts/ci/k8s-hardening.jq "$RUNNER_TEMP/rendered.jsonl")
+          [ -z "$bad" ] || { echo "::error::not hardened: $bad"; exit 1; }
           echo "$count rendered workloads hardened"
 
   k8s-smoke:
