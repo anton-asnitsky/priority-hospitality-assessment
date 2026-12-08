@@ -17,7 +17,7 @@
   **Kiota C#** for typed .NET service-to-service clients from M5 (**D-15**, approved by Anton
   at G2 2026-12-06, [ADR 0008](../architecture/adr/0008-pricing-integration.md)). Each provider
   publishes its own OpenAPI document that consumers generate from: `pricing-api.yaml`
-  (pricing-api, F-53), [`analytics-api.yaml`](analytics-api.yaml) (analytics-api, F-68; the SPA's Orval client) and [`booking-internal.yaml`](booking-internal.yaml) (booking `/internal/*`, F-52, present), added next
+  (pricing-api, F-53), [`analytics-api.yaml`](analytics-api.yaml) (analytics-api, F-68; the SPA's Orval client), [`loyalty-api.yaml`](loyalty-api.yaml) (loyalty-api, F-71; the SPA's Orval client) and [`booking-internal.yaml`](booking-internal.yaml) (booking `/internal/*`, F-52, present), added next
   to this file when those features land and linted by the same `contracts-lint` job;
   `/internal/*` paths never go into the public `openapi.yaml`.
 - Time (D-09): timestamps are UTC; "today" in date rules is the hotel's time zone
@@ -47,6 +47,6 @@ The rules below are for HTTP.
 | M6 | F-66 | SignalR hub `/hubs/bookings` (message `BookingStatusChanged`) | Booking | Done: any signed-in role, WebSockets only; JWT via `access_token` query string on the hub path only; server-to-client `BookingStatusChanged { bookingId, status, version }` (no client methods); group from the token (`guest:{id}`, `staff:{hotelId}`, `staff:all`); max 5 connections per user (429); closed when the token expires |
 | M6 | F-68 | `GET /api/analytics/occupancy`, `/api/analytics/bookings/trend`, `/api/analytics/revenue` | Analytics | Staff/Admin |
 | M7 | F-70 | `GET/PUT /api/guests/{id}/preferences` | Booking | Owner or staff |
-| M7 | F-71 | `GET /api/loyalty/members/{guestId}`, `/ledger` | Loyalty | Owner or staff |
+| M7 | F-71 | `GET /api/loyalty/tiers`, `GET /api/loyalty/members/{guestId}`, `/ledger`, `/export`; `POST /api/loyalty/members/{guestId}/adjustments` | Loyalty | Done: member and ledger owner or staff; export owner or Admin; adjustments Admin (coded reason, no debit below zero) |
 | M7 | F-72 | `GET /api/hotels`; optional `hotelId` (default `1`) on availability and create | Booking | Mandatory behaviour unchanged |
 | M5 | internal | `GET /internal/guests/{id}/contact`, `/internal/rooms`, `/internal/events?afterPosition&limit`, `/.well-known/jwks.json` | Booking | Service-to-service only, never routed by the gateway; `/internal/*` needs a client-credentials service token ([ADR 0014](../architecture/adr/0014-identity-and-access.md)) |

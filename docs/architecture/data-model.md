@@ -141,3 +141,70 @@ version (as `Bookings`), so two events of one booking applied at once make the l
 `db/scripts/analytics.sql`, checked like `booking.sql` (`--check` in CI, applied twice in the `db` job and in
 `ContractAndPrivilegeTests`). Known cost: the room-type CHECK repeats booking's enum, as pricing's does, so a new room
 type needs a migration in three databases.
+
+## Loyalty database `loyalty` (F-71)
+
+loyalty-api's own database (services.md 6.5), migrated by `loyalty_migrator`, used at run time by `loyalty_app`
+(ADR 0018; `db/init/05-create-loyalty-database.sh`, the same role settings as analytics). It holds guest ids and
+amounts only: no name, e-mail or other contact data.
+
+```mermaid
+erDiagram
+    Members ||--o{ PointsLedger : "GuestId"
+    Members ||--o{ BookingAccruals : "GuestId"
+    Members {
+        uuid GuestId PK
+        varchar Tier "nullable: below Silver or erased"
+        int PointsBalance "posted"
+        int PendingPoints
+        date NextPostingOn "nullable"
+        int StreamVersion "LoyaltyTierChanged stream"
+        timestamptz CreatedAt
+        timestamptz UpdatedAt
+        timestamptz ErasedAt "nullable"
+    }
+    BookingAccruals {
+        uuid BookingId PK
+        uuid GuestId
+        int HotelId
+        date CheckOut
+        int Points
+        bool Cancelled
+        int StreamVersion
+        timestamptz UpdatedAt
+    }
+    PointsLedger {
+        bigint Id PK
+        uuid GuestId
+        uuid SourceEventId UK
+        varchar Kind
+        int Points "signed, never 0"
+        uuid BookingId "nullable"
+        timestamptz OccurredAt
+        timestamptz RecordedAt
+        varchar ReasonCode "Manual only"
+        varchar ActorRole "Manual only"
+    }
+    TierRules {
+        varchar Tier PK
+        int Rank UK
+        int MinPoints UK
+        numeric DiscountPercent
+        bool LateCheckout
+    }
+```
+
+| Table | `loyalty_app` | Constraints | Indexes and the query they serve |
+|-------|---------------|-------------|----------------------------------|
+| `Members` | SELECT, INSERT, UPDATE | tier in the three names or null, pending >= 0, stream version >= 0, an erased member has no tier and nothing to post | `IX_Members_NextPostingOn WHERE NextPostingOn IS NOT NULL`: the posting job's "stays ended by today" |
+| `BookingAccruals` | SELECT, INSERT, UPDATE | points >= 0, a cancelled booking holds 0, stream version >= 1, hotel > 0 | `(GuestId)`: recomputing a member's balances |
+| `PointsLedger` | **SELECT, INSERT only** (append-only audit trail) | kind in `Earn`/`Adjust`/`Reverse`/`Manual`, points <> 0, a `Manual` row has a reason and a role and no booking, other kinds a booking and neither | unique `SourceEventId`: one entry per event (redelivery cannot credit twice); `(GuestId, Id)`: the ledger page, newest first |
+| `TierRules` | SELECT | tier name, rank >= 1, min points > 0, discount 0-50 % | unique `Rank`, unique `MinPoints`; seeded by the migration |
+| `OutboxMessages` | SELECT, INSERT, UPDATE, DELETE + `outbox_claim` | as booking's (F-52) | as booking's |
+
+Ordering: per booking, the highest `StreamVersion` decides; the ledger entry is the change of the booking's points, so
+the ledger always sums to the balances. Concurrency: `xmin` row version on `Members` and `BookingAccruals`; a
+concurrent event for the same member makes the loser retry (transient), and the unique `SourceEventId` stops a
+duplicate that slipped past the version check. The idempotent script is `db/scripts/loyalty.sql`, checked like the
+others (`--check` in CI, applied twice in the `db` job, which also checks the three seeded tiers and that
+`DELETE FROM "PointsLedger"` is refused for `loyalty_app`).
