@@ -47,4 +47,17 @@ describe('language switch', () => {
 
     expect(await screen.findByText("יש לבחור תאריך צ'ק-אין.")).toBeInTheDocument();
   });
+
+  it('turns a validation message already shown into the new language', async () => {
+    const { user } = renderApp('/search');
+
+    await user.clear(await screen.findByLabelText('Check-in'));
+    await user.click(screen.getByRole('button', { name: 'Search availability' }));
+    expect(await screen.findByText('Choose a check-in date.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'עברית' }));
+
+    expect(await screen.findByText("יש לבחור תאריך צ'ק-אין.")).toBeInTheDocument();
+    expect(screen.queryByText('Choose a check-in date.')).toBeNull();
+  });
 });

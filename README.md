@@ -199,7 +199,9 @@ Every create, change and cancel writes an audit row in the same transaction (F-1
 | `/login` | Demo login; the token stays in memory, so a page reload signs you out (ADR 0014) |
 
 Mobile-first (usable at 360 px), keyboard accessible, every form validated inline, and every data fetch
-shows a loading state. Dates follow the hotel's time zone (D-09).
+shows a loading state. Dates follow the hotel's time zone (D-09). English and Hebrew (F-60): the header button
+switches the whole app, right to left in Hebrew; the choice is remembered on the device, and a Hebrew browser opens in
+Hebrew.
 
 ## Documentation
 

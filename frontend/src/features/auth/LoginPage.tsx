@@ -9,10 +9,13 @@ import { errorMessage } from '../../shared/lib/errors.ts';
 import { FormField } from '../../shared/ui/FormField.tsx';
 import styles from './LoginPage.module.css';
 import { safeReturnTo, useAuth } from './session.ts';
+import { useRevalidateOnLanguageChange } from '../../shared/forms/useRevalidateOnLanguageChange.ts';
 
 const DEMO_USERS = ['guest1', 'guest2', 'staff', 'admin'] as const;
 
 /** Demo login (A-05, F-11 users): signs in and returns to `returnTo`, a same-origin path only. */
+const LOGIN_FIELDS = ['username', 'password'] as const;
+
 export function LoginPage() {
   const { t } = useTranslation('auth');
   const { session, endReason, signIn } = useAuth();
@@ -26,11 +29,12 @@ export function LoginPage() {
     password: z.string().check(z.minLength(1, t('required.password'))),
   });
   type Values = z.infer<typeof schema>;
-  const { control, handleSubmit } = useForm<Values>({
+  const { control, handleSubmit, trigger, getFieldState } = useForm<Values>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
     defaultValues: { username: '', password: '' },
   });
+  useRevalidateOnLanguageChange({ trigger, getFieldState }, LOGIN_FIELDS);
 
   if (session) return <Navigate to={returnTo} replace />;
 

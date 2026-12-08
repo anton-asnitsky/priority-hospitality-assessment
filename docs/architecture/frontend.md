@@ -191,6 +191,24 @@ device is mitigated by user-keyed storage, wipe on logout and a 7-day max age.
   `errorCodes` to i18n keys, falling back to a generic localised message.
 - From M2 every string goes through `t()` (English only) so M6 only adds `he`.
 
+**As built (F-60, 2026-12-08).** Where the build differs from the design above:
+
+| Design | As built | Why |
+|--------|----------|-----|
+| JSON per namespace, lazy-loaded | English is bundled; all Hebrew namespaces are one lazy chunk (`src/i18n/locales/he/index.ts`, ~4 kB gzip), loaded with AntD's `he_IL` before the switch renders | One request per language; `/search` initial JS 247.7 kB of the 260 kB budget |
+| Language switch | One header button offering the other language in that language (`lang` on the label, WCAG 3.1.2); `<html lang dir>`, `ConfigProvider direction` and `locale` change in the same render | Two languages need no menu |
+| First visit | The stored choice, else Hebrew for a `he`/`iw` browser, else English; loaded before the first render (no English flash) | - |
+| Storage | `localStorage["grand-hotel.language"]` holds `en` or `he` only; any other value is ignored | Not sensitive; T-27 unchanged (no `<Trans>`, React escaping) |
+| `dayjs.locale('he')` | Not needed | The stay dates use the native date input (F-21), so no AntD picker uses dayjs |
+| stylelint rule against physical properties | A Vitest check (`src/i18n/i18n.test.ts`) fails on physical properties and `left`/`right` values in every CSS file | No new dev dependency for one rule |
+| `DirIcon` helper | Not needed yet | The pages have no direction-sensitive icons |
+| - | Hebrew plurals have `_one`, `_two`, `_other` (`Intl.PluralRules('he')`); a test checks key and placeholder parity with English | - |
+| - | Fields that show a validation error are validated again after a switch, so the message changes language too (`useRevalidateOnLanguageChange`) | Messages are text produced at validation time |
+
+Tests: unit tests for the switch through the real app (AntD `-rtl` classes), the resources and the CSS check; E2E
+`e2e/hebrew-rtl.e2e.ts` searches in Hebrew right to left, reloads, switches back, and opens a `he-IL` browser in
+Hebrew, with axe and the CSP guard on every page.
+
 ## 9. Folder structure
 
 ```text
