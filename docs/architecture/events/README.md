@@ -178,7 +178,7 @@ Bindings (M5-M7):
 `booking.realtime-push` is a single competing-consumer queue; the Booking
 instance that receives the event pushes it to SignalR (M6, F-66). As built,
 booking-api runs one replica, so there is no backplane yet; more replicas need
-the SignalR Redis backplane first (threat model RR-24). Without a broker (the
+the SignalR Redis backplane first (threat model RR-26). Without a broker (the
 core stack) booking-api pushes in process once the change is committed.
 
 ## 6. Domain events vs integration events
