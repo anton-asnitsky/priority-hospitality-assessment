@@ -87,9 +87,13 @@ public static class AuthClaims
     /// <summary>F-72: the hotels a Staff member works at, a JSON array of id strings (<c>["1"]</c>, ADR 0014).</summary>
     public const string HotelIds = "hotel_ids";
 
+    /// <summary>F-72 security review: a longer <see cref="HotelIds"/> list is refused as malformed.</summary>
+    public const int MaxHotelIds = 50;
+
     /// <summary>
     /// The <see cref="HotelIds"/> values of a principal (one claim per array element). A malformed or non-positive
-    /// value grants nothing: the caller then has no hotel at all, as analytics-api decides (F-68).
+    /// value, or more than <see cref="MaxHotelIds"/> values, grants nothing: the caller then has no hotel at all, as
+    /// analytics-api decides (F-68).
     /// </summary>
     public static IReadOnlyList<int> ParseHotelIds(IEnumerable<string> values)
     {
@@ -97,7 +101,7 @@ public static class AuthClaims
         var ids = new List<int>();
         foreach (var value in values)
         {
-            if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id < 1)
+            if (ids.Count == MaxHotelIds || !int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id < 1)
             {
                 return [];
             }

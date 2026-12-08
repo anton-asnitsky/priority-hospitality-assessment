@@ -102,6 +102,22 @@ public sealed class StaffHotelScopeTests(PostgresFixture database) : IDisposable
         Ids(adminFiltered).ShouldBe([resort]);
     }
 
+    [Fact]
+    public async Task Staff_read_preferences_only_of_guests_staying_at_their_hotel()
+    {
+        // DBA review: the hotel filter of the recent-stay check, against PostgreSQL.
+        var guestId = await AddGuestAsync();
+        using var staff = await _factory.CreateClientAsAsync("staff");
+        using var staff2 = await _factory.CreateClientAsAsync("staff2");
+        await CreateAsync(staff, guestId, roomId: 11, hotelId: 1, D(195), D(196));
+
+        using var ownHotel = await staff.GetAsync(new Uri($"/api/guests/{guestId}/preferences", UriKind.Relative), Ct);
+        using var otherHotel = await staff2.GetAsync(new Uri($"/api/guests/{guestId}/preferences", UriKind.Relative), Ct);
+
+        ownHotel.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await ShouldBeForbiddenAsync(otherHotel);
+    }
+
     private async Task<Guid> AddGuestAsync()
     {
         var id = Guid.CreateVersion7();

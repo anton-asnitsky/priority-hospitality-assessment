@@ -48,6 +48,8 @@ public static class AuthSetup
                 "Every Guest demo user needs a GuestId.")
             .Validate(options => options.DemoUsers.All(user => user.Role != UserRole.Staff || (user.HotelIds.Count > 0 && user.HotelIds.All(id => id > 0))),
                 "Every Staff demo user needs HotelIds (F-72).")
+            .Validate(options => options.DemoUsers.All(user => user.Role == UserRole.Staff || user.HotelIds.Count == 0),
+                "Only Staff demo users have HotelIds (F-72).")
             .ValidateOnStart();
         services.AddOptions<AuthTokenRateLimitOptions>()
             .Bind(configuration.GetSection(AuthTokenRateLimitOptions.SectionName))
