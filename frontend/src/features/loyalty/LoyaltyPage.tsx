@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Pagination, Progress, Result, Skeleton, Tag } from 'antd';
+import { Alert, Button, Card, Grid, Pagination, Progress, Result, Skeleton, Tag } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -40,8 +40,14 @@ export function LoyaltyPage() {
   const validId = isUuid(id);
   const { t } = useTranslation('loyalty');
   const { session } = useAuth();
-  const [page, setPage] = useState(1);
+  // Back to the first page when another guest's page is opened (the route component is reused).
+  const [paging, setPaging] = useState({ id, page: 1 });
+  const page = paging.id === id ? paging.page : 1;
+  const setPage = (next: number) => {
+    setPaging({ id, page: next });
+  };
   const own = session?.guestId === id;
+  const narrow = useNarrow();
 
   const member = useQuery<LoyaltyMember, ApiError>({
     queryKey: loyaltyKeys.member(id),
@@ -77,6 +83,7 @@ export function LoyaltyPage() {
         status="404"
         title={<h1 className={styles.problemTitle}>{t('notFound.title')}</h1>}
         subTitle={t('notFound.body')}
+        extra={<Link to={validId ? `/guest/${id}` : '/search'}>{validId ? t('backToBookings') : t('toSearch')}</Link>}
       />
     );
   }
@@ -86,6 +93,7 @@ export function LoyaltyPage() {
         status="403"
         title={<h1 className={styles.problemTitle}>{t('forbidden.title')}</h1>}
         subTitle={t('forbidden.body')}
+        extra={<Link to={`/guest/${id}`}>{t('backToBookings')}</Link>}
       />
     );
   }
@@ -110,7 +118,10 @@ export function LoyaltyPage() {
     return (
       <div className={styles.page}>
         {header}
-        <div aria-busy="true" aria-label={t('loading')}>
+        <div aria-busy="true">
+          <p role="status" className={styles.visuallyHidden}>
+            {t('loading')}
+          </p>
           <Skeleton active paragraph={{ rows: 4 }} />
         </div>
       </div>
@@ -121,12 +132,33 @@ export function LoyaltyPage() {
     <div className={styles.page}>
       {header}
       <Summary member={member.data} />
-      <TierList tiers={tiers.data ?? []} current={member.data.tier?.tier ?? null} />
+      {tiers.error && !isUnavailable(tiers.error) ? (
+        <Alert
+          type="error"
+          showIcon
+          role="alert"
+          title={`${t('tiers.loadFailed')} ${errorMessage(tiers.error)}`}
+          action={<Button onClick={() => void tiers.refetch()}>{t('retry')}</Button>}
+        />
+      ) : (
+        <TierList tiers={tiers.data ?? []} current={member.data.tier?.tier ?? null} />
+      )}
       <Card title={<h2 className={styles.cardTitle}>{t('ledger.title')}</h2>}>
         {ledger.error ? (
-          <Alert type="error" showIcon role="alert" title={`${t('loadFailed')} ${errorMessage(ledger.error)}`} />
+          <Alert
+            type="error"
+            showIcon
+            role="alert"
+            title={`${t('loadFailed')} ${errorMessage(ledger.error)}`}
+            action={<Button onClick={() => void ledger.refetch()}>{t('retry')}</Button>}
+          />
         ) : !ledger.data ? (
-          <Skeleton active title={false} paragraph={{ rows: 3 }} />
+          <div aria-busy="true">
+            <p role="status" className={styles.visuallyHidden}>
+              {t('ledger.loading')}
+            </p>
+            <Skeleton active title={false} paragraph={{ rows: 3 }} />
+          </div>
         ) : ledger.data.total === 0 ? (
           <p className={styles.empty}>{t('ledger.empty')}</p>
         ) : (
@@ -143,14 +175,30 @@ export function LoyaltyPage() {
                 pageSize={PAGE_SIZE}
                 total={Math.min(ledger.data.total, PAGE_SIZE * 10_000)}
                 showSizeChanger={false}
+                showLessItems
+                simple={narrow}
                 onChange={setPage}
               />
             )}
+            <p role="status" className={styles.visuallyHidden}>
+              {ledger.data.total > PAGE_SIZE
+                ? t('ledger.page', {
+                    page,
+                    pages: Math.ceil(Math.min(ledger.data.total, PAGE_SIZE * 10_000) / PAGE_SIZE),
+                  })
+                : ''}
+            </p>
           </>
         )}
       </Card>
     </div>
   );
+}
+
+/** Below AntD's `sm` breakpoint the pagination is the compact "1 / 3" form, so it fits at 360 px. */
+function useNarrow(): boolean {
+  const screens = Grid.useBreakpoint();
+  return screens.sm === false;
 }
 
 function usePoints() {
@@ -177,9 +225,7 @@ function Summary({ member }: { readonly member: LoyaltyMember }) {
         </h2>
         <p className={styles.tierLine}>
           {tier ? (
-            <Tag color={TIER_COLORS[tier.tier]} className={styles.tierTag}>
-              {t(`tier.${tier.tier}`)}
-            </Tag>
+            <Tag className={`${styles.tierTag} ${styles[`tier${tier.tier}`]}`}>{t(`tier.${tier.tier}`)}</Tag>
           ) : (
             <Tag className={styles.tierTag}>{t('tier.none')}</Tag>
           )}
@@ -198,7 +244,11 @@ function Summary({ member }: { readonly member: LoyaltyMember }) {
         {next && member.pointsToNextTier !== null ? (
           <div>
             <p className={styles.hint}>
-              {t('summary.toNext', { points: points(member.pointsToNextTier), tier: t(`tier.${next.tier}`) })}
+              {t('summary.toNext', {
+                count: member.pointsToNextTier,
+                points: points(member.pointsToNextTier),
+                tier: t(`tier.${next.tier}`),
+              })}
             </p>
             <Progress
               percent={progress}
@@ -220,8 +270,6 @@ function Summary({ member }: { readonly member: LoyaltyMember }) {
   );
 }
 
-const TIER_COLORS: Record<Tier['tier'], string> = { Silver: 'default', Gold: 'gold', Platinum: 'purple' };
-
 function TierList({ tiers, current }: { readonly tiers: readonly Tier[]; readonly current: Tier['tier'] | null }) {
   const { t } = useTranslation('loyalty');
   const points = usePoints();
@@ -231,8 +279,11 @@ function TierList({ tiers, current }: { readonly tiers: readonly Tier[]; readonl
       <ul className={styles.tiers}>
         {tiers.map((tier) => (
           <li key={tier.tier} className={styles.tierItem} aria-current={tier.tier === current ? 'true' : undefined}>
-            <strong>{t(`tier.${tier.tier}`)}</strong>
-            <span>{t('tiers.from', { points: points(tier.minPoints) })}</span>
+            <strong>
+              {t(`tier.${tier.tier}`)}
+              {tier.tier === current && <Tag className={styles.currentTag}>{t('tiers.current')}</Tag>}
+            </strong>
+            <span>{t('tiers.from', { count: tier.minPoints, points: points(tier.minPoints) })}</span>
             <span>
               {t('benefit.discount', { percent: tier.discountPercent })}
               {tier.lateCheckout ? ` · ${t('benefit.lateCheckout')}` : ''}

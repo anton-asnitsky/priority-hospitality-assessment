@@ -24,10 +24,11 @@
     "balance": "Points balance",
     "pending": "Pending points",
     "pendingHint": "Pending points are for stays that have not ended yet. They post on the check-out day.",
-    "toNext": "{{points}} points to {{tier}}",
     "progressLabel": "Progress to {{tier}}",
     "top": "You hold the highest tier.",
-    "benefits": "Tier benefits"
+    "benefits": "Tier benefits",
+    "toNext_one": "{{points}} point to {{tier}}",
+    "toNext_other": "{{points}} points to {{tier}}"
   },
   "tier": {
     "none": "Member",
@@ -41,13 +42,18 @@
   },
   "tiers": {
     "title": "Tiers",
-    "from": "From {{points}} points"
+    "from_one": "From {{points}} point",
+    "from_other": "From {{points}} points",
+    "current": "Your tier",
+    "loadFailed": "Could not load the tiers."
   },
   "ledger": {
     "title": "Points history",
     "empty": "No points yet. Book a stay to start earning.",
     "booking": "View booking",
-    "pending": "Posts on {{date}}"
+    "pending": "Posts on {{date}}",
+    "loading": "Loading points history",
+    "page": "Page {{page}} of {{pages}}"
   },
   "kind": {
     "Earn": "Stay booked",
@@ -58,5 +64,6 @@
   "reason": {
     "Goodwill": "Goodwill",
     "Correction": "Correction"
-  }
+  },
+  "toSearch": "Search rooms"
 }

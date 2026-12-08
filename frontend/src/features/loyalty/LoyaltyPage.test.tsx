@@ -138,7 +138,10 @@ describe('/guest/:id/loyalty', () => {
     const { user } = await openAs('guest1');
 
     await screen.findByText('Stay booked');
-    await user.click(within(screen.getByTitle('2')).getByText('2'));
+    // At the test's narrow width the pagination is the compact "1 / 3" form.
+    const next = document.querySelector<HTMLElement>('.ant-pagination-next .ant-pagination-item-link');
+    expect(next).not.toBeNull();
+    if (next) await user.click(next);
     await waitFor(() => {
       expect(pages).toContain('2');
     });
@@ -175,6 +178,48 @@ describe('/guest/:id/loyalty', () => {
     await openAs('guest1');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Loyalty points are not available');
+  });
+
+  it('offers a retry when the ledger fails and marks the current tier', async () => {
+    serveLoyalty();
+    let fail = true;
+    server.use(
+      http.get('*/api/loyalty/members/:guestId/ledger', () =>
+        fail
+          ? HttpResponse.json({ status: 500, code: 'internal_error' }, { status: 500 })
+          : HttpResponse.json({ items: [entry(1)], page: 1, pageSize: 20, total: 1 } satisfies LedgerPage),
+      ),
+    );
+    const { user } = await openAs('guest1');
+
+    expect(await screen.findByText('Your tier', { selector: '.ant-tag' })).toBeInTheDocument();
+    const alert = (await screen.findAllByRole('alert')).find((node) =>
+      node.textContent.includes('Could not load the loyalty points.'),
+    );
+    expect(alert).toBeDefined();
+    fail = false;
+    if (alert) await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Stay booked')).toBeInTheDocument();
+  });
+
+  it('says the tiers could not load', async () => {
+    serveLoyalty();
+    server.use(
+      http.get('*/api/loyalty/tiers', () =>
+        HttpResponse.json({ status: 500, code: 'internal_error' }, { status: 500 }),
+      ),
+    );
+    await openAs('guest1');
+
+    expect((await screen.findAllByText(/Could not load the tiers/)).length).toBeGreaterThan(0);
+  });
+
+  it('treats a malformed id as not found', async () => {
+    serveLoyalty();
+    await openAs('guest1', 'not-a-uuid');
+
+    expect(await screen.findByRole('heading', { name: 'No loyalty account' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Search rooms' })).toHaveAttribute('href', '/search');
   });
 
   it('links to the loyalty page from the guest page', async () => {

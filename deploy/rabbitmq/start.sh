@@ -56,7 +56,7 @@ cat > /run/rabbitmq/definitions.json <<JSON
     { "user": "notification", "vhost": "/hotel", "configure": "^notification\\\\.", "write": "^notification\\\\.", "read": "^(booking\\\\.events\$|loyalty\\\\.events\$|notification\\\\.)" },
     { "user": "pricing", "vhost": "/hotel", "configure": "^pricing\\\\.", "write": "^pricing\\\\.", "read": "^(booking\\\\.events\$|pricing\\\\.)" },
     { "user": "analytics", "vhost": "/hotel", "configure": "^analytics\\\\.", "write": "^analytics\\\\.", "read": "^(booking\\\\.events\$|analytics\\\\.)" },
-    { "user": "loyalty", "vhost": "/hotel", "configure": "^loyalty\\\\.(booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.)", "write": "^loyalty\\\\.", "read": "^(booking\\\\.events\$|loyalty\\\\.(booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.))" }
+    { "user": "loyalty", "vhost": "/hotel", "configure": "^loyalty\\\\.(booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.)", "write": "^loyalty\\\\.(events\$|booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.)", "read": "^(booking\\\\.events\$|loyalty\\\\.(booking-|guest-|requeue\$|dlx\$|dead-letter\$|delay\\\\.))" }
   ]
 }
 JSON

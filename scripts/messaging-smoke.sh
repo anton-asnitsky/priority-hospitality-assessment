@@ -51,8 +51,8 @@ curl -sS $admin "$mgmt/permissions/$vhost/pricing" \
   || fail "pricing's broker permissions are not limited to pricing.* (+ read booking.events)"
 # F-71: loyalty may write loyalty.events (its outbox) but never configure (delete) it.
 curl -sS $admin "$mgmt/permissions/$vhost/loyalty" \
-  | jq -e '(.configure | test("events") | not) and .write == "^loyalty\\." and (.read | startswith("^(booking\\.events$|loyalty\\."))' > /dev/null \
-  || fail "loyalty's broker permissions are not limited to loyalty.* (+ read booking.events)"
+  | jq -e '(.configure | test("events") | not) and (.write | startswith("^loyalty\\.(events$|")) and (.read | startswith("^(booking\\.events$|loyalty\\."))' > /dev/null \
+  || fail "loyalty's broker permissions are not limited to its own loyalty.* objects (+ read booking.events)"
 echo "ok  vhost /hotel with users admin, analytics, booking, loyalty, notification and pricing; least privilege, no management access"
 
 case "$(put "exchanges/$vhost/booking.events" '{"type":"topic","durable":true}')" in 201 | 204) ;; *) fail "cannot declare booking.events" ;; esac

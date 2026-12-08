@@ -21,5 +21,10 @@ declare const styles: {
   readonly debit: string;
   readonly empty: string;
   readonly pagination: string;
+  readonly tierSilver: string;
+  readonly tierGold: string;
+  readonly tierPlatinum: string;
+  readonly currentTag: string;
+  readonly visuallyHidden: string;
 };
 export default styles;

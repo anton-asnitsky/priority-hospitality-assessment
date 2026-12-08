@@ -288,8 +288,10 @@ jobs:
           # The three tiers are seeded once; the ledger is empty and loyalty_app may not change it.
           docker compose exec -T -e PGPASSWORD=dev-only-loyalty db \
             psql -h 127.0.0.1 -U loyalty_app -d loyalty -Atc 'SELECT count(*) FROM "TierRules"' | grep -qx 3
-          ! docker compose exec -T -e PGPASSWORD=dev-only-loyalty db \
-            psql -h 127.0.0.1 -U loyalty_app -d loyalty -v ON_ERROR_STOP=1 -Atc 'DELETE FROM "PointsLedger"' 2>/dev/null
+          # Refused for lack of privilege, not for any other reason (wrong password, missing table).
+          refused=$(docker compose exec -T -e PGPASSWORD=dev-only-loyalty db \
+            psql -h 127.0.0.1 -U loyalty_app -d loyalty -v ON_ERROR_STOP=1 -Atc 'DELETE FROM "PointsLedger"' 2>&1 || true)
+          echo "$refused" | grep -q 'permission denied for table PointsLedger'
       - name: Database logs
         if: ${{ failure() }}
         run: docker compose logs db
