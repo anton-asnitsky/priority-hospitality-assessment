@@ -95,6 +95,7 @@ See `aidlc/spaces/default/knowledge/aidlc-shared/technical-environment.md`.
 - DECIDED: The `/search` initial JS budget is **220 kB gzip** (was 150 kB). The F-20 shell measured 208 kB with the approved stack (React DOM, AntD, React Router, i18next), so the stack stays and `npm run build` enforces the new limit; CSS stays at 50 kB (Human decision, 2026-12-07)
 - DECIDED: The `/search` initial JS budget is raised again to **260 kB gzip**. The real F-21 page measures 243 kB: React Hook Form and Zod add about 26 kB to the 208 kB shell, and without them it would still be about 225 kB. The form stack stays (Human decision, 2026-12-07)
 - DECIDED: RR-20 (telemetry files and CI artifacts readable by whoever can read the folder, demo data only) and RR-21 (unauthenticated OTLP ingest into the local collector) are **accepted** (Anton, 2026-12-08, F-64 security review). Revisit when real personal data or a shared or hosted environment is involved: no file exporter or telemetry artifacts, and collector authentication per service.
+- DECIDED: RR-30 (F-70 consent to keep dietary restrictions recorded as a timestamp only: no wording version, no consent/withdrawal history) is **accepted** (Anton, decision card, 2026-12-08). Revisit before real personal data or when the consent wording changes: store the consent text version and a consent/withdrawal log.
 
 ## Proposed (not decided)
 
