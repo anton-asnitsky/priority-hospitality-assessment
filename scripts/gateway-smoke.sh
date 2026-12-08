@@ -5,6 +5,8 @@
 # Covers: liveness, the routing allow-list (internal paths are 404), the token pre-check, encoded paths, edge headers,
 # and one correlation id from the gateway to booking-api's logs. Needs curl and jq.
 set -eu
+# Windows (Git Bash): jq.exe writes CRLF unless -b, and a trailing \r breaks `read` and string comparisons.
+if command jq -b -n 1 > /dev/null 2>&1; then jq() { command jq -b "$@"; }; fi
 
 gw=${GATEWAY_URL:-http://localhost:8080}
 tmp=$(mktemp -d)

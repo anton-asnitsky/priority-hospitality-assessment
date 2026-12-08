@@ -4,6 +4,8 @@
 # Covers: static tier and headers, the hotel time zone in index.html, availability, demo login,
 # create / read / cancel a booking, and booking-api readiness. Needs curl and jq.
 set -eu
+# Windows (Git Bash): jq.exe writes CRLF unless -b, and a trailing \r breaks `read` and string comparisons.
+if command jq -b -n 1 > /dev/null 2>&1; then jq() { command jq -b "$@"; }; fi
 
 base=${SMOKE_BASE_URL:-http://localhost:3000}
 api=${SMOKE_API_URL:-http://localhost:5080}

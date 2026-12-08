@@ -6,6 +6,8 @@
 # a price quote through the gateway and a booking e-mail in Mailpit. Needs kubectl, curl and jq;
 # MAILPIT_URL must reach a `kubectl port-forward` of svc/mailpit.
 set -eu
+# Windows (Git Bash): jq.exe writes CRLF unless -b, and a trailing \r breaks `read` and string comparisons.
+if command jq -b -n 1 > /dev/null 2>&1; then jq() { command jq -b "$@"; }; fi
 
 export KUBECONFIG=${KUBECONFIG:-deploy/k8s/.local/kubeconfig}
 gw=${GATEWAY_URL:-http://localhost:8080}
