@@ -38,7 +38,7 @@ put() {
   curl -sS -o /dev/null -w '%{http_code}' $admin -X PUT -H 'Content-Type: application/json' --data "$2" "$mgmt/$1"
 }
 
-curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","booking","notification","pricing"]' > /dev/null || fail "unexpected broker users"
+curl -sS $admin "$mgmt/users" | jq -e '[.[].name] | sort == ["admin","analytics","booking","notification","pricing"]' > /dev/null || fail "unexpected broker users"
 for user in booking notification pricing; do
   [ "$(curl -sS -o /dev/null -w '%{http_code}' --netrc-file "$tmp/$user.netrc" "$mgmt/whoami")" = 401 ] \
     || fail "the $user user can use the management API"
