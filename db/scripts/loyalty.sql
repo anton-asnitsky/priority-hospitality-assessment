@@ -41,7 +41,7 @@ BEGIN
         "UpdatedAt" timestamp with time zone NOT NULL,
         "ErasedAt" timestamp with time zone,
         CONSTRAINT "PK_Members" PRIMARY KEY ("GuestId"),
-        CONSTRAINT "CK_Members_Erased" CHECK ("ErasedAt" IS NULL OR ("Tier" IS NULL AND "NextPostingOn" IS NULL)),
+        CONSTRAINT "CK_Members_Erased" CHECK ("ErasedAt" IS NULL OR ("Tier" IS NULL AND "PendingPoints" = 0 AND "NextPostingOn" IS NULL)),
         CONSTRAINT "CK_Members_PendingPoints" CHECK ("PendingPoints" >= 0),
         CONSTRAINT "CK_Members_StreamVersion" CHECK ("StreamVersion" >= 0),
         CONSTRAINT "CK_Members_Tier" CHECK ("Tier" IS NULL OR "Tier" IN ('Silver', 'Gold', 'Platinum'))

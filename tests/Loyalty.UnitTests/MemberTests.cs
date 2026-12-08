@@ -80,6 +80,7 @@ public class MemberTests
 
         member.Erased.ShouldBeTrue();
         member.Tier.ShouldBeNull();
+        member.PendingPoints.ShouldBe(0);
         member.NextPostingOn.ShouldBeNull();
         Should.Throw<InvalidOperationException>(() => member.Update(new Balances(0, 0, null), Tiers.Defaults, Samples.At));
     }

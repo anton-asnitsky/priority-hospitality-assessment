@@ -64,7 +64,7 @@ namespace Loyalty.Api.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Members", x => x.GuestId);
-                    table.CheckConstraint("CK_Members_Erased", "\"ErasedAt\" IS NULL OR (\"Tier\" IS NULL AND \"NextPostingOn\" IS NULL)");
+                    table.CheckConstraint("CK_Members_Erased", "\"ErasedAt\" IS NULL OR (\"Tier\" IS NULL AND \"PendingPoints\" = 0 AND \"NextPostingOn\" IS NULL)");
                     table.CheckConstraint("CK_Members_PendingPoints", "\"PendingPoints\" >= 0");
                     table.CheckConstraint("CK_Members_StreamVersion", "\"StreamVersion\" >= 0");
                     table.CheckConstraint("CK_Members_Tier", "\"Tier\" IS NULL OR \"Tier\" IN ('Silver', 'Gold', 'Platinum')");

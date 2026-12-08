@@ -173,7 +173,7 @@ namespace Loyalty.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Members", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Members_Erased", "\"ErasedAt\" IS NULL OR (\"Tier\" IS NULL AND \"NextPostingOn\" IS NULL)");
+                            t.HasCheckConstraint("CK_Members_Erased", "\"ErasedAt\" IS NULL OR (\"Tier\" IS NULL AND \"PendingPoints\" = 0 AND \"NextPostingOn\" IS NULL)");
 
                             t.HasCheckConstraint("CK_Members_PendingPoints", "\"PendingPoints\" >= 0");
 

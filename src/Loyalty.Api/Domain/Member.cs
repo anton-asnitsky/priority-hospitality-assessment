@@ -9,8 +9,9 @@ public sealed record Balances(int Posted, int Pending, DateOnly? NextPostingOn)
     public static Balances Compute(IEnumerable<BookingAccrual> accruals, int manualPoints, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(accruals);
-        var posted = manualPoints;
-        var pending = 0;
+        // Summed as long: one booking may earn up to 100,000,000 points.
+        long posted = manualPoints;
+        long pending = 0;
         DateOnly? next = null;
         foreach (var accrual in accruals.Where(a => a.Points > 0))
         {
@@ -25,8 +26,10 @@ public sealed record Balances(int Posted, int Pending, DateOnly? NextPostingOn)
             }
         }
 
-        return new Balances(posted, pending, next);
+        return new Balances(Clamp(posted), Clamp(pending), next);
     }
+
+    private static int Clamp(long points) => (int)Math.Clamp(points, int.MinValue, int.MaxValue);
 }
 
 /// <summary>A tier change to publish as <c>LoyaltyTierChanged</c>.</summary>
@@ -109,6 +112,7 @@ public sealed class Member
 
         ErasedAt = erasedAt;
         Tier = null;
+        PendingPoints = 0;
         NextPostingOn = null;
         UpdatedAt = erasedAt;
         return true;

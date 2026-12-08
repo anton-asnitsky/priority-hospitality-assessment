@@ -50,7 +50,7 @@ public sealed class LoyaltyDbContext(DbContextOptions<LoyaltyDbContext> options)
                 table.HasCheckConstraint("CK_Members_PendingPoints", "\"PendingPoints\" >= 0");
                 table.HasCheckConstraint("CK_Members_StreamVersion", "\"StreamVersion\" >= 0");
                 // ADR 0015: an erased member holds no tier and nothing pending.
-                table.HasCheckConstraint("CK_Members_Erased", "\"ErasedAt\" IS NULL OR (\"Tier\" IS NULL AND \"NextPostingOn\" IS NULL)");
+                table.HasCheckConstraint("CK_Members_Erased", "\"ErasedAt\" IS NULL OR (\"Tier\" IS NULL AND \"PendingPoints\" = 0 AND \"NextPostingOn\" IS NULL)");
             });
             entity.HasKey(m => m.GuestId);
             entity.Property(m => m.GuestId).ValueGeneratedNever();
