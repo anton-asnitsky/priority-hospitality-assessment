@@ -19,6 +19,10 @@ public static class AuthSetup
     public const string TokenRateLimitPolicy = "auth-token";
     public const string AvailabilitySearchRateLimitPolicy = "availability-search";
     public const string GuestExportRateLimitPolicy = "guest-export";
+    public const string GuestPreferencesRateLimitPolicy = "guest-preferences";
+
+    /// <summary>F-70: reads and saves of preferences (special-category data) per user per minute.</summary>
+    public const int GuestPreferencesPermitLimit = 60;
 
     /// <summary>The partition a request was counted in, kept so a rejection logs the same client.</summary>
     internal const string PartitionItem = "rate-limit-partition";
@@ -178,6 +182,19 @@ public static class AuthSetup
                 {
                     PermitLimit = limits.PermitLimit,
                     Window = TimeSpan.FromSeconds(limits.WindowSeconds),
+                    QueueLimit = 0,
+                });
+            });
+            // F-70: per user, so Staff cannot sweep dietary data quickly (security review).
+            limiter.AddPolicy(GuestPreferencesRateLimitPolicy, context =>
+            {
+                var userId = context.RequestServices.GetRequiredService<ICurrentUser>().UserId;
+                var key = userId is { } id ? $"user:{id}" : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+                context.Items[PartitionItem] = key;
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = GuestPreferencesPermitLimit,
+                    Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                 });
             });

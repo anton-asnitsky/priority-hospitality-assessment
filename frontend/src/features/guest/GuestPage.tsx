@@ -77,7 +77,18 @@ export function GuestPage() {
     <header className={styles.header}>
       <h1 className={styles.title}>{ownName ? t('titleOwn', { username: ownName }) : t('titleStaff')}</h1>
       <p className={styles.subtitle}>{ownName ? t('subtitle') : t('subtitleStaff', { id })}</p>
-      {session && <Link to={`/guest/${id}/loyalty`}>{t('loyaltyLink')}</Link>}
+      {/* F-70: the owner edits, Staff and Admins read; not kept offline, so online only. */}
+      {session && online && (
+        <Link to={`/guest/${id}/preferences`} className={styles.headerLink}>
+          {t('link', { ns: 'preferences' })}
+        </Link>
+      )}
+      {/* F-71: points and tier, served by loyalty-api (full mode). */}
+      {session && online && (
+        <Link to={`/guest/${id}/loyalty`} className={styles.headerLink}>
+          {t('loyaltyLink')}
+        </Link>
+      )}
       <LiveStatus />
       <SavedAt updatedAt={query.dataUpdatedAt} />
       <p aria-live="polite" className={styles.notice}>

@@ -55,6 +55,10 @@ describe('isSaveable', () => {
     expect(isSaveable(['availability', '2099-01-10', '2099-01-13', ''], {}, owner)).toBe(false);
     expect(isSaveable(['booking'], demoBooking(bookingId(1)), owner)).toBe(false);
     expect(isSaveable(['booking', bookingId(1)], null, owner)).toBe(false);
+    // F-70: dietary restrictions are special-category data (T-20) and never stored on the device.
+    expect(
+      isSaveable(['guest', GUEST1_ID, 'preferences'], { guestId: GUEST1_ID, dietaryRestrictions: [] }, owner),
+    ).toBe(false);
   });
 });
 

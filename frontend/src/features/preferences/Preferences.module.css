@@ -1,0 +1,118 @@
+/* F-70: mobile-first (R-23); logical properties so RTL (F-60) is configuration only. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 48rem;
+}
+
+.back {
+  color: var(--ant-color-primary);
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  align-self: flex-start;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.problemTitle {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.intro {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.legend {
+  margin-block-end: 4px;
+  padding: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-weight: 500;
+}
+
+/* Wraps on narrow screens; each option keeps a 44px touch target. */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.options :global(.ant-radio-button-wrapper),
+.options :global(.ant-checkbox-wrapper) {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.error {
+  margin: 0;
+  color: var(--ant-color-error);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.status {
+  margin: 0;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.details dt {
+  color: var(--ant-color-text-secondary);
+}
+
+.details dd {
+  margin: 0;
+}

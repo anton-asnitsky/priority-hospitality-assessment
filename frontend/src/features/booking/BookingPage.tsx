@@ -13,6 +13,8 @@ import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useBookingChanged } from '../../realtime/context.ts';
 import { LiveStatus } from '../../realtime/LiveStatus.tsx';
 import { useViewer } from '../../pwa/context.ts';
+import { useAuth } from '../auth/session.ts';
+import { GuestPreferencesCard } from '../preferences/GuestPreferencesCard.tsx';
 import { useOnline } from '../../pwa/online.ts';
 import { ChangesUnavailable, OfflineUnavailable, SavedAt } from '../../pwa/OfflineNotes.tsx';
 import styles from './BookingPage.module.css';
@@ -40,6 +42,7 @@ export function BookingPage() {
   const [notice, setNotice] = useState('');
   const { t } = useTranslation('booking');
   const online = useOnline();
+  const { session } = useAuth();
   const ownChangeAt = useRef(0);
   const markOwnChange = () => {
     ownChangeAt.current = Date.now();
@@ -143,6 +146,11 @@ export function BookingPage() {
           )}
         </dl>
       </section>
+
+      {/* F-70: the guest's preferences for Staff and Admins; never kept offline (T-20). */}
+      {online && (session?.role === 'Staff' || session?.role === 'Admin') && (
+        <GuestPreferencesCard guestId={booking.guestId} />
+      )}
 
       {modifiable && !online ? (
         <ChangesUnavailable />

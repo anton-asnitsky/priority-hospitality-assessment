@@ -46,6 +46,12 @@ public class GrantMatrixTests(PostgresFixture database)
         { "ErasedGuests", "INSERT", true },
         { "ErasedGuests", "UPDATE", false },
         { "ErasedGuests", "DELETE", false },
+        // F-70: a guest replaces or clears their preferences; erasure deletes them (ADR 0015).
+        { "GuestPreferences", "SELECT", true },
+        { "GuestPreferences", "INSERT", true },
+        { "GuestPreferences", "UPDATE", true },
+        { "GuestPreferences", "DELETE", true },
+        { "GuestPreferences", "TRUNCATE", false },
         { "__EFMigrationsHistory", "SELECT", false },
     };
 

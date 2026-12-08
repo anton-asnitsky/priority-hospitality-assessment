@@ -83,6 +83,7 @@ describe('routing and session', () => {
       'search',
       'booking/:id',
       'guest/:id',
+      'guest/:id/preferences',
       'guest/:id/loyalty',
       'analytics',
       'me',

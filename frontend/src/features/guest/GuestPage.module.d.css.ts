@@ -12,5 +12,6 @@ declare const styles: {
   readonly empty: string;
   readonly emptyTab: string;
   readonly more: string;
+  readonly headerLink: string;
 };
 export default styles;

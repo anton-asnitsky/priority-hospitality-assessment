@@ -1,0 +1,65 @@
+{
+  "link": "Stay preferences",
+  "titleOwn": "Stay preferences",
+  "titleStaff": "Guest preferences",
+  "intro": "Tell us how you like to stay. Staff see these preferences on your bookings, and search starts with your preferred room type.",
+  "introStaff": "Only the guest can change these preferences.",
+  "back": "Back to bookings",
+  "loading": "Loading preferences...",
+  "loadFailed": "We could not load the preferences.",
+  "retry": "Retry",
+  "none": "No preferences saved.",
+  "noPreference": "No preference",
+  "fields": {
+    "roomType": "Room type",
+    "floor": "Floor",
+    "bedType": "Bed",
+    "dietary": "Dietary restrictions",
+    "updated": "Last updated"
+  },
+  "floors": {
+    "Low": "Low floor",
+    "Middle": "Middle floor",
+    "High": "High floor"
+  },
+  "beds": {
+    "King": "King bed",
+    "Queen": "Queen bed",
+    "Twin": "Twin beds"
+  },
+  "dietaryCodes": {
+    "Vegetarian": "Vegetarian",
+    "Vegan": "Vegan",
+    "GlutenFree": "Gluten-free",
+    "LactoseFree": "Lactose-free",
+    "NutAllergy": "Nut allergy",
+    "ShellfishAllergy": "Shellfish allergy",
+    "Halal": "Halal",
+    "Kosher": "Kosher"
+  },
+  "other": "Other",
+  "form": {
+    "roomLegend": "Your room",
+    "dietaryLegend": "Dietary restrictions (optional)",
+    "dietaryHint": "Choose from the list. Health and religious details are sensitive, so we keep them only with your consent and use them only to prepare your stays.",
+    "consent": "I agree that the hotel keeps my dietary restrictions to prepare my stays. I can remove them at any time.",
+    "consentRequired": "Tick the box to let us keep your dietary restrictions, or clear them.",
+    "save": "Save preferences",
+    "saving": "Saving...",
+    "saved": "Your preferences are saved.",
+    "saveFailed": "We could not save your preferences."
+  },
+  "summary": {
+    "heading": "Guest preferences"
+  },
+  "prefilled": "Showing your preferred room type. Clear the room filter to see every room.",
+  "notFound": {
+    "title": "Guest not found",
+    "body": "There is no guest with this id."
+  },
+  "forbidden": {
+    "title": "You can't view these preferences",
+    "body": "Only the guest, and staff while the guest has a current or recent stay, can see them."
+  },
+  "guestId": "Guest id:"
+}

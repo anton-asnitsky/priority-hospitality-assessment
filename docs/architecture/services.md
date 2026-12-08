@@ -417,6 +417,8 @@ service is not running. The SPA's page is `/guest/:id/loyalty`, linked from the 
 | Module | Data | API | Events |
 |--------|------|-----|--------|
 | Preferences | `GuestPreferences` (1:1 with `Guests`) | `GET/PUT /api/guests/{id}/preferences` (owner or staff) | none - no other service needs them (YAGNI); included in GDPR export/erasure |
+
+*F-70 as built:* folders `Preferences` in Booking.Domain / Application / Infrastructure / Api; the guest writes their own (PUT replaces all, saving nothing deletes the row), Staff read only for a guest with a booking that is not cancelled and checks out at most 30 days before today, Admins read; codes only (room type, floor Low/Middle/High, bed King/Queen/Twin, 8 dietary codes), dietary data only with consent; shown to Staff on `/booking/:id` and pre-filling the `/search` room filter (preferred room type, when the visit starts without filters). `BedType` and `Floor` are guest wishes shown to Staff: rooms have no bed or floor attribute to match yet.
 | Multi-property | `Hotels`; `HotelId` (default 1) on `Rooms`, `Bookings` | `GET /api/hotels`; optional `hotelId` query/body field on existing endpoints, default `1` | `hotelId` is in every booking event **from v1**, so consumers need no new version in M7 |
 
 ### 6.7 Gateway (B-02, M5)

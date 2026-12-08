@@ -98,3 +98,11 @@ a.item:hover {
 .more p {
   margin: 0;
 }
+
+/* F-70: link to the guest's preferences; a 44px touch target. */
+.headerLink {
+  color: var(--ant-color-primary);
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
