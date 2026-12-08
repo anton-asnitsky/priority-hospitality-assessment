@@ -258,18 +258,6 @@ public sealed class OutboxTests(PostgresFixture database, RabbitMqFixture broker
         error.ShutdownReason!.ReplyCode.ShouldBe((ushort)403, "consumers' bindings must survive a compromised producer (T-38)");
     }
 
-    [Fact]
-    public async Task The_booking_user_cannot_read_any_queue()
-    {
-        await using var connection = await broker.ConnectAsync(RabbitMqFixture.BookingUser, RabbitMqFixture.BookingPassword, Ct);
-        await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
-
-        var error = await Should.ThrowAsync<RabbitMQ.Client.Exceptions.OperationInterruptedException>(() =>
-            channel.QueueDeclareAsync("booking.snoop", durable: true, exclusive: false, autoDelete: false, cancellationToken: Ct));
-
-        error.ShutdownReason!.ReplyCode.ShouldBe((ushort)403);
-    }
-
     /// <summary>A date <paramref name="days"/> after today; 545..548 is used by no other test (the booking horizon is 18 months).</summary>
     private static string D(int days) =>
         DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

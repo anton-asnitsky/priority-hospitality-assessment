@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { i18n } from '../../i18n/index.ts';
 import { cspNonce } from '../../shared/lib/cspNonce.ts';
+import { RealtimeProvider } from '../../realtime/RealtimeProvider.tsx';
 import { theme } from '../theme.ts';
 import { antdLocale } from './antdLocale.ts';
 import { AuthProvider } from './AuthProvider.tsx';
@@ -27,8 +28,10 @@ export function AppProviders({ client, children }: { readonly client: QueryClien
       >
         <QueryClientProvider client={client}>
           <AuthProvider>
-            <GlobalErrorNotifier />
-            {children}
+            <RealtimeProvider>
+              <GlobalErrorNotifier />
+              {children}
+            </RealtimeProvider>
           </AuthProvider>
         </QueryClientProvider>
       </ConfigProvider>

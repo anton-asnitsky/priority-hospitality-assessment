@@ -44,7 +44,7 @@ The rules below are for HTTP.
 | M5 | F-54 | `GET /api/bookings/{id}/history` | Booking | Replayed event stream of one booking (owner/staff) |
 | M6 | F-61 | `GET /api/rooms/availability?...&roomType&minPrice&maxPrice` | Booking | New optional query params (done: `roomType` repeatable, inclusive bounds on `nightlyRate`) |
 | M6 | F-62 | `GET /api/guests/{id}/export`, `DELETE /api/guests/{id}` | Booking (+ `GET /api/loyalty/members/{id}/export` in M7) | Export JSON; erase = anonymise PII, keep bookings/audit, publish `GuestErased` |
-| M6 | F-66 | SignalR hub `/hubs/bookings` (message `BookingStatusChanged`) | Booking | JWT via `access_token` query string on WebSocket upgrade |
+| M6 | F-66 | SignalR hub `/hubs/bookings` (message `BookingStatusChanged`) | Booking | Done: any signed-in role, WebSockets only; JWT via `access_token` query string on the hub path only; server-to-client `BookingStatusChanged { bookingId, status, version }` (no client methods); group from the token (`guest:{id}`, `staff:{hotelId}`, `staff:all`); max 5 connections per user (429); closed when the token expires |
 | M6 | F-68 | `GET /api/analytics/occupancy`, `/api/analytics/bookings/trend`, `/api/analytics/revenue` | Analytics | Staff/Admin |
 | M7 | F-70 | `GET/PUT /api/guests/{id}/preferences` | Booking | Owner or staff |
 | M7 | F-71 | `GET /api/loyalty/members/{guestId}`, `/ledger` | Loyalty | Owner or staff |

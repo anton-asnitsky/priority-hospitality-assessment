@@ -4,6 +4,7 @@ declare const styles: {
   readonly title: string;
   readonly problemTitle: string;
   readonly subtitle: string;
+  readonly notice: string;
   readonly list: string;
   readonly item: string;
   readonly itemHead: string;

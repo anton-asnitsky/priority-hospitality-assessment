@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Booking.IntegrationTests" />
+    <InternalsVisibleTo Include="Booking.UnitTests" />
   </ItemGroup>
 </Project>

@@ -29,6 +29,10 @@
   overflow-wrap: anywhere;
 }
 
+.notice {
+  margin: 0;
+}
+
 .list {
   display: flex;
   flex-direction: column;

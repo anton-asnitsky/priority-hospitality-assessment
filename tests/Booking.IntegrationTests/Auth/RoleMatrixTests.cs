@@ -119,6 +119,9 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
             ["GET /api/guests/{id}/export"] = AuthPolicies.GuestOrAbove,
             ["DELETE /api/guests/{id}"] = AuthPolicies.GuestOrAbove,
             ["GET /api/audit-log"] = AuthPolicies.AdminOnly,
+            // F-66: the SignalR hub (negotiate + WebSocket); groups come from the token (ADR 0014 section 5).
+            ["* /hubs/bookings/negotiate"] = AuthPolicies.GuestOrAbove,
+            ["* /hubs/bookings"] = AuthPolicies.GuestOrAbove,
             // F-52: service-to-service (ADR 0014 section 6); never routed by the gateway.
             ["POST /internal/auth/token"] = Anonymous,
             ["GET /internal/guests/{id}/contact"] = "Internal.GuestsContact",

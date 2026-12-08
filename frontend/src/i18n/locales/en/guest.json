@@ -49,5 +49,9 @@
     "confirm": "Erase my data",
     "keep": "Keep my data",
     "activeBookings": "Cancel your current and upcoming bookings first, then erase your data."
+  },
+  "live": {
+    "updated": "The booking for room {{number}} was updated elsewhere. The list shows the latest details.",
+    "cancelled": "The booking for room {{number}} was cancelled elsewhere."
   }
 }
