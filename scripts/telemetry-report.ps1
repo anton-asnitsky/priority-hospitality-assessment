@@ -93,7 +93,10 @@ foreach ($batch in (Read-Lines 'metrics.jsonl')) {
                 $kind = if ($m.PSObject.Properties['sum']) { 'sum' } elseif ($m.PSObject.Properties['gauge']) { 'gauge' } else { continue }
                 foreach ($dp in $m.$kind.dataPoints) {
                     $labels = if ($dp.PSObject.Properties['attributes'] -and $dp.attributes) { ($dp.attributes | ForEach-Object { "$($_.key)=$(Get-Attr @($_) $_.key)" }) -join ',' } else { '' }
-                    $value = if ($dp.PSObject.Properties['asInt']) { [double]$dp.asInt } else { [double]$dp.asDouble }
+                    # Prometheus staleness markers carry only flags, no value: skip them.
+                    if ($dp.PSObject.Properties['asInt']) { $value = [double]$dp.asInt }
+                    elseif ($dp.PSObject.Properties['asDouble']) { $value = [double]$dp.asDouble }
+                    else { continue }
                     $key = "$svc|$($m.name)|$labels"
                     if ($kind -eq 'sum') { $lastSum[$key] = $value } else { $lastGauge[$key] = $value }
                 }
