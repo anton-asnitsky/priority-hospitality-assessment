@@ -21,7 +21,7 @@ from [`requirements.md`](../assignment/requirements.md).
 | E3 Documentation & submission | Everything a reviewer needs | M3 |
 | E4 Platform & quality | DevOps, security and test bonuses | M4 (F-47 in M6) |
 | E5 Distributed architecture | Gateway, cache, notification & pricing services, messaging, event sourcing, CQRS | M5 |
-| E6 Experience & compliance | RTL, filters, GDPR, perf, monitoring, real-time, PWA, analytics | M6 |
+| E6 Experience & compliance | RTL, filters, GDPR, perf, monitoring, real-time, PWA, analytics | M6 (F-65 in M7) |
 | E7 Guest & business extensions | Preferences, loyalty, multi-property | M7 |
 
 ## Feature summary
@@ -214,7 +214,7 @@ scope). Headline criteria:
 - **F-53** Pricing service owns the rate: `GET /api/prices/quote?roomType&checkin&checkout` returns a per-night breakdown; default $100/night (A-02), opt-in rules for season and occupancy (e.g. +20 % above 80 % occupancy); Booking calls it directly on the internal network (Kiota C# client, D-15) with a timeout + fallback to the static $100 rate flagged `PriceSource = Fallback` and metered (D-05); the gateway exposes `/api/prices/*` to the SPA.
 - **F-54** Booking changes stored as domain events (`BookingCreated`, `BookingDatesChanged`, `BookingCancelled`) in an append-only event store table; AuditLog is a projection of the stream; a booking's history can be replayed.
 - **F-55** Commands go through the write model (EF Core aggregates); queries (availability, guest history, analytics) read from denormalised read models updated by projections; explicit command/query handlers, no MediatR (D-02, [ADR 0003](../architecture/adr/0003-clean-architecture-in-services.md)).
-- **F-65** 3-5 minute walkthrough video linked from README.
+- **F-65** (M7, last task) 3-5 minute walkthrough video linked from README.
 - **F-66** SignalR hub pushes booking status changes; `/booking/:id` and `/guest/:id` update live without refresh; reconnect handled; authorised per guest.
 - **F-67** Installable PWA (manifest, service worker); app shell and last-viewed bookings available offline; clear offline banner; mutations disabled offline.
 - **F-68** Staff/Admin dashboard: occupancy % per day, bookings and cancellations over time, revenue by room type; date-range filter; data from the analytics-api read side (separate container, D-10), fed by booking events. DoD adds option B chart values + NetworkPolicy rules (F-47).
