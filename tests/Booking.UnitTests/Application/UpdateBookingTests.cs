@@ -119,6 +119,19 @@ public class UpdateBookingTests
         unknown.Error.ShouldBe(BookingErrors.BookingNotFound);
     }
 
+    [Fact]
+    public async Task F72_a_booking_cannot_move_to_a_room_of_another_hotel()
+    {
+        var (store, booking) = StoreWithBooking();
+
+        var result = await UpdateAsync(store, Guest(Guest1), new UpdateBooking(booking.Id, 16, new(2027, 1, 10), new(2027, 1, 13)));
+
+        result.Error.ShouldBe(BookingErrors.RoomNotFound);
+        booking.RoomId.ShouldBe(6);
+        booking.HotelId.ShouldBe(1);
+        store.Saves.ShouldBe(0);
+    }
+
     private static (FakeBookingStore Store, BookingEntity Booking) StoreWithBooking()
     {
         var store = new FakeBookingStore(Guest1, Guest2);

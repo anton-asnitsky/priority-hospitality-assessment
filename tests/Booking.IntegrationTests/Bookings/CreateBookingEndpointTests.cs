@@ -103,7 +103,7 @@ public sealed class CreateBookingEndpointTests(PostgresFixture database) : IDisp
         using var client = await _factory.CreateClientAsAsync("guest1");
         var forgedId = Guid.CreateVersion7();
 
-        using var response = await PostAsync(client, new { roomId = 2, checkIn = D(390), checkOut = D(392), id = forgedId, status = "CheckedOut", totalAmount = 1, hotelId = 99 });
+        using var response = await PostAsync(client, new { roomId = 2, checkIn = D(390), checkOut = D(392), id = forgedId, status = "CheckedOut", totalAmount = 1 });
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var booking = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
@@ -197,6 +197,55 @@ public sealed class CreateBookingEndpointTests(PostgresFixture database) : IDisp
         problem.GetProperty("errorCodes").GetProperty("guestId")[0].GetString().ShouldBe("required");
         await ShouldBeProblemAsync(unknownGuest, HttpStatusCode.NotFound, "guest_not_found");
     }
+
+    [Fact]
+    public async Task F72_a_room_of_the_named_hotel_is_booked_there_and_listed_with_its_hotel()
+    {
+        using var client = await _factory.CreateClientAsAsync("guest1");
+
+        using var response = await PostAsync(client, new { roomId = 13, hotelId = 2, checkIn = D(330), checkOut = D(332) });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var booking = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        booking.GetProperty("hotelId").GetInt32().ShouldBe(2);
+        booking.GetProperty("roomNumber").GetString().ShouldBe("101");
+        var id = booking.GetProperty("id").GetGuid();
+        await using var context = database.CreateAppContext();
+        (await context.Bookings.AsNoTracking().SingleAsync(b => b.Id == id, Ct)).HotelId.ShouldBe(2);
+
+        var path = $"/api/guests/{SeedData.DemoGuest1Id}/bookings?pageSize=100";
+        var all = await client.GetFromJsonAsync<JsonElement>(new Uri(path, UriKind.Relative), Ct);
+        var grandOnly = await client.GetFromJsonAsync<JsonElement>(new Uri(path + "&hotelId=1", UriKind.Relative), Ct);
+        all.GetProperty("items").EnumerateArray().Single(b => b.GetProperty("id").GetGuid() == id).GetProperty("hotelId").GetInt32().ShouldBe(2);
+        grandOnly.GetProperty("items").EnumerateArray().ShouldAllBe(b => b.GetProperty("hotelId").GetInt32() == 1);
+    }
+
+    [Fact]
+    public async Task F72_a_room_of_another_hotel_is_not_found_and_an_unknown_hotel_is_a_field_error()
+    {
+        using var client = await _factory.CreateClientAsAsync("guest1");
+
+        // No hotelId is the Grand Hotel, and room 13 is the Red Sea Resort's.
+        using var otherHotel = await PostAsync(client, new { roomId = 13, checkIn = D(340), checkOut = D(341) });
+        using var unknown = await PostAsync(client, new { roomId = 1, hotelId = 7, checkIn = D(340), checkOut = D(341) });
+
+        await ShouldBeProblemAsync(otherHotel, HttpStatusCode.NotFound, "room_not_found");
+        var problem = await ShouldBeProblemAsync(unknown, HttpStatusCode.BadRequest, "validation_failed");
+        problem.GetProperty("errorCodes").GetProperty("hotelId")[0].GetString().ShouldBe("unknown_hotel");
+    }
+
+    [Fact]
+    public async Task F72_the_database_refuses_a_booking_whose_hotel_is_not_its_rooms()
+    {
+        await using var context = database.CreateWriterContext();
+        var stay = Booking.Domain.Bookings.StayPeriod.Create(DateOnly.Parse(D(350), System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(D(351), System.Globalization.CultureInfo.InvariantCulture)).Value;
+        context.Add(Booking.Domain.Bookings.Booking.Create(SeedData.DemoGuest1Id, 13, stay, 100m, DateTimeOffset.UtcNow, hotelId: 1));
+
+        var error = await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
+
+        error.InnerException.ShouldBeOfType<Npgsql.PostgresException>().ConstraintName.ShouldBe("FK_Bookings_Rooms_RoomId_HotelId");
+    }
+
 
     /// <summary>A date <paramref name="days"/> after today, inside the 18-month booking horizon.</summary>
     private static string D(int days) =>

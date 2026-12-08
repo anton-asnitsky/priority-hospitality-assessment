@@ -18,7 +18,8 @@ public sealed record BookingDto(
     decimal TotalAmount,
     string Currency,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    int HotelId = Room.DefaultHotelId)
 {
     /// <summary>Bookings are priced in US dollars (A-02); the Pricing service keeps USD from M5.</summary>
     public const string DefaultCurrency = "USD";
@@ -40,7 +41,8 @@ public sealed record BookingDto(
             booking.TotalAmount,
             currency,
             booking.CreatedAt,
-            booking.UpdatedAt);
+            booking.UpdatedAt,
+            booking.HotelId);
     }
 }
 

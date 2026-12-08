@@ -1,4 +1,5 @@
 using Booking.Domain.Guests;
+using Booking.Domain.Hotels;
 using Booking.Domain.Rooms;
 
 namespace Booking.Infrastructure.Persistence;
@@ -15,7 +16,23 @@ public static class SeedData
     /// <summary>Guest id of demo user <c>guest2</c>.</summary>
     public static readonly Guid DemoGuest2Id = Guid.Parse("0193f1c2-9a7b-7c3d-8e5f-6a7b8c9d0e1f");
 
-    /// <summary>The Grand Hotel: 4 Standard (1st floor), 4 Deluxe (2nd), 4 Suite (3rd).</summary>
+    /// <summary>The second demo hotel (F-72).</summary>
+    public const int RedSeaResortId = 2;
+
+    /// <summary>
+    /// F-72: the hotels of the group. Both are in Israel's zone, the zone Analytics and Loyalty use for hotel days
+    /// (RR-40). A hotel in another zone needs those services to read the zone per hotel first.
+    /// </summary>
+    public static IReadOnlyList<Hotel> Hotels { get; } =
+    [
+        new(Hotel.DefaultId, "Grand Hotel", "Tel Aviv", "Asia/Jerusalem"),
+        new(RedSeaResortId, "Red Sea Resort", "Eilat", "Asia/Jerusalem"),
+    ];
+
+    /// <summary>
+    /// The Grand Hotel: 4 Standard (1st floor), 4 Deluxe (2nd), 4 Suite (3rd). F-72: the Red Sea Resort (ids 13-20):
+    /// 3 Standard, 3 Deluxe, 2 Suite, reusing the Grand Hotel's numbers since numbers are unique per hotel only.
+    /// </summary>
     public static IReadOnlyList<Room> Rooms { get; } =
     [
         new(1, "101", RoomType.Standard),
@@ -30,6 +47,14 @@ public static class SeedData
         new(10, "302", RoomType.Suite),
         new(11, "303", RoomType.Suite),
         new(12, "304", RoomType.Suite),
+        new(13, "101", RoomType.Standard, hotelId: RedSeaResortId),
+        new(14, "102", RoomType.Standard, hotelId: RedSeaResortId),
+        new(15, "103", RoomType.Standard, hotelId: RedSeaResortId),
+        new(16, "201", RoomType.Deluxe, hotelId: RedSeaResortId),
+        new(17, "202", RoomType.Deluxe, hotelId: RedSeaResortId),
+        new(18, "203", RoomType.Deluxe, hotelId: RedSeaResortId),
+        new(19, "301", RoomType.Suite, hotelId: RedSeaResortId),
+        new(20, "302", RoomType.Suite, hotelId: RedSeaResortId),
     ];
 
     /// <summary>Fictional demo guests (reserved <c>.example</c> domain and 555-01xx numbers).</summary>

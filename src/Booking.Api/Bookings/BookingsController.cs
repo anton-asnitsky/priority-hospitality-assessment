@@ -3,6 +3,7 @@ using Booking.Api.Errors;
 using Booking.Application.Abstractions;
 using Booking.Application.Bookings;
 using Booking.Application.Validation;
+using Booking.Domain.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -59,7 +60,8 @@ public sealed class BookingsController : ControllerBase
             return this.Problem(new ValidationError(missing));
         }
 
-        var command = new CreateBooking(request.RoomId!.Value, request.CheckIn!.Value, request.CheckOut!.Value, request.GuestId, key);
+        var command = new CreateBooking(
+            request.RoomId!.Value, request.CheckIn!.Value, request.CheckOut!.Value, request.GuestId, key, request.HotelId ?? Room.DefaultHotelId);
         var result = await createBooking.HandleAsync(command, cancellationToken);
         return result.IsSuccess
             ? Created($"/api/bookings/{result.Value.Id}", result.Value)
@@ -145,7 +147,8 @@ public sealed class BookingsController : ControllerBase
 }
 
 /// <summary>OpenAPI <c>CreateBookingRequest</c>; nullable so a missing field is a 400, not a default value.</summary>
-public sealed record CreateBookingRequest(int? RoomId, DateOnly? CheckIn, DateOnly? CheckOut, Guid? GuestId);
+/// <remarks>F-72: <c>hotelId</c> is optional, the Grand Hotel when absent; the room must be one of the hotel's.</remarks>
+public sealed record CreateBookingRequest(int? RoomId, DateOnly? CheckIn, DateOnly? CheckOut, Guid? GuestId, int? HotelId = null);
 
 /// <summary>OpenAPI <c>UpdateBookingRequest</c>: the whole stay; the guest cannot be changed.</summary>
 public sealed record UpdateBookingRequest(int? RoomId, DateOnly? CheckIn, DateOnly? CheckOut);

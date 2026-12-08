@@ -13,9 +13,11 @@
  *   covers the nights `[checkIn, checkOut)` - the checkout day is free for the next guest (A-04).
  * - Time (D-09): timestamps (`createdAt`, `updatedAt`) are UTC instants (`date-time`
  *   with `Z`), stored as `timestamptz` in UTC. "Today" in date rules means the current
- *   date in the **hotel's time zone** (IANA id configured for Hotel 1, `Hotels.TimeZone`
- *   from M7), never the server's or the browser's; the SPA applies the same rule, so
- *   UI and API agree.
+ *   date in the **hotel's time zone** (`Hotels.TimeZone`, from `GET /api/hotels`), never
+ *   the server's or the browser's; the SPA applies the same rule, so UI and API agree.
+ * - Hotels (F-72, B-10): search and create take an optional `hotelId`, the Grand Hotel (`1`)
+ *   when absent, so a client that never names a hotel behaves as before. A booking stays in
+ *   its room's hotel; calls on a booking by id take the hotel from the booking.
  * - Money is a decimal number with two decimals plus an ISO 4217 `currency`
  *   (`USD`, static $100 per night - A-02).
  * - Every error is RFC 9457 (RFC 7807) Problem Details with `traceId` and a stable
@@ -61,6 +63,9 @@ export * from './guestExportGuest.ts';
 export * from './guestExportLoyalty.ts';
 export * from './guestNotFoundResponse.ts';
 export * from './guestPreferences.ts';
+export * from './hotel.ts';
+export * from './hotelIdParameter.ts';
+export * from './hotelList.ts';
 export * from './money.ts';
 export * from './problemDetails.ts';
 export * from './roomType.ts';

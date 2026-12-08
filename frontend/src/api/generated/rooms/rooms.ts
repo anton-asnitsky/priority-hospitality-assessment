@@ -13,9 +13,11 @@
  *   covers the nights `[checkIn, checkOut)` - the checkout day is free for the next guest (A-04).
  * - Time (D-09): timestamps (`createdAt`, `updatedAt`) are UTC instants (`date-time`
  *   with `Z`), stored as `timestamptz` in UTC. "Today" in date rules means the current
- *   date in the **hotel's time zone** (IANA id configured for Hotel 1, `Hotels.TimeZone`
- *   from M7), never the server's or the browser's; the SPA applies the same rule, so
- *   UI and API agree.
+ *   date in the **hotel's time zone** (`Hotels.TimeZone`, from `GET /api/hotels`), never
+ *   the server's or the browser's; the SPA applies the same rule, so UI and API agree.
+ * - Hotels (F-72, B-10): search and create take an optional `hotelId`, the Grand Hotel (`1`)
+ *   when absent, so a client that never names a hotel behaves as before. A booking stays in
+ *   its room's hotel; calls on a booking by id take the hotel from the booking.
  * - Money is a decimal number with two decimals plus an ISO 4217 `currency`
  *   (`USD`, static $100 per night - A-02).
  * - Every error is RFC 9457 (RFC 7807) Problem Details with `traceId` and a stable
@@ -101,6 +103,7 @@ export const getSearchAvailabilityUrl = (params: SearchAvailabilityParams) => {
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
  * Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
+ * F-72: `hotelId` picks the hotel (the Grand Hotel when absent); "today" is that hotel's.
  * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
  * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
  * answer is 429 `rate_limited` with `Retry-After` in seconds.
@@ -154,6 +157,7 @@ export type SearchAvailabilityQueryError = ErrorType<
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
  * Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
+ * F-72: `hotelId` picks the hotel (the Grand Hotel when absent); "today" is that hotel's.
  * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
  * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
  * answer is 429 `rate_limited` with `Retry-After` in seconds.
@@ -183,6 +187,7 @@ export function useSearchAvailability<
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
  * Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
+ * F-72: `hotelId` picks the hotel (the Grand Hotel when absent); "today" is that hotel's.
  * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
  * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
  * answer is 429 `rate_limited` with `Retry-After` in seconds.
@@ -212,6 +217,7 @@ export function useSearchAvailability<
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
  * Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
+ * F-72: `hotelId` picks the hotel (the Grand Hotel when absent); "today" is that hotel's.
  * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
  * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
  * answer is 429 `rate_limited` with `Retry-After` in seconds.
@@ -233,6 +239,7 @@ export function useSearchAvailability<
  * A booking ending on `checkin` does not block. Anonymous (browse before login).
  * Results are advisory: the create call is authoritative and may return 409.
  * Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
+ * F-72: `hotelId` picks the hotel (the Grand Hotel when absent); "today" is that hotel's.
  * Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
  * anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
  * answer is 429 `rate_limited` with `Retry-After` in seconds.

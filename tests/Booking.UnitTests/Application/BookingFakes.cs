@@ -24,6 +24,7 @@ internal static class BookingHarness
         await using var provider = new ServiceCollection()
             .AddApplication()
             .AddSingleton<IHotelClock>(new FixedHotelClock(today))
+            .AddSingleton<Booking.Application.Hotels.IHotelDirectory>(new FakeHotels())
             .AddSingleton(user)
             .AddSingleton<IPricingProvider>(new FlatPricing())
             .AddSingleton<IBookingRepository>(store)
@@ -54,7 +55,10 @@ internal sealed class FlatPricing : IPricingProvider
         Task.FromResult(new PriceQuote(100m, 100m * stay.Nights, "USD", PriceSource.PricingService));
 }
 
-/// <summary>Rooms 6 (Deluxe, "202"), 7 (Deluxe, "203") and 12 (Suite, in maintenance); the given guests exist.</summary>
+/// <summary>
+/// Rooms 6 (Deluxe, "202"), 7 (Deluxe, "203") and 12 (Suite, in maintenance) of the Grand Hotel, and room 16 (Deluxe,
+/// "201") of the Red Sea Resort (F-72); the given guests exist.
+/// </summary>
 internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepository, IReferenceData, IUnitOfWork, IGuestBookingsQuery, IIdempotencyStore
 {
     private readonly Dictionary<int, Room> _rooms = new()
@@ -62,6 +66,7 @@ internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepositor
         [6] = new Room(6, "202", RoomType.Deluxe),
         [7] = new Room(7, "203", RoomType.Deluxe),
         [12] = new Room(12, "304", RoomType.Suite, RoomStatus.Maintenance),
+        [16] = new Room(16, "201", RoomType.Deluxe, hotelId: 2),
     };
 
     public List<BookingEntity> Added { get; } = [];
@@ -82,11 +87,15 @@ internal sealed class FakeBookingStore(params Guid[] guests) : IBookingRepositor
     /// <summary>The last list query, to check the paging arithmetic.</summary>
     public (Guid GuestId, BookingStatus? Status, int Skip, int Take)? LastQuery { get; private set; }
 
+    /// <summary>The hotels of the last list query (null: every hotel).</summary>
+    public IReadOnlyCollection<int>? LastHotelIds { get; private set; }
+
     public Task<(IReadOnlyList<BookingDto> Items, int TotalCount)> FindAsync(
-        Guid guestId, BookingStatus? status, int skip, int take, CancellationToken cancellationToken)
+        Guid guestId, BookingStatus? status, IReadOnlyCollection<int>? hotelIds, int skip, int take, CancellationToken cancellationToken)
     {
         LastQuery = (guestId, status, skip, take);
-        var matching = Added.Where(b => b.GuestId == guestId && (status is null || b.Status == status))
+        LastHotelIds = hotelIds;
+        var matching = Added.Where(b => b.GuestId == guestId && (status is null || b.Status == status) && (hotelIds is null || hotelIds.Contains(b.HotelId)))
             .OrderByDescending(b => b.CheckIn).ThenByDescending(b => b.Id).ToList();
         IReadOnlyList<BookingDto> page = [.. matching.Skip(skip).Take(take).Select(b => BookingDto.From(b, _rooms[b.RoomId]))];
         return Task.FromResult((page, matching.Count));

@@ -30,7 +30,7 @@ internal sealed class GuestExportQuery(BookingDbContext db) : IGuestExportQuery
             .ThenByDescending(h => h.BookingId)
             .Select(h => new BookingDto(
                 h.BookingId, h.GuestId, h.RoomId, h.RoomNumber, h.RoomType, h.CheckIn, h.CheckOut, h.Nights, h.Status,
-                h.TotalAmount, BookingDto.DefaultCurrency, h.CreatedAt, h.UpdatedAt))
+                h.TotalAmount, BookingDto.DefaultCurrency, h.CreatedAt, h.UpdatedAt, h.HotelId))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<GuestActivity>> FindActivityAsync(

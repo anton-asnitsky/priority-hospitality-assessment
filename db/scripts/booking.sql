@@ -796,3 +796,117 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    ALTER TABLE "Bookings" DROP CONSTRAINT "FK_Bookings_Rooms_RoomId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    DROP INDEX "IX_Bookings_RoomId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    ALTER TABLE "Rooms" ADD CONSTRAINT "AK_Rooms_Id_HotelId" UNIQUE ("Id", "HotelId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    CREATE TABLE "Hotels" (
+        "Id" integer NOT NULL,
+        "Name" character varying(100) NOT NULL,
+        "City" character varying(60) NOT NULL,
+        "TimeZone" character varying(64) NOT NULL,
+        CONSTRAINT "PK_Hotels" PRIMARY KEY ("Id"),
+        CONSTRAINT "CK_Hotels_Id" CHECK ("Id" > 0),
+        CONSTRAINT "CK_Hotels_TimeZone" CHECK ("TimeZone" ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$')
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    INSERT INTO "Hotels" ("Id", "City", "Name", "TimeZone")
+    VALUES (1, 'Tel Aviv', 'Grand Hotel', 'Asia/Jerusalem');
+    INSERT INTO "Hotels" ("Id", "City", "Name", "TimeZone")
+    VALUES (2, 'Eilat', 'Red Sea Resort', 'Asia/Jerusalem');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (13, 2, '101', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (14, 2, '102', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (15, 2, '103', 'Standard', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (16, 2, '201', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (17, 2, '202', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (18, 2, '203', 'Deluxe', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (19, 2, '301', 'Suite', 'Active');
+    INSERT INTO "Rooms" ("Id", "HotelId", "RoomNumber", "RoomType", "Status")
+    VALUES (20, 2, '302', 'Suite', 'Active');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    CREATE INDEX "IX_Bookings_RoomId_HotelId" ON "Bookings" ("RoomId", "HotelId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    CREATE UNIQUE INDEX "IX_Hotels_Name" ON "Hotels" ("Name");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    ALTER TABLE "Bookings" ADD CONSTRAINT "FK_Bookings_Rooms_RoomId_HotelId" FOREIGN KEY ("RoomId", "HotelId") REFERENCES "Rooms" ("Id", "HotelId") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    ALTER TABLE "Rooms" ADD CONSTRAINT "FK_Rooms_Hotels_HotelId" FOREIGN KEY ("HotelId") REFERENCES "Hotels" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    GRANT SELECT ON "Hotels" TO booking_app;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208215011_AddHotels') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261208215011_AddHotels', '10.0.15');
+    END IF;
+END $EF$;
+COMMIT;
+

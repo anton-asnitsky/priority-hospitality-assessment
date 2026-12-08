@@ -9,6 +9,12 @@ public interface IStayDates
     DateOnly CheckIn { get; }
 
     DateOnly CheckOut { get; }
+
+    /// <summary>
+    /// F-72: the hotel whose "today" the check-in is checked against, or null when the request does not name one
+    /// (a change of a booking: the handler re-checks against the booking's hotel).
+    /// </summary>
+    int? StayHotelId => null;
 }
 
 /// <summary>
@@ -30,10 +36,11 @@ public sealed class StayDatesValidator<TRequest> : AbstractValidator<TRequest>
         ArgumentNullException.ThrowIfNull(clock);
 
         RuleFor(r => r.CheckIn)
-            .Must(checkIn => checkIn >= clock.Today)
+            .MustAsync(async (request, checkIn, cancellationToken) => checkIn >= await TodayAsync(clock, request, cancellationToken))
             .WithErrorCode(StayDateCodes.CheckInInPast)
             .WithMessage("Choose a check-in date from today onwards (hotel time).")
-            .Must(checkIn => checkIn <= clock.Today.AddMonths(MaxMonthsAhead))
+            .MustAsync(async (request, checkIn, cancellationToken) =>
+                checkIn <= (await TodayAsync(clock, request, cancellationToken)).AddMonths(MaxMonthsAhead))
             .WithErrorCode(StayDateCodes.CheckInTooFar)
             .WithMessage($"Bookings open {MaxMonthsAhead} months ahead.");
 
@@ -46,6 +53,9 @@ public sealed class StayDatesValidator<TRequest> : AbstractValidator<TRequest>
                 .WithErrorCode(StayDateCodes.MaxStayExceeded)
                 .WithMessage($"Stays are limited to {MaxNights} nights."));
     }
+
+    private static ValueTask<DateOnly> TodayAsync(IHotelClock clock, TRequest request, CancellationToken cancellationToken) =>
+        request.StayHotelId is { } hotelId ? clock.TodayForAsync(hotelId, cancellationToken) : ValueTask.FromResult(clock.Today);
 }
 
 /// <summary>Stable error codes of the stay-date rules (the SPA maps them to i18n keys).</summary>

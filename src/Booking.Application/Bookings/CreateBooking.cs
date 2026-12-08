@@ -1,4 +1,5 @@
 using Booking.Application.Abstractions;
+using Booking.Application.Hotels;
 using Booking.Application.Pricing;
 using Booking.Application.Security;
 using Booking.Application.Validation;
@@ -13,27 +14,42 @@ namespace Booking.Application.Bookings;
 /// F-13: book a room for a stay. <see cref="GuestId"/> is for Staff/Admin acting for a guest (F-45);
 /// a Guest books for the guest id in their token. <see cref="IdempotencyKey"/> (D-08, M5): a retry with the same key and
 /// request returns the first booking instead of a second one (or a 409); another request under the key is a 422.
+/// F-72: <see cref="HotelId"/> defaults to the Grand Hotel and the room must be one of the hotel's.
 /// </summary>
-public sealed record CreateBooking(int RoomId, DateOnly CheckIn, DateOnly CheckOut, Guid? GuestId = null, Guid? IdempotencyKey = null) : IStayDates
+public sealed record CreateBooking(
+    int RoomId, DateOnly CheckIn, DateOnly CheckOut, Guid? GuestId = null, Guid? IdempotencyKey = null, int HotelId = Domain.Rooms.Room.DefaultHotelId)
+    : IStayDates
 {
+    int? IStayDates.StayHotelId => HotelId;
+
     /// <summary>SHA-256 of the request fields, without the key: what "the same request" means for a replay.</summary>
     public string RequestHash()
     {
-        var canonical = string.Join(
-            '|',
+        var fields = new List<string>
+        {
             RoomId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             CheckIn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             CheckOut.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            GuestId?.ToString() ?? string.Empty);
+            GuestId?.ToString() ?? string.Empty,
+        };
+        if (HotelId != Domain.Rooms.Room.DefaultHotelId)
+        {
+            // F-72: appended only for another hotel, so keys stored before hotels existed still replay.
+            fields.Add(HotelId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var canonical = string.Join('|', fields);
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
     }
 }
 
 internal sealed class CreateBookingValidator : AbstractValidator<CreateBooking>
 {
-    public CreateBookingValidator(IHotelClock clock)
+    public CreateBookingValidator(IHotelClock clock, IHotelDirectory hotels)
     {
         RuleFor(c => c.RoomId).GreaterThan(0).WithErrorCode("invalid_value").WithMessage("Choose a room.");
+        RuleFor(c => c.HotelId)
+            .MustAsync(hotels.ExistsAsync).WithErrorCode(HotelCodes.UnknownHotel).WithMessage(HotelCodes.UnknownHotelMessage);
         Include(new StayDatesValidator<CreateBooking>(clock));
     }
 }
@@ -66,7 +82,7 @@ internal sealed class CreateBookingHandler(
         }
 
         var room = await referenceData.FindRoomAsync(command.RoomId, cancellationToken);
-        if (room is null)
+        if (room is null || room.HotelId != command.HotelId)
         {
             return Result.Failure<BookingDto>(BookingErrors.RoomNotFound);
         }

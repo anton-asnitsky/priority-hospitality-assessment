@@ -2,6 +2,7 @@ using Booking.Application.Abstractions;
 using Booking.Application.Audit;
 using Booking.Application.Bookings;
 using Booking.Application.Guests;
+using Booking.Application.Hotels;
 using Booking.Application.Preferences;
 using Booking.Application.Rooms;
 using Booking.Application.Security;
@@ -60,6 +61,9 @@ public static class DependencyInjection
         });
 
         services.TryAddSingleton(TimeProvider.System);
+        // F-72: the hotel catalogue in memory, and each hotel's own "today" from its zone.
+        services.AddSingleton<Hotels.HotelDirectory>();
+        services.AddSingleton<IHotelDirectory>(provider => provider.GetRequiredService<Hotels.HotelDirectory>());
         services.AddSingleton<IHotelClock>(provider =>
         {
             // Resolved once; Program resolves it at start-up so an unknown zone (or missing tzdata) fails fast.
@@ -69,7 +73,8 @@ public static class DependencyInjection
                 throw new InvalidOperationException($"'{HotelTimeZoneKey}' is not configured (Hotel__TimeZone), e.g. Asia/Jerusalem.");
             }
 
-            return new HotelClock(provider.GetRequiredService<TimeProvider>(), TimeZoneInfo.FindSystemTimeZoneById(zoneId));
+            return new HotelClock(
+                provider.GetRequiredService<TimeProvider>(), TimeZoneInfo.FindSystemTimeZoneById(zoneId), provider.GetRequiredService<Hotels.HotelDirectory>());
         });
         services.AddSingleton<IPersistenceErrorTranslator, PersistenceErrorTranslator>();
 

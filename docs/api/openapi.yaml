@@ -15,9 +15,11 @@ info:
       covers the nights `[checkIn, checkOut)` - the checkout day is free for the next guest (A-04).
     - Time (D-09): timestamps (`createdAt`, `updatedAt`) are UTC instants (`date-time`
       with `Z`), stored as `timestamptz` in UTC. "Today" in date rules means the current
-      date in the **hotel's time zone** (IANA id configured for Hotel 1, `Hotels.TimeZone`
-      from M7), never the server's or the browser's; the SPA applies the same rule, so
-      UI and API agree.
+      date in the **hotel's time zone** (`Hotels.TimeZone`, from `GET /api/hotels`), never
+      the server's or the browser's; the SPA applies the same rule, so UI and API agree.
+    - Hotels (F-72, B-10): search and create take an optional `hotelId`, the Grand Hotel (`1`)
+      when absent, so a client that never names a hotel behaves as before. A booking stays in
+      its room's hotel; calls on a booking by id take the hotel from the booking.
     - Money is a decimal number with two decimals plus an ISO 4217 `currency`
       (`USD`, static $100 per night - A-02).
     - Every error is RFC 9457 (RFC 7807) Problem Details with `traceId` and a stable
@@ -46,6 +48,8 @@ servers:
 tags:
   - name: Auth
     description: Mock JWT issuing (A-05, F-11)
+  - name: Hotels
+    description: Hotel catalogue (B-10, F-72)
   - name: Rooms
     description: Room availability (R-05, F-12)
   - name: Bookings
@@ -118,6 +122,40 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/hotels:
+    get:
+      tags: [Hotels]
+      operationId: listHotels
+      summary: Hotels of the group
+      description: |
+        F-72 (B-10): every hotel, ordered by id, for the search page's hotel selector. Anonymous public reference data
+        with no personal data; hotels change only with a release, so the answer may be cached for 5 minutes.
+        `timeZone` is the IANA zone of the hotel's calendar: "today" in that hotel's date rules (D-09).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: The hotels
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+            Cache-Control:
+              description: '`public, max-age=300`'
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HotelList'
+              examples:
+                demo:
+                  value:
+                    hotels:
+                      - { id: 1, name: Grand Hotel, city: Tel Aviv, timeZone: Asia/Jerusalem }
+                      - { id: 2, name: Red Sea Resort, city: Eilat, timeZone: Asia/Jerusalem }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/rooms/availability:
     get:
       tags: [Rooms]
@@ -128,6 +166,7 @@ paths:
         A booking ending on `checkin` does not block. Anonymous (browse before login).
         Results are advisory: the create call is authoritative and may return 409.
         Optional filters (F-61) narrow the result by room type and nightly rate; they never change the prices.
+        F-72: `hotelId` picks the hotel (the Grand Hotel when absent); "today" is that hotel's.
         Rate limited (F-46, ADR 0016 policy `availability-search`): 30 searches per minute per client IP when
         anonymous, 60 per minute per user when a valid bearer token is sent; sliding window. Past the limit the
         answer is 429 `rate_limited` with `Retry-After` in seconds.
@@ -169,6 +208,7 @@ paths:
           description: F-61, inclusive upper bound on `nightlyRate`; must not be below `minPrice` (`invalid_value`).
           schema: { type: number, format: decimal, minimum: 0, maximum: 100000 }
           example: 150
+        - $ref: '#/components/parameters/HotelId'
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
@@ -352,6 +392,7 @@ paths:
                   value:
                     id: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
                     guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+                    hotelId: 1
                     roomId: 6
                     roomNumber: '204'
                     roomType: Deluxe
@@ -445,6 +486,12 @@ paths:
           in: query
           required: false
           schema: { type: integer, format: int32, minimum: 1, maximum: 100, default: 20 }
+        - name: hotelId
+          in: query
+          required: false
+          description: F-72, only bookings in this hotel; absent means every hotel. An unknown id is `unknown_hotel`.
+          schema: { type: integer, format: int32, minimum: 1 }
+          example: 1
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
@@ -462,6 +509,7 @@ paths:
                     items:
                       - id: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
                         guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+                        hotelId: 1
                         roomId: 6
                         roomNumber: '204'
                         roomType: Deluxe
@@ -784,6 +832,7 @@ paths:
                         timestamp: '2027-01-02T09:15:22Z'
                         changes:
                           guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+                          hotelId: 1
                           roomId: 6
                           checkIn: '2027-01-10'
                           checkOut: '2027-01-13'
@@ -823,6 +872,15 @@ components:
       required: false
       description: Caller-supplied correlation id; generated (UUIDv7) when absent or invalid, and echoed on the response (F-42, ADR 0010/0012).
       schema: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$' }
+    HotelId:
+      name: hotelId
+      in: query
+      required: false
+      description: |
+        F-72: the hotel, an id from `GET /api/hotels`; the Grand Hotel (`1`) when absent. A malformed value is
+        `invalid_format`, an id that names no hotel is `unknown_hotel` (400, field `hotelId`).
+      schema: { type: integer, format: int32, minimum: 1, default: 1 }
+      example: 2
 
   headers:
     CorrelationId:
@@ -866,6 +924,22 @@ components:
           format: uuid
           description: Guest id for Guest users (same value as the `guest_id` claim); null for Staff/Admin.
 
+    Hotel:
+      type: object
+      required: [id, name, city, timeZone]
+      properties:
+        id: { type: integer, format: int32, minimum: 1 }
+        name: { type: string, maxLength: 100 }
+        city: { type: string, maxLength: 60 }
+        timeZone: { type: string, maxLength: 64, description: 'IANA time zone id, e.g. Asia/Jerusalem (D-09)', example: Asia/Jerusalem }
+    HotelList:
+      type: object
+      required: [hotels]
+      properties:
+        hotels:
+          type: array
+          items: { $ref: '#/components/schemas/Hotel' }
+
     AvailabilityResponse:
       type: object
       required: [checkIn, checkOut, nights, currency, rooms]
@@ -902,6 +976,14 @@ components:
           type: string
           format: uuid
           description: Staff/Admin only (F-45). A Guest sending another guest's id gets 403.
+        hotelId:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 1
+          description: |
+            F-72: the hotel of the room; the Grand Hotel (`1`) when absent. A room of another hotel is 404
+            `room_not_found`, an id that names no hotel is 400 `unknown_hotel`.
     UpdateBookingRequest:
       type: object
       required: [roomId, checkIn, checkOut]
@@ -912,10 +994,11 @@ components:
 
     Booking:
       type: object
-      required: [id, guestId, roomId, roomNumber, roomType, checkIn, checkOut, nights, status, totalAmount, currency, createdAt, updatedAt]
+      required: [id, guestId, roomId, roomNumber, roomType, checkIn, checkOut, nights, status, totalAmount, currency, createdAt, updatedAt, hotelId]
       properties:
         id: { type: string, format: uuid, description: 'UUIDv7 (ADR 0017)' }
         guestId: { type: string, format: uuid }
+        hotelId: { type: integer, format: int32, minimum: 1, description: 'F-72: the hotel of the room (never changes)' }
         roomId: { type: integer, format: int32 }
         roomNumber: { type: string }
         roomType: { $ref: '#/components/schemas/RoomType' }
@@ -1155,6 +1238,17 @@ components:
                   checkIn: [Choose a check-in date from today onwards (hotel time).]
                 errorCodes:
                   checkIn: [checkin_in_past]
+            unknownHotel:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: One or more validation errors occurred.
+                status: 400
+                code: validation_failed
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+                errors:
+                  hotelId: [Choose one of the hotels from GET /api/hotels.]
+                errorCodes:
+                  hotelId: [unknown_hotel]
     Unauthorized:
       description: Missing, invalid or expired bearer token
       headers:
@@ -1275,6 +1369,7 @@ components:
       value:
         id: 0194a2d7-3b1e-7f4c-a5d6-8e9f0a1b2c3d
         guestId: 0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3
+        hotelId: 1
         roomId: 6
         roomNumber: '204'
         roomType: Deluxe

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Booking.Api.Auth;
 using Booking.Api.Errors;
+using Booking.Api.Hotels;
 using Booking.Application.Abstractions;
 using Booking.Application.Bookings;
 using Booking.Application.Guests;
@@ -110,6 +111,7 @@ public sealed partial class GuestsController(ILogger<GuestsController> logger) :
         [FromQuery(Name = "status")] string[]? status,
         [FromQuery(Name = "page")] string[]? page,
         [FromQuery(Name = "pageSize")] string[]? pageSize,
+        [FromQuery(Name = HotelIdParameter.Name)] string[]? hotelId,
         [FromServices] IQueryHandler<GetGuestBookings, BookingPage> getGuestBookings,
         CancellationToken cancellationToken)
     {
@@ -119,12 +121,13 @@ public sealed partial class GuestsController(ILogger<GuestsController> logger) :
         var statusFilter = ParseStatus(status, errors);
         var pageNumber = ParseInt(page, "page", 1, errors);
         var size = ParseInt(pageSize, "pageSize", GetGuestBookings.DefaultPageSize, errors);
+        var hotel = HotelIdParameter.Parse(hotelId, errors);
         if (errors.Count > 0)
         {
             return this.Problem(new ValidationError(errors));
         }
 
-        var result = await getGuestBookings.HandleAsync(new GetGuestBookings(id, statusFilter, pageNumber, size), cancellationToken);
+        var result = await getGuestBookings.HandleAsync(new GetGuestBookings(id, statusFilter, pageNumber, size, hotel), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : this.Problem(result.Error);
     }
 

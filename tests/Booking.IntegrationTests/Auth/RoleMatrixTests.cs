@@ -110,6 +110,8 @@ public sealed class RoleMatrixTests(PostgresFixture database) : IDisposable
             ["POST /api/auth/token"] = Anonymous,
             ["GET /.well-known/jwks.json"] = Anonymous,
             ["GET /api/rooms/availability"] = Anonymous,
+            // F-72: the hotel catalogue for the search page, public reference data.
+            ["GET /api/hotels"] = Anonymous,
             ["POST /api/bookings"] = AuthPolicies.GuestOrAbove,
             ["GET /api/bookings/{id}"] = AuthPolicies.GuestOrAbove,
             ["PUT /api/bookings/{id}"] = AuthPolicies.GuestOrAbove,

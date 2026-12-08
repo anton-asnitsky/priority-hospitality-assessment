@@ -13,6 +13,8 @@ namespace Booking.Infrastructure.Persistence;
 /// </summary>
 public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options) : DbContext(options)
 {
+    public DbSet<Domain.Hotels.Hotel> Hotels => Set<Domain.Hotels.Hotel>();
+
     public DbSet<Room> Rooms => Set<Room>();
 
     public DbSet<Guest> Guests => Set<Guest>();

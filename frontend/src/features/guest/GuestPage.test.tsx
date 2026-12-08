@@ -12,6 +12,7 @@ function booking(n: number, checkIn: string, nights: number, status: Booking['st
   return {
     id: `0194a2d7-3b1e-7f4c-a5d6-${String(n).padStart(12, '0')}`,
     guestId: GUEST1_ID,
+    hotelId: 1,
     roomId: n,
     roomNumber: String(100 + n),
     roomType: 'Standard',

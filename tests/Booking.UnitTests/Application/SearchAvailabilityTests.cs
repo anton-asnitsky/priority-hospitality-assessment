@@ -148,6 +148,52 @@ public class SearchAvailabilityTests
         result.Error.ShouldBeOfType<ValidationError>().Errors.ShouldHaveSingleItem().Field.ShouldBe("roomType");
     }
 
+    [Fact]
+    public async Task F72_a_named_hotel_is_searched_priced_and_cached_as_that_hotel()
+    {
+        var availability = new FakeAvailability(new Room(16, "201", RoomType.Deluxe, hotelId: 2));
+        var pricing = new FlatPricing(100m, "USD");
+        var cache = new HotelRecordingCache();
+        await using var provider = Provider(availability, pricing, cache);
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await Handler(scope).HandleAsync(
+            new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12), HotelId: 2), TestContext.Current.CancellationToken);
+
+        result.Value.Rooms.ShouldHaveSingleItem().RoomId.ShouldBe(16);
+        availability.LastHotelId.ShouldBe(2);
+        pricing.LastHotelId.ShouldBe(2);
+        cache.LastHotelId.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task F72_without_a_hotel_the_grand_hotel_is_searched()
+    {
+        var availability = new FakeAvailability();
+        await using var provider = Provider(availability, new FlatPricing(100m, "USD"));
+        await using var scope = provider.CreateAsyncScope();
+
+        await Handler(scope).HandleAsync(new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12)), TestContext.Current.CancellationToken);
+
+        availability.LastHotelId.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task F72_an_unknown_hotel_is_a_field_error_and_never_reaches_the_database()
+    {
+        var availability = new FakeAvailability();
+        await using var provider = Provider(availability, new FlatPricing(100m, "USD"));
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await Handler(scope).HandleAsync(
+            new SearchAvailability(new(2027, 1, 10), new(2027, 1, 12), HotelId: 3), TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBeOfType<ValidationError>().Errors.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.Field.ShouldBe("hotelId"),
+            e => e.Code.ShouldBe("unknown_hotel"));
+        availability.LastHotelId.ShouldBeNull();
+    }
+
     private static IQueryHandler<SearchAvailability, AvailabilityResult> Handler(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<IQueryHandler<SearchAvailability, AvailabilityResult>>();
 
@@ -155,6 +201,7 @@ public class SearchAvailabilityTests
         new ServiceCollection()
             .AddApplication()
             .AddSingleton<IHotelClock>(new FixedHotelClock(Today))
+            .AddSingleton<Booking.Application.Hotels.IHotelDirectory>(new FakeHotels())
             .AddSingleton(availability)
             .AddSingleton(pricing)
             .AddSingleton(cache ?? new PassThroughCache())
@@ -200,6 +247,20 @@ public class SearchAvailabilityTests
         public Task InvalidateAsync(int hotelId, IReadOnlyCollection<StayPeriod> stays, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    private sealed class HotelRecordingCache : IAvailabilityCache
+    {
+        public int? LastHotelId { get; private set; }
+
+        public ValueTask<AvailabilityResult> GetOrCreateAsync(
+            int hotelId, StayPeriod stay, Func<CancellationToken, ValueTask<AvailabilityResult>> factory, CancellationToken cancellationToken)
+        {
+            LastHotelId = hotelId;
+            return factory(cancellationToken);
+        }
+
+        public Task InvalidateAsync(int hotelId, IReadOnlyCollection<StayPeriod> stays, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class PassThroughCache : IAvailabilityCache
     {
         public ValueTask<AvailabilityResult> GetOrCreateAsync(
@@ -215,9 +276,12 @@ public class SearchAvailabilityTests
 
         public int Calls => _calls;
 
+        public int? LastHotelId { get; private set; }
+
         public Task<PriceQuote> QuoteAsync(int hotelId, RoomType roomType, StayPeriod stay, Guid? guestId, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _calls);
+            LastHotelId = hotelId;
             var nightly = roomType == RoomType.Suite ? rate * 2 : rate;
             return Task.FromResult(new PriceQuote(nightly, nightly * stay.Nights, currency, PriceSource.PricingService));
         }

@@ -1,10 +1,10 @@
 namespace Booking.Domain.Rooms;
 
-/// <summary>A bookable room of the hotel (R-11). Inventory is reference data seeded by migrations.</summary>
+/// <summary>A bookable room of a hotel (R-11; F-72: room numbers are unique per hotel). Inventory is reference data seeded by migrations.</summary>
 public sealed class Room
 {
-    /// <summary>The Grand Hotel; multi-property support adds more hotels in M7.</summary>
-    public const int DefaultHotelId = 1;
+    /// <summary>The Grand Hotel, the hotel of a request that names none (F-72: <see cref="Hotels.Hotel.DefaultId"/>).</summary>
+    public const int DefaultHotelId = Hotels.Hotel.DefaultId;
 
     public const int RoomNumberMaxLength = 10;
 
