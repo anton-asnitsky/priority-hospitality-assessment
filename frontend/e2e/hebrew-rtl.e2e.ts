@@ -22,7 +22,7 @@ test('a visitor switches to Hebrew, searches right to left and switches back', a
   await page.getByLabel('צ׳ק-אאוט').fill(stay.checkOut);
   await page.getByRole('button', { name: 'חיפוש חדרים פנויים' }).click();
   await expect(page.getByRole('heading', { name: 'חדרים פנויים' })).toBeVisible();
-  await expect(page.getByText(/פנויים? לשני לילות/)).toBeVisible();
+  await expect(page.getByText(/פנויים? בGrand Hotel לשני לילות/)).toBeVisible();
   await expect(page.getByRole('button', { name: /^כניסה כדי להזמין את חדר \d+$/ }).first()).toBeVisible();
   await expectNoSeriousA11yViolations(page);
 
