@@ -11,7 +11,7 @@ if command jq -b -n 1 > /dev/null 2>&1; then jq() { command jq -b "$@"; }; fi
 
 data=${TELEMETRY_DIR:-observability/data}
 gateway=${SMOKE_GATEWAY_URL:-http://localhost:8080}
-services=${TELEMETRY_SERVICES:-"gateway booking-api pricing-api notification-worker"}
+services=${TELEMETRY_SERVICES:-"gateway booking-api pricing-api analytics-api notification-worker"}
 # How to read the services' stdout; option B passes SMOKE_LOGS_CMD="sh scripts/ci/k8s-logs.sh".
 logs_cmd=${SMOKE_LOGS_CMD:-"docker compose logs --no-log-prefix"}
 tmp=$(mktemp -d)

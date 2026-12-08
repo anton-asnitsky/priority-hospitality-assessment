@@ -130,8 +130,11 @@ public static class ServiceAuthSetup
     /// <summary>SHA-256 of <c>dev-only-pricing-client</c>, pricing-api's published demo secret (F-53; accepted residual RR-19).</summary>
     public const string PricingDemoSecretSha256 = "3a01c6c84f3d92a127baacd693168df063cb4174dc175486ceb13bbbc24f8586";
 
+    /// <summary>SHA-256 of <c>dev-only-analytics-client</c>, analytics-api's published demo secret (F-68; RR-19).</summary>
+    public const string AnalyticsDemoSecretSha256 = "461b1a7cdfc6b2959ef394966513bca555446a23549530ee06a35603a883465c";
+
     /// <summary>Every published demo secret hash (RR-19).</summary>
-    public static readonly IReadOnlyList<string> DemoSecretHashes = [DemoSecretSha256, PricingDemoSecretSha256];
+    public static readonly IReadOnlyList<string> DemoSecretHashes = [DemoSecretSha256, PricingDemoSecretSha256, AnalyticsDemoSecretSha256];
 
     private static readonly string[] KnownScopes = [ServiceScopes.GuestsContact, ServiceScopes.EventsRead, ServiceScopes.RoomsRead];
 

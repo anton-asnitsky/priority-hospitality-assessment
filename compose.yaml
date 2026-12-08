@@ -33,6 +33,9 @@ services:
       # Read by db/init/03-create-pricing-database.sh (F-53) on a new volume.
       PRICING_MIGRATOR_PASSWORD: ${PRICING_MIGRATOR_PASSWORD:-dev-only-pricing-migrator}
       PRICING_DB_PASSWORD: ${PRICING_DB_PASSWORD:-dev-only-pricing}
+      # Read by db/init/04-create-analytics-database.sh (F-68) on a new volume.
+      ANALYTICS_MIGRATOR_PASSWORD: ${ANALYTICS_MIGRATOR_PASSWORD:-dev-only-analytics-migrator}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-dev-only-analytics}
     ports:
       # Loopback only: reachable from this machine (psql, IDE, tests), never from the network.
       - "127.0.0.1:${DB_PORT:-5432}:5432"
@@ -95,7 +98,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       # GSS Encryption Mode=Disable: no Kerberos here, and Npgsql would probe for libgssapi (a non-JSON stderr line).
       # Maximum Pool Size: below the role's CONNECTION LIMIT (db/init) even with two instances during a rolling update
-      # (booking_app 50 -> 20 per instance; notification_app and pricing_app 20 -> 8 per instance).
+      # (booking_app 50 -> 20 per instance; notification_app, pricing_app and analytics_app 20 -> 8 per instance).
       ConnectionStrings__BookingDb: Host=db;Port=5432;Database=booking;Username=booking_app;Password=${BOOKING_DB_PASSWORD:-dev-only-booking};Maximum Pool Size=20;GSS Encryption Mode=Disable
       # No key is committed: without JWT_SIGNING_KEY the API generates a random one per start, so
       # demo tokens end with the container (the SPA keeps them in memory anyway).
@@ -131,8 +134,12 @@ services:
       # F-53: pricing-api reads the room inventory; default = hash of `dev-only-pricing-client`.
       ServiceAuth__Clients__pricing__SecretSha256: ${PRICING_CLIENT_SECRET_SHA256:-3a01c6c84f3d92a127baacd693168df063cb4174dc175486ceb13bbbc24f8586}
       ServiceAuth__Clients__pricing__Scopes__0: rooms.read
+      # F-68: analytics-api reads the room inventory too; default = hash of `dev-only-analytics-client`.
+      ServiceAuth__Clients__analytics__SecretSha256: ${ANALYTICS_CLIENT_SECRET_SHA256:-461b1a7cdfc6b2959ef394966513bca555446a23549530ee06a35603a883465c}
+      ServiceAuth__Clients__analytics__Scopes__0: rooms.read
       # booking-api refuses those published hashes outside Development unless this is true (accepted residual RR-19).
-      # Set NOTIFICATION_CLIENT_SECRET(_SHA256), PRICING_CLIENT_SECRET(_SHA256) in .env and ALLOW_DEMO_CLIENT_SECRET=false
+      # Set NOTIFICATION_CLIENT_SECRET(_SHA256), PRICING_CLIENT_SECRET(_SHA256), ANALYTICS_CLIENT_SECRET(_SHA256) in .env
+      # and ALLOW_DEMO_CLIENT_SECRET=false
       # for anything but a local demo.
       ServiceAuth__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
     ports:
@@ -223,6 +230,8 @@ services:
       booking-api: { condition: service_healthy }
       # Optional (P5): without pricing-api the gateway answers /api/prices/* with 503 and booking falls back to $100.
       pricing-api: { condition: service_healthy, required: false }
+      # F-68: without analytics-api only /api/analytics/* is 503 (the dashboard says so).
+      analytics-api: { condition: service_healthy, required: false }
       otel-collector: { condition: service_started, required: false }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
@@ -310,6 +319,7 @@ services:
       RABBITMQ_BOOKING_PASSWORD: ${RABBITMQ_BOOKING_PASSWORD:-dev-only-rabbitmq-booking}
       RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:-dev-only-rabbitmq-notification}
       RABBITMQ_PRICING_PASSWORD: ${RABBITMQ_PRICING_PASSWORD:-dev-only-rabbitmq-pricing}
+      RABBITMQ_ANALYTICS_PASSWORD: ${RABBITMQ_ANALYTICS_PASSWORD:-dev-only-rabbitmq-analytics}
     ports:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
@@ -568,6 +578,112 @@ services:
         limits: { cpus: "0.5", memory: 256M }
     restart: unless-stopped
 
+  analytics-db-init:
+    # F-68: one-shot, like pricing-db-init: creates database `analytics` and its roles if they are missing (also on a
+    # volume created before F-68) and re-applies their passwords.
+    profiles: [analytics, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/04-create-analytics-database.sh"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      ANALYTICS_MIGRATOR_PASSWORD: ${ANALYTICS_MIGRATOR_PASSWORD:-dev-only-analytics-migrator}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-dev-only-analytics}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+    restart: "no"
+
+  analytics-migrate:
+    # F-68: one-shot: applies db/scripts/analytics.sql as the DDL owner; analytics-api never migrates.
+    profiles: [analytics, full]
+    image: postgres:18.7-alpine
+    user: "70:70"
+    command:
+      - psql
+      - --host=db
+      - --username=analytics_migrator
+      - --dbname=analytics
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --file=/scripts/analytics.sql
+    environment:
+      PGPASSWORD: ${ANALYTICS_MIGRATOR_PASSWORD:-dev-only-analytics-migrator}
+    volumes:
+      - ./db/scripts:/scripts:ro
+    depends_on:
+      analytics-db-init: { condition: service_completed_successfully }
+    networks: [internal]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: "no"
+
+  analytics-api:
+    # F-68 (B-15, services.md 6.4): GET /api/analytics/** for the Staff/Admin dashboard, through the gateway only (the
+    # core stack's nginx sends /api to booking-api, so the dashboard needs full mode). Booking facts from the broker
+    # (profiles messaging / full), room inventory from booking-api /internal/rooms. No published port.
+    profiles: [analytics, full]
+    build:
+      context: .
+      dockerfile: src/Analytics.Api/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/analytics-api:${TAG:-dev}
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: analytics-api
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__AnalyticsDb: Host=db;Port=5432;Database=analytics;Username=analytics_app;Password=${ANALYTICS_DB_PASSWORD:-dev-only-analytics};Maximum Pool Size=8;GSS Encryption Mode=Disable
+      # User tokens are validated with booking-api's public key (internal JWKS, never routed); no secret here.
+      Jwt__JwksUrl: http://booking-api:8080/.well-known/jwks.json
+      # The hotel day of a booking or cancellation (same zone as booking-api's Hotel__TimeZone).
+      Analytics__TimeZone: ${HOTEL_TIME_ZONE:-Asia/Jerusalem}
+      # Booking facts from booking events: only with the broker (profiles messaging / full).
+      RabbitMq__Host: ${RABBITMQ_HOST:-}
+      RabbitMq__Username: analytics
+      RabbitMq__Password: ${RABBITMQ_ANALYTICS_PASSWORD:-dev-only-rabbitmq-analytics}
+      # Room inventory for occupancy (booking-api GET /internal/rooms, scope rooms.read).
+      BookingApi__BaseUrl: http://booking-api:8080
+      BookingApi__ClientId: analytics
+      BookingApi__ClientSecret: ${ANALYTICS_CLIENT_SECRET:-dev-only-analytics-client}
+      # Refused outside Development unless allowed, like booking-api's hash of it (accepted residual RR-19).
+      BookingApi__AllowDemoClientSecret: ${ALLOW_DEMO_CLIENT_SECRET:-true}
+    depends_on:
+      analytics-migrate: { condition: service_completed_successfully }
+      booking-api: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy, required: false }
+      otel-collector: { condition: service_started, required: false }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    # edge: the gateway's upstream; internal: booking-api (JWKS, rooms), the database and the broker.
+    networks: [edge, internal, otlp]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    restart: unless-stopped
+
   otel-collector:
     # F-64 (B-25, ADR 0012 section 4): one pinned contrib collector. Services push OTLP (gRPC 4317) over the
     # otlp / otlp-edge networks; the default exporter writes OTLP JSON lines per signal to ./observability/data
@@ -602,7 +718,7 @@ networks:
   # Not `internal: true`: Docker would then refuse the loopback port publishing developers need.
   internal: {}
   # F-64: telemetry links, each joining the otel-collector to one peer group only (security review of F-64):
-  # otlp = booking-api, pricing-api, notification-worker (already together on `internal`); otlp-edge = gateway;
+  # otlp = booking-api, pricing-api, analytics-api, notification-worker (already together on `internal`); otlp-edge = gateway;
   # metrics-rabbitmq = rabbitmq's :15692 scrape. The viewer overlay adds `viewer` (collector + dashboard).
   otlp: {}
   otlp-edge: {}

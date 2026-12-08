@@ -338,6 +338,29 @@ public sealed class GatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Analytics_reads_need_a_token_and_reach_analytics_api_with_it()
+    {
+        // F-68: GET /api/analytics/** goes to analytics-api with the Authorization header (it re-validates the token and
+        // checks the role); cookies are dropped. No token is 401 at the edge; other methods are not routed there.
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+        using var anonymous = await client.GetAsync(new Uri("/api/analytics/occupancy?from=2027-03-01&to=2027-03-07", UriKind.Relative), Ct);
+        _upstream.Received.ShouldBeEmpty();
+
+        var token = _upstream.Token(role: "Staff");
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/api/analytics/occupancy?from=2027-03-01&to=2027-03-07", UriKind.Relative));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("Cookie", "session=abc");
+        using var read = await client.SendAsync(request, Ct);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        read.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _upstream.Received.Single().PathAndQuery.ShouldBe("/api/analytics/occupancy?from=2027-03-01&to=2027-03-07");
+        _upstream.Received.Single().Headers["Authorization"].ShouldBe($"Bearer {token}");
+        _upstream.Received.Single().Headers.ShouldNotContainKey("Cookie");
+    }
+
+    [Fact]
     public async Task Quotes_past_the_edge_limit_get_429()
     {
         using var factory = new GatewayFactory(_upstream, GatewayFactory.Settings(("RateLimiting:PricingQuote:AnonymousPermitLimit", 2)));

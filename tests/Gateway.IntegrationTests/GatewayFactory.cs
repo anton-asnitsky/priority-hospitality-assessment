@@ -24,8 +24,10 @@ public sealed class GatewayFactory(FakeUpstream upstream, IReadOnlyDictionary<st
         builder.UseSetting("ReverseProxy:Clusters:booking-realtime:Destinations:booking-api:Address", upstream.Address);
         builder.UseSetting("ReverseProxy:Clusters:frontend:Destinations:frontend:Address", upstream.Address);
         builder.UseSetting("ReverseProxy:Clusters:pricing:Destinations:pricing-api:Address", upstream.Address);
+        builder.UseSetting("ReverseProxy:Clusters:analytics:Destinations:analytics-api:Address", upstream.Address);
         // The fake upstream has no /health/ready for the active probe.
         builder.UseSetting("ReverseProxy:Clusters:pricing:HealthCheck:Active:Enabled", "false");
+        builder.UseSetting("ReverseProxy:Clusters:analytics:HealthCheck:Active:Enabled", "false");
         builder.UseSetting("Jwt:JwksUrl", $"{upstream.Address}/.well-known/jwks.json");
         builder.UseSetting("Jwt:KeyRefreshSeconds", "1");
         builder.UseSetting("RateLimiting:AuthToken:PermitLimit", "1000");
