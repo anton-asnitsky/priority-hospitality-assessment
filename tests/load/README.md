@@ -33,7 +33,7 @@ request.
 | `search_load.js` | 0 -> 50 VUs in 1 min, 3 min hold, 30 s ramp-down; anonymous searches, 0.5-1.5 s think time; `CACHE=on`: 200 Zipf-skewed ranges in 180 days; `CACHE=off`: no Redis and 4,000 uniform ranges in 18 months (the 10 s in-memory layer cannot be switched off, so nearly every search misses it) | p95 < 50 ms, p99 < 150 ms (cache on); p95 < 200 ms, p99 < 500 ms (cache off); < 0.1 % failed |
 | `booking_journey.js` | 10 journeys/s for 5 min: search -> book -> get -> history -> change -> cancel | create/change/cancel p95 < 300 ms, p99 < 800 ms; get/history p95 < 150 ms, p99 < 300 ms; 409 expected, < 0.5 % failed; no dropped iterations |
 | `contention.js` | 50 VUs book the same room and stay at once | exactly 1 x 201 and 49 x 409; afterwards exactly one active booking |
-| `rate_limit.js` | 1 client, 40 searches in 50 s, **default** limits | 30 x 200, then 10 x 429 with `Retry-After` |
+| `rate_limit.js` | 1 client, exactly 40 searches 1.25 s apart, **default** limits | 30 x 200, then 10 x 429 with `Retry-After` |
 | `soak.js` | 20 VUs for 30 min, searches and journeys | search p95 < 200 ms, create p95 < 300 ms, < 0.1 % failed |
 
 `lib/` holds the API client (one `name` tag per operation, 409 not counted as a failure), the date pools and the

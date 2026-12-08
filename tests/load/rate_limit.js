@@ -2,7 +2,7 @@
 // deploy/loadtest/compose.loadtest.yaml). The availability policy allows 30 a minute per IP (F-46, ADR 0016): the
 // first 30 get 200, the other 10 get 429 with a Retry-After header.
 //   k6 run rate_limit.js
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 import { Counter } from 'k6/metrics';
 import { isoDay } from './lib/dates.js';
 import { searchAvailability } from './lib/api.js';
@@ -16,14 +16,8 @@ const limited = new Counter('rate_limit_rejected');
 
 export const options = {
   scenarios: {
-    rate_limit: {
-      executor: 'constant-arrival-rate',
-      rate: TOTAL,
-      timeUnit: '50s',
-      duration: '50s',
-      preAllocatedVUs: 2,
-      maxVUs: 4,
-    },
+    // Exactly TOTAL requests, 1.25 s apart (an arrival-rate executor can start one more at the boundary).
+    rate_limit: { executor: 'shared-iterations', vus: 1, iterations: TOTAL, maxDuration: '2m' },
   },
   summaryTrendStats: TREND_STATS,
   thresholds: {
@@ -46,6 +40,7 @@ export default function () {
     });
   }
   check(res, { '200 or 429': (r) => r.status === 200 || r.status === 429 });
+  sleep(1.25);
 }
 
 export function handleSummary(data) {

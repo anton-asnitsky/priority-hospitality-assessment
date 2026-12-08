@@ -150,6 +150,31 @@ public sealed class GatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Concurrent_first_requests_wait_for_the_signing_key_instead_of_failing()
+    {
+        // F-63 finding P-4: while the first JWKS fetch was in flight, concurrent requests with a valid token got 401.
+        _upstream.JwksDelay = TimeSpan.FromMilliseconds(300);
+        using var factory = new GatewayFactory(_upstream);
+        using var client = factory.CreateClient();
+        var token = _upstream.Token();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => SendWithTokenAsync(client, token)));
+
+        try
+        {
+            responses.Select(r => r.StatusCode).ShouldAllBe(code => code == HttpStatusCode.OK);
+            _upstream.JwksFetches.ShouldBe(1);
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    [Fact]
     public async Task Forged_key_ids_cannot_flood_the_jwks()
     {
         // Each unknown kid may trigger a refetch, but at most once per Jwt:KeyRefreshSeconds.

@@ -6,7 +6,7 @@ import { check, sleep } from 'k6';
 import exec from 'k6/execution';
 import { USERS } from './lib/config.js';
 import { isoDay, pick, rangePool, zipfTable, zipfIndex } from './lib/dates.js';
-import { login, searchAvailability, createBooking, getBooking, cancelBooking } from './lib/api.js';
+import { warmUp, login, searchAvailability, createBooking, getBooking, cancelBooking } from './lib/api.js';
 import { summarize, TREND_STATS } from './lib/summary.js';
 
 const POOL = rangePool(200, 180, 42);
@@ -28,7 +28,9 @@ export const options = {
 };
 
 export function setup() {
-  return { users: [login(USERS.guest1), login(USERS.guest2)] };
+  const users = [login(USERS.guest1), login(USERS.guest2)];
+  users.forEach(warmUp);
+  return { users };
 }
 
 export default function (data) {

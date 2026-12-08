@@ -7,7 +7,7 @@ import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
 import { USERS } from './lib/config.js';
 import { isoDay } from './lib/dates.js';
-import { login, searchAvailability, createBooking, guestBookings, cancelBooking } from './lib/api.js';
+import { warmUp, login, searchAvailability, createBooking, guestBookings, cancelBooking } from './lib/api.js';
 import { summarize, TREND_STATS } from './lib/summary.js';
 
 const CONTENDERS = parseInt(__ENV.CONTENDERS || '50', 10);
@@ -35,6 +35,7 @@ export const options = {
 
 export function setup() {
   const users = [login(USERS.guest1), login(USERS.guest2)];
+  users.forEach(warmUp);
   // Find a 2-night stay, 400+ days ahead, on which room 12 is free (each run takes the next free one).
   for (let offset = 400; offset < 530; offset += 2) {
     const range = { checkIn: isoDay(offset), checkOut: isoDay(offset + 2) };

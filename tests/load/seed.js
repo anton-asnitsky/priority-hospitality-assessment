@@ -8,7 +8,7 @@ import { Counter } from 'k6/metrics';
 import { USERS, ROOM_IDS } from './lib/config.js';
 import { prng } from './lib/dates.js';
 import { isoDay } from './lib/dates.js';
-import { login, createBooking } from './lib/api.js';
+import { warmUp, login, createBooking } from './lib/api.js';
 import { summarize, TREND_STATS } from './lib/summary.js';
 
 const HORIZON_DAYS = parseInt(__ENV.SEED_HORIZON_DAYS || '180', 10);
@@ -52,6 +52,7 @@ export function setup() {
   const staff = login(USERS.staff);
   const g1 = login(USERS.guest1);
   const g2 = login(USERS.guest2);
+  [staff, g1, g2].forEach(warmUp);
   return { token: staff.token, guestIds: [g1.guestId, g2.guestId] };
 }
 

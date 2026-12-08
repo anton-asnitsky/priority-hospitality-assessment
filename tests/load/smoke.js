@@ -4,7 +4,7 @@
 import { check, group } from 'k6';
 import { USERS } from './lib/config.js';
 import { isoDay } from './lib/dates.js';
-import { login, searchAvailability, createBooking, getBooking, updateBooking, cancelBooking, guestBookings } from './lib/api.js';
+import { warmUp, login, searchAvailability, createBooking, getBooking, updateBooking, cancelBooking, guestBookings } from './lib/api.js';
 import { summarize, track, TREND_STATS } from './lib/summary.js';
 
 const OPS = ['token', 'availability', 'create_booking', 'get_booking', 'update_booking', 'guest_bookings', 'cancel_booking'];
@@ -18,7 +18,10 @@ export const options = {
 };
 
 export function setup() {
-  return { guest: login(USERS.guest1), staff: login(USERS.staff) };
+  const guest = login(USERS.guest1);
+  const staff = login(USERS.staff);
+  [guest, staff].forEach(warmUp);
+  return { guest, staff };
 }
 
 export default function (data) {

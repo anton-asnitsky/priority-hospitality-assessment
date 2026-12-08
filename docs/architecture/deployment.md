@@ -572,7 +572,7 @@ Scenarios in [`tests/load/`](../../tests/load), runner [`scripts/load-test.sh`](
 | `smoke`: 1 VU for 1 min | 1 VU, one pass over every operation (guest and staff) | A one-minute loop would spend the default search and sign-in budgets of the CI runner |
 | Rate limits raised by configuration for load runs | `deploy/loadtest/compose.loadtest.yaml`: gateway search and global limits, booking-api search limits, pricing-api quote limit | The quote limit is per caller address and booking-api is one caller (finding P-1, RR-32) |
 | `search_load` cache off: `REDIS_CONNECTION=` empty | booking-api without Redis (`REDIS_HOST=`) **and** 4,000 uniform ranges over 18 months | booking-api's HybridCache keeps a 10 s in-memory layer that has no switch; with the Zipf pool it still served ~80 % of searches |
-| `rate_limit`: 40 searches in 60 s | 40 searches in 50 s | Keeps all 40 inside one sliding window |
+| `rate_limit`: 40 searches in 60 s | exactly 40 searches, 1.25 s apart (one VU) | Keeps all 40 inside one sliding window; an arrival-rate executor started a 41st in CI |
 | - | `capacity.js`: stepped arrival rate 50 -> 800 searches/s | Shows the knee, not only that the budget holds at 50 VUs |
 | k6 experimental OpenTelemetry output | Not used: per scenario the runner renders `telemetry-report.ps1` for the k6 window and samples `docker stats` | Client metrics stay in the k6 summary; the service telemetry stays as F-64 designed it |
 | Booking -> e-mail in Mailpit < 5 s | Not measured by k6 | Correctness is `messaging-smoke.sh`; the telemetry report shows the RabbitMQ backlog per window |

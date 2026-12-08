@@ -9,7 +9,7 @@ import exec from 'k6/execution';
 import { Counter, Trend } from 'k6/metrics';
 import { USERS } from './lib/config.js';
 import { isoDay, pick } from './lib/dates.js';
-import { login, searchAvailability, createBooking, getBooking, updateBooking, cancelBooking, guestBookings } from './lib/api.js';
+import { warmUp, login, searchAvailability, createBooking, getBooking, updateBooking, cancelBooking, guestBookings } from './lib/api.js';
 import { summarize, TREND_STATS } from './lib/summary.js';
 
 const RATE = parseInt(__ENV.RATE || '10', 10);
@@ -50,7 +50,9 @@ export const options = {
 };
 
 export function setup() {
-  return { users: [login(USERS.guest1), login(USERS.guest2)] };
+  const users = [login(USERS.guest1), login(USERS.guest2)];
+  users.forEach(warmUp);
+  return { users };
 }
 
 export default function (data) {

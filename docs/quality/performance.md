@@ -5,7 +5,7 @@
 ## At a glance
 
 All eight k6 scenarios pass their budget on a 4-core machine running the whole full stack. The load test also found
-two capacity limits that the functional tests could not show (P-1, P-2).
+two capacity limits (P-1, P-2) and one concurrency bug (P-4, fixed here) that the functional tests could not show.
 
 | Question | Answer | Evidence |
 |----------|--------|----------|
@@ -54,7 +54,7 @@ All latencies are k6 client-side timings through the gateway, in ms.
 | | | change booking | 9.5 | 16.3 | 23.2 | 300 / 800 | | pass |
 | | | cancel booking | 7.7 | 14.0 | 20.7 | 300 / 800 | | pass |
 | `contention` | 50 VUs, same room and stay | create booking | 319 | 460 | 473 | (exactly 1 x 201) | 1 x 201, 49 x 409 | pass |
-| `rate_limit` | 1 client, 40 searches in 50 s, default limits | availability | | | | 30 x 200, 10 x 429 | as expected | pass |
+| `rate_limit` | 1 client, 40 searches 1.25 s apart, default limits | availability | | | | 30 x 200, 10 x 429 | as expected | pass |
 | `smoke` | 1 VU, each operation once | all | | | | 100 % checks | 0 | pass |
 | `seed` | 4 VUs, 615 bookings | create (staff) | | | | every 201 or 409 | 0 | pass |
 
@@ -90,6 +90,7 @@ approximate for windows that did not start with a fresh booking-api.
 |----|---------|----------|--------|-----------|
 | **P-1** | **Pricing quota is per caller, and booking-api is one caller.** booking-api asks pricing-api for one quote per room type on each cache miss. pricing-api allows 1,200 quotes a minute per caller address. | With the default quote limit and cold searches at 30/s: **1,975 quotes got 429** and **5,918 prices fell back** to the static $100. Search p95 rose from 11 ms to **1,004 ms**, because booking-api retries a 429 quote until its 1 s total pricing timeout (`PricingService:TotalTimeout`) and only then falls back. (Run on the same stack with only the pricing override removed, 19:24-19:27 UTC.) | Under real search traffic, Suites can be offered and booked at $100 (`PriceSource=Fallback`), and searches slow to ~1 s. It is also a cheap abuse path. | Accepted for the demo as **RR-32** (threat model), with a revisit trigger. The fix is to partition the quote limit by service client, not IP, quote all room types in one call, and re-quote or flag `Fallback` bookings. The load overlay raises the quote limit so the other scenarios measure the booking path. |
 | **P-2** | **E-mails lag at 10 bookings/s.** Each booking event makes notification-worker read the guest's contact through `/internal/guests/{id}/contact`, which allows 600 calls a minute per service client (`ServiceAuth:ClientPermitLimit`). `booking_journey` creates 30 events a second (create, change, cancel). | During `booking_journey`: **1,968 of 4,603** contact lookups got 429. After the run, RabbitMQ held **4,625 ready messages**, and it was still draining ~2 min later (3,727). **0 dead-lettered**, so nothing was lost: messages are retried. | The "booking -> e-mail in < 5 s at 10 bookings/s" target (8.1) is **not met**. E-mails arrive minutes late at this rate. Delivery is still at-least-once. | Raise the notification client's limit to its event rate (for example 3,000/min), or cache contacts briefly in the worker. Left at the default here, so the finding stays visible; a follow-up for Anton to schedule, not changed in F-63. |
+| **P-4** | **Valid tokens got 401 right after the gateway started** (found by the CI run of this PR). The first request with a new key id starts the JWKS fetch; concurrent requests saw the fetch throttle, did not wait, and were validated against no keys. | CI `seed`: 3 of the first 615 bookings answered 401. Reproduced locally: 5 of 6 concurrent requests with a valid token right after a gateway restart got 401. The same happens after booking-api restarts with a new ephemeral key. The SPA treats a 401 as "signed out". | Users signed out at every gateway start or booking-api deploy under concurrent traffic. | **Fixed in this PR** in the gateway and analytics-api `SigningKeyCache` (an unknown kid waits for the in-flight fetch; still one fetch per 30 s). Regression test `Concurrent_first_requests_wait_for_the_signing_key_instead_of_failing` fails before the fix and passes after; all 76 gateway tests pass. The k6 scenarios also warm the key once in `setup()`. |
 | P-3 | **Warm and cold search differ less than expected.** Turning Redis off does not turn caching off: booking-api's HybridCache keeps a 10 s in-memory layer. | With Redis off and the Zipf pool, 81 % of searches were still hits. The cache-off run therefore uses 4,000 uniform ranges over 18 months (19 % hits). | Measurement only. | Documented in `search_load.js` and deployment view 8.3. |
 
 Nothing else failed. There were no 5xx in any window, no cache errors, and no dead-lettered messages. booking-api memory

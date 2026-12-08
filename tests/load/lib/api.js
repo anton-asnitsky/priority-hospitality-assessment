@@ -77,3 +77,16 @@ export function guestBookings(token, guestId, query) {
   const q = query ? `?${query}` : '';
   return http.get(`${BASE_URL}/api/guests/${guestId}/bookings${q}`, params('guest_bookings', token, [200]));
 }
+
+/**
+ * One authenticated request before the load starts, so the gateway has fetched booking-api's signing key (finding P-4:
+ * while that first fetch is in flight, concurrent requests with the new key id get 401).
+ */
+export function warmUp(session) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const res = http.get(`${BASE_URL}/api/bookings/00000000-0000-0000-0000-000000000000`, params('warm_up', session.token, [401, 403, 404]));
+    if (res.status !== 401) return;
+    sleep(1);
+  }
+  throw new Error('the gateway kept refusing a fresh token');
+}
