@@ -35,5 +35,5 @@ test('a visitor filters the free rooms by type and price', async ({ page }) => {
 
   await page.locator('.ant-empty').getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).not.toHaveURL(/roomType|maxPrice/);
-  await expect(page.getByText(/rooms? available for 2 nights/)).toBeVisible();
+  await expect(page.getByText(/rooms? available at Grand Hotel for 2 nights/)).toBeVisible();
 });

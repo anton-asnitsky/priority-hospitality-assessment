@@ -75,5 +75,8 @@
     "updateAvailable": "גרסה חדשה של האתר זמינה.",
     "reload": "טעינה מחדש לעדכון",
     "bookUnavailableLabel": "הזמנת חדר {{number}}, לא זמין ללא חיבור"
+  },
+  "hotel": {
+    "fallback": "מלון {{id}}"
   }
 }

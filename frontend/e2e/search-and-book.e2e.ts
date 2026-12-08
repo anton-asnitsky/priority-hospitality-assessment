@@ -19,7 +19,7 @@ test('a visitor searches, signs in from Book and books a room', async ({ page })
   await expectNoSeriousA11yViolations(page);
 
   await searchRooms(page, stay.checkIn, stay.checkOut);
-  await expect(page.getByText(/rooms? available for 2 nights/)).toBeVisible();
+  await expect(page.getByText(/rooms? available at Grand Hotel for 2 nights/)).toBeVisible();
   await expectNoSeriousA11yViolations(page);
 
   await page

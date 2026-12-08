@@ -19,7 +19,8 @@
     "nights_other": "{{count}} nights",
     "total": "Total",
     "created": "Booked on",
-    "updated": "Last changed"
+    "updated": "Last changed",
+    "hotel": "Hotel"
   },
   "readOnly": {
     "cancelled": "This booking is cancelled and can no longer be changed.",

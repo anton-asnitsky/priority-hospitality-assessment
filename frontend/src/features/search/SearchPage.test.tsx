@@ -58,7 +58,7 @@ describe('/search', () => {
     await user.type(screen.getByLabelText('Check-out'), checkOut);
     await user.click(screen.getByRole('button', { name: 'Search availability' }));
 
-    expect(await screen.findByText('2 rooms available for 3 nights')).toBeInTheDocument();
+    expect(await screen.findByText('2 rooms available at Grand Hotel for 3 nights')).toBeInTheDocument();
     expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${checkOut}`);
     expect(searches).toEqual([`?checkin=${checkIn}&checkout=${checkOut}`]);
 
@@ -142,7 +142,7 @@ describe('/search', () => {
     expect(retry).toBeEnabled();
     await user.click(retry);
 
-    expect(await screen.findByText('2 rooms available for 3 nights')).toBeInTheDocument();
+    expect(await screen.findByText('2 rooms available at Grand Hotel for 3 nights')).toBeInTheDocument();
   });
 
   it('sends a signed-out guest to login and books after coming back', async () => {
@@ -184,7 +184,7 @@ describe('/search', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/booking/${BOOKING_ID}`);
     });
-    expect(request).toEqual({ roomId: 6, checkIn, checkOut });
+    expect(request).toEqual({ roomId: 6, checkIn, checkOut, hotelId: 1 });
     expect(client.getQueryData(['booking', BOOKING_ID])).toMatchObject({ id: BOOKING_ID, status: 'Confirmed' });
   });
 
@@ -205,7 +205,7 @@ describe('/search', () => {
     expect(
       await screen.findByText('Room 204 was just booked by someone else. The list has been refreshed.'),
     ).toBeInTheDocument();
-    expect(await screen.findByText('1 room available for 3 nights')).toBeInTheDocument();
+    expect(await screen.findByText('1 room available at Grand Hotel for 3 nights')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Room 204' })).not.toBeInTheDocument();
   });
 
@@ -223,7 +223,7 @@ describe('/search', () => {
     it('applies room type and price filters, sends them to the API and keeps them in the URL', async () => {
       const searches = serveAvailability();
       const { router, user } = renderApp(searchPath);
-      expect(await screen.findByText('2 rooms available for 3 nights')).toBeInTheDocument();
+      expect(await screen.findByText('2 rooms available at Grand Hotel for 3 nights')).toBeInTheDocument();
 
       const filters = screen.getByRole('form', { name: 'Filter rooms' });
       await user.click(within(filters).getByRole('checkbox', { name: 'Suite' }));
@@ -256,7 +256,7 @@ describe('/search', () => {
     it('checks the prices before applying them', async () => {
       const searches = serveAvailability();
       const { router, user } = renderApp(searchPath);
-      await screen.findByText('2 rooms available for 3 nights');
+      await screen.findByText('2 rooms available at Grand Hotel for 3 nights');
 
       await user.type(screen.getByLabelText('Lowest price per night (USD)'), '150');
       await user.type(screen.getByLabelText('Highest price per night (USD)'), '90');
@@ -272,7 +272,7 @@ describe('/search', () => {
       const searches = serveAvailability();
       const { router, user } = renderApp(`${searchPath}&roomType=Suite`);
       expect(await screen.findByRole('checkbox', { name: 'Suite' })).toBeChecked();
-      await screen.findByText('2 rooms available for 3 nights');
+      await screen.findByText('2 rooms available at Grand Hotel for 3 nights');
 
       const newCheckOut = addDays(today, 12);
       await user.clear(screen.getByLabelText('Check-out'));
@@ -302,5 +302,126 @@ describe('/search', () => {
       });
       expect(await screen.findByText('No rooms available for these dates')).toBeInTheDocument();
     });
+  });
+});
+
+describe('/search hotel selector (F-72)', () => {
+  it('lists the hotels in a labelled select that defaults to the Grand Hotel', async () => {
+    serveAvailability();
+    renderApp(searchPath);
+
+    const select = await screen.findByRole('combobox', { name: 'Hotel' });
+    expect(select).toHaveValue('1');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Grand Hotel, Tel Aviv', 'Red Sea Resort, Eilat']);
+  });
+
+  it('writes the hotel to the URL, keeps the stay and sends hotelId with the search', async () => {
+    const searches = serveAvailability();
+    const { router, user } = renderApp(searchPath);
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Hotel' }), 'Red Sea Resort, Eilat');
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${checkOut}&hotelId=2`);
+    });
+    await waitFor(() => {
+      expect(searches).toContain(`?checkin=${checkIn}&checkout=${checkOut}&hotelId=2`);
+    });
+    // The default hotel is the absence of the parameter, and sends none.
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Hotel' }), 'Grand Hotel, Tel Aviv');
+    await waitFor(() => {
+      expect(router.state.location.search).toBe(`?checkin=${checkIn}&checkout=${checkOut}`);
+    });
+  });
+
+  it('starts from the hotel in a shared link', async () => {
+    const searches = serveAvailability();
+    renderApp(`${searchPath}&hotelId=2`);
+
+    expect(await screen.findByRole('combobox', { name: 'Hotel' })).toHaveValue('2');
+    expect(await screen.findByText('2 rooms available at Red Sea Resort for 3 nights')).toBeInTheDocument();
+    expect(searches).toEqual([`?checkin=${checkIn}&checkout=${checkOut}&hotelId=2`]);
+  });
+
+  it.each(['abc', '0', '-3', '2.5', '1e3x'])('falls back to hotel 1 for a malformed hotelId (%s)', async (bad) => {
+    const searches = serveAvailability();
+    renderApp(`${searchPath}&hotelId=${bad}`);
+
+    expect(await screen.findByRole('combobox', { name: 'Hotel' })).toHaveValue('1');
+    expect(await screen.findByText('2 rooms available at Grand Hotel for 3 nights')).toBeInTheDocument();
+    expect(searches).toEqual([`?checkin=${checkIn}&checkout=${checkOut}`]);
+  });
+
+  it('falls back to hotel 1 for a hotelId the list does not know, without asking the API for it', async () => {
+    const searches = serveAvailability();
+    renderApp(`${searchPath}&hotelId=99`);
+
+    expect(await screen.findByRole('combobox', { name: 'Hotel' })).toHaveValue('1');
+    expect(await screen.findByText('2 rooms available at Grand Hotel for 3 nights')).toBeInTheDocument();
+    expect(searches).toEqual([`?checkin=${checkIn}&checkout=${checkOut}`]);
+  });
+
+  it('keeps working with hotel 1 and shows no selector or error when the hotels request fails', async () => {
+    server.use(http.get('*/api/hotels', () => problem(500, { code: 'server_error' })));
+    const searches = serveAvailability();
+    renderApp(`${searchPath}&hotelId=2`);
+
+    expect(await screen.findByText('2 rooms available at Hotel 1 for 3 nights')).toBeInTheDocument();
+    expect(searches).toEqual([`?checkin=${checkIn}&checkout=${checkOut}`]);
+    expect(screen.queryByRole('combobox', { name: 'Hotel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "We couldn't load the hotel list, so we're showing the Grand Hotel.",
+    );
+  });
+
+  it('shows no fallback notice without a hotelId, even when the hotels request fails', async () => {
+    server.use(http.get('*/api/hotels', () => problem(500, { code: 'server_error' })));
+    serveAvailability();
+    renderApp(searchPath);
+
+    expect(await screen.findByText('2 rooms available at Hotel 1 for 3 nights')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('books in the selected hotel', async () => {
+    let request: unknown;
+    serveAvailability();
+    server.use(
+      http.post('*/api/bookings', async ({ request: incoming }) => {
+        request = await incoming.json();
+        return HttpResponse.json(
+          {
+            id: BOOKING_ID,
+            guestId: GUEST1_ID,
+            hotelId: 2,
+            roomId: 6,
+            roomNumber: '204',
+            roomType: 'Deluxe',
+            checkIn,
+            checkOut,
+            nights: 3,
+            status: 'Confirmed',
+            totalAmount: 300,
+            currency: 'USD',
+            createdAt: '2026-12-07T10:00:00Z',
+            updatedAt: '2026-12-07T10:00:00Z',
+          },
+          { status: 201 },
+        );
+      }),
+    );
+    const { router, user } = renderApp(`/login?returnTo=${encodeURIComponent(`${searchPath}&hotelId=2`)}`);
+    await signIn(user, 'guest1');
+    await user.click(await screen.findByRole('button', { name: 'Book room 204' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/booking/${BOOKING_ID}`);
+    });
+    expect(request).toEqual({ roomId: 6, checkIn, checkOut, hotelId: 2 });
   });
 });

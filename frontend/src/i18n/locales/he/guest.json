@@ -24,7 +24,8 @@
     "stay": "{{from}} עד {{to}}",
     "nights_one": "לילה אחד",
     "nights_two": "שני לילות",
-    "nights_other": "{{count}} לילות"
+    "nights_other": "{{count}} לילות",
+    "hotel": "מלון:"
   },
   "loadMore": "הצגת הזמנות נוספות",
   "shown": "מוצגות {{shown}} מתוך {{total}} הזמנות.",

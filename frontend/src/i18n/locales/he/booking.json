@@ -20,7 +20,8 @@
     "nights_other": "{{count}} לילות",
     "total": "סה״כ",
     "created": "הוזמן בתאריך",
-    "updated": "עודכן לאחרונה"
+    "updated": "עודכן לאחרונה",
+    "hotel": "מלון"
   },
   "readOnly": {
     "cancelled": "ההזמנה בוטלה ולא ניתן עוד לשנות אותה.",

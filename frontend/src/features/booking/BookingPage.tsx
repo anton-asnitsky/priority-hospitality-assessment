@@ -13,6 +13,7 @@ import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useBookingChanged } from '../../realtime/context.ts';
 import { LiveStatus } from '../../realtime/LiveStatus.tsx';
 import { useViewer } from '../../pwa/context.ts';
+import { useHotelName, useHotels } from '../hotels/useHotels.ts';
 import { useAuth } from '../auth/session.ts';
 import { GuestPreferencesCard } from '../preferences/GuestPreferencesCard.tsx';
 import { useOnline } from '../../pwa/online.ts';
@@ -38,7 +39,6 @@ const LIVE_NOTICE_MS = 8_000;
 export function BookingPage() {
   const { id = '' } = useParams();
   const validId = isUuid(id);
-  const today = useMemo(() => hotelToday(), []);
   const [notice, setNotice] = useState('');
   const { t } = useTranslation('booking');
   const online = useOnline();
@@ -63,6 +63,12 @@ export function BookingPage() {
   const query = useGetBooking(id, {
     query: { queryKey: queryKeys.booking(id), enabled: validId, staleTime: 30_000 },
   });
+
+  const { hotels } = useHotels();
+  const nameOf = useHotelName();
+  // D-09: "today" is the booking's hotel's today (the default zone until the booking and the list have loaded).
+  const hotelZone = hotels?.find((hotel) => hotel.id === query.data?.hotelId)?.timeZone;
+  const today = useMemo(() => hotelToday(undefined, hotelZone), [hotelZone]);
 
   if (!validId || query.error?.status === 404) return <BookingProblem kind="notFound" />;
   if (query.error?.status === 403) return <BookingProblem kind="forbidden" />;
@@ -122,6 +128,8 @@ export function BookingPage() {
           {t('details.heading')}
         </h2>
         <dl className={styles.details}>
+          <dt>{t('details.hotel')}</dt>
+          <dd>{nameOf(booking.hotelId)}</dd>
           <dt>{t('details.room')}</dt>
           <dd>
             {booking.roomNumber} · {roomTypeLabel(booking.roomType)}

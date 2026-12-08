@@ -14,6 +14,7 @@ import { isUuid } from '../../shared/lib/ids.ts';
 import { BookingStatusTag } from '../../shared/ui/BookingStatusTag.tsx';
 import { useRealtime } from '../../realtime/context.ts';
 import { LiveStatus } from '../../realtime/LiveStatus.tsx';
+import { useHotelName } from '../hotels/useHotels.ts';
 import { useAuth } from '../auth/session.ts';
 import { useViewer } from '../../pwa/context.ts';
 import { useOnline } from '../../pwa/online.ts';
@@ -224,6 +225,7 @@ function useLiveNotice(bookings: readonly Booking[]): string {
 
 function BookingList({ bookings, empty }: { readonly bookings: readonly Booking[]; readonly empty: string }) {
   const { t } = useTranslation('guest');
+  const nameOf = useHotelName();
   if (bookings.length === 0) return <p className={styles.emptyTab}>{empty}</p>;
 
   return (
@@ -242,6 +244,9 @@ function BookingList({ bookings, empty }: { readonly bookings: readonly Booking[
                     {t('item.title', { number: booking.roomNumber, type: roomTypeLabel(booking.roomType) })}
                   </strong>
                   <BookingStatusTag status={booking.status} />
+                </span>
+                <span className={styles.itemHotel}>
+                  {t('item.hotel')} <bdi>{nameOf(booking.hotelId)}</bdi>
                 </span>
                 <span className={styles.itemBody}>
                   <span>

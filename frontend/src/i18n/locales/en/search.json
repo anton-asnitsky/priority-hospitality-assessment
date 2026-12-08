@@ -4,8 +4,8 @@
   "submit": "Search availability",
   "results": {
     "heading": "Available rooms",
-    "summary_one": "{{count}} room available {{forNights}}",
-    "summary_other": "{{count}} rooms available {{forNights}}",
+    "summary_one": "{{count}} room available at {{hotel}} {{forNights}}",
+    "summary_other": "{{count}} rooms available at {{hotel}} {{forNights}}",
     "forNights_one": "for {{count}} night",
     "forNights_other": "for {{count}} nights",
     "loading": "Searching for rooms...",
@@ -44,5 +44,10 @@
     "signInToBookLabel": "Sign in to book room {{number}}"
   },
   "bookingFailed": "We could not book this room.",
-  "roomTaken": "Room {{number}} was just booked by someone else. The list has been refreshed."
+  "roomTaken": "Room {{number}} was just booked by someone else. The list has been refreshed.",
+  "hotel": {
+    "label": "Hotel",
+    "option": "{{name}}, {{city}}",
+    "fallbackNotice": "We couldn't load the hotel list, so we're showing the Grand Hotel."
+  }
 }

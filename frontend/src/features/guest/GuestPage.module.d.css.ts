@@ -9,6 +9,7 @@ declare const styles: {
   readonly item: string;
   readonly itemHead: string;
   readonly itemBody: string;
+  readonly itemHotel: string;
   readonly empty: string;
   readonly emptyTab: string;
   readonly more: string;
