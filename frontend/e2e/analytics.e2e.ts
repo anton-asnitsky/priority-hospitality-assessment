@@ -25,13 +25,13 @@ test('staff open the analytics dashboard, change the range and read the tables',
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page).toHaveURL(new RegExp(`/analytics\\?from=${from}&to=${to}$`));
 
-  await page.getByText('Occupancy table', { exact: true }).click();
+  await page.locator('summary', { hasText: 'Occupancy table' }).click();
   const table = page.getByRole('table', { name: 'Occupancy table' });
   await expect(table.getByRole('row')).toHaveCount(31);
   // Every night shows the Grand Hotel's 12 sellable rooms (inventory read from booking-api).
   await expect(table.getByRole('cell', { name: '12', exact: true })).toHaveCount(30);
 
-  await page.getByText('Revenue table', { exact: true }).click();
+  await page.locator('summary', { hasText: 'Revenue table' }).click();
   await expect(page.getByRole('table', { name: 'Revenue table' }).getByRole('rowheader')).toHaveText([
     'Standard',
     'Deluxe',

@@ -49,7 +49,7 @@ curl -sS $admin "$mgmt/permissions/$vhost/notification" \
 curl -sS $admin "$mgmt/permissions/$vhost/pricing" \
   | jq -e '.configure == "^pricing\\." and .write == "^pricing\\." and .read == "^(booking\\.events$|pricing\\.)"' > /dev/null \
   || fail "pricing's broker permissions are not limited to pricing.* (+ read booking.events)"
-echo "ok  vhost /hotel with users admin, booking, notification and pricing; least privilege, no management access"
+echo "ok  vhost /hotel with users admin, analytics, booking, notification and pricing; least privilege, no management access"
 
 case "$(put "exchanges/$vhost/booking.events" '{"type":"topic","durable":true}')" in 201 | 204) ;; *) fail "cannot declare booking.events" ;; esac
 case "$(put "queues/$vhost/$queue" '{"durable":true,"auto_delete":false}')" in 201 | 204) ;; *) fail "cannot declare the smoke queue" ;; esac
