@@ -107,7 +107,7 @@ F-65 (demo video) moved here from M6 as the very last task, so the video shows t
 | F-70 | Guest preferences (room, dietary) | Could | 1 | 2026-12-08 | 2026-12-08 | 0.96 | Dev | [#45](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/45) | ✅ |
 | F-71 | Loyalty program (points, tiers) | Could | 2 | 2026-12-08 | 2026-12-08 | 2.44 | Dev | [#46](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/46) | ✅ |
 | F-72 | Multi-property support | Could | 3 | 2026-12-08 | 2026-12-09 | 7.75 | DBA | [#47](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/47) | ✅ |
-| F-65 | Demo video | Could | 0.5 | | | | Product | [#37](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/37) | ⬜ |
+| F-65 | Demo video | Could | 0.5 | 2026-12-09 | | | Product | [#37](https://github.com/anton-asnitsky/priority-hospitality-assessment/issues/37) | 🟨 |
 
 ## Change log
 

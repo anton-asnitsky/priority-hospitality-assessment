@@ -6,8 +6,13 @@ Take-home assessment for Priority Hospitality (Team Leader position): a hotel bo
 **.NET 10 / EF Core Booking microservice** and a **React 19** frontend, planned and delivered with the
 **AWS AI-Driven Development Life Cycle (AI-DLC)** by agent-based teams.
 
-> **Status:** every mandatory requirement and every item of the submission checklist is delivered, and so are
-> **all 25 bonuses**. Only the optional demo video (F-65) is still to come. Live status: [ROADMAP.md](ROADMAP.md).
+> **Status:** every mandatory requirement, every item of the submission checklist and **all 25 bonuses** are
+> delivered, including the optional demo video. Live status: [ROADMAP.md](ROADMAP.md).
+
+**▶ [Demo video](docs/demo/README.md)** (6 min, [demo.mp4](docs/demo/demo.mp4)): every mandatory requirement and all
+25 bonuses on the running stack, in seven chapters with a timestamp for each requirement.
+
+<a href="docs/demo/README.md"><img src="docs/demo/poster.jpg" alt="Demo video: Hotel Booking Platform walkthrough" width="560"></a>
 
 **Contents:**
 [1. Assessment alignment](#1-how-the-submission-meets-the-assessment) ·
@@ -66,7 +71,7 @@ and test points back to one of them.
 | S-07 Architecture diagram | C4 diagrams in [docs/architecture/README.md](docs/architecture/README.md) |
 | S-08 *(optional)* Docker setup | [compose.yaml](compose.yaml), plus a local Kubernetes option ([section 4](#4-deployment-options)) |
 | S-09 *(optional)* Performance benchmarks | [docs/quality/performance.md](docs/quality/performance.md) (k6) |
-| S-10 *(optional)* Demo video | F-65, recorded last so it shows the finished product |
+| S-10 *(optional)* Demo video | [docs/demo](docs/demo/README.md): a 6-minute walkthrough of every requirement and bonus, recorded last (F-65) by a script ([tools/demo](tools/demo/README.md)) so it can be recorded again |
 
 ### 1.4 Bonuses (all 25)
 
@@ -601,6 +606,7 @@ and act as `booking_app`. Migrations are committed and never edited after merge.
 | `src/Loyalty.Api`, `tests/Loyalty.*Tests` | loyalty-api (F-71, full mode): booking events -> points ledger and tiers -> `LoyaltyTierChanged` |
 | `frontend/` | Vite + React 19 + strict TypeScript, Ant Design 6 (zero-runtime CSS), React Router, TanStack Query with an Orval-generated client, i18next, React Hook Form + Zod; ESLint + Prettier, Vitest + Testing Library + MSW |
 | `deploy/`, `tests/load/`, `observability/` | Compose overlays and option B (Terragrunt, Helm), k6 scenarios, telemetry output |
+| `docs/demo/`, `tools/demo/` | The demo video (F-65) and the script that records it from a running full-mode stack |
 
 ### Authentication
 

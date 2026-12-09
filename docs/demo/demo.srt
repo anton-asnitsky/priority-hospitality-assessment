@@ -1,0 +1,159 @@
+1
+00:00:00,002 --> 00:00:07,008
+Priority Hospitality assessment: a walkthrough of every mandatory requirement and all 25 bonuses
+
+2
+00:00:07,008 --> 00:00:15,647
+1 · Run it: Docker Compose starts every service with one command (B-01); this is full mode, with all bonuses on
+
+3
+00:00:15,647 --> 00:00:23,948
+Health checks (B-04): liveness, and readiness that checks the database (Degraded when Redis or RabbitMQ is down)
+
+4
+00:00:23,948 --> 00:00:35,503
+2 · Architecture (R-32, S-07): five services, each with its own database, behind the YARP API gateway (B-02)
+
+5
+00:00:35,503 --> 00:00:38,003
+R-20 /search, served through the gateway on port 8080: pick a hotel and the dates
+
+6
+00:00:38,003 --> 00:00:41,899
+R-24 form validation: a check-out before the check-in is refused inline, before any request
+
+7
+00:00:41,899 --> 00:00:48,977
+R-25 loading state while the rooms load (network slowed down for the demo), then R-05 availability at $100/night (A-02)
+
+8
+00:00:48,977 --> 00:00:52,972
+B-12 advanced search: filter by room type and by price per night; the filters stay in the URL
+
+9
+00:00:52,972 --> 00:00:56,318
+Booking needs a signed-in guest (R-04, mock JWT with demo users): Book sends the visitor to sign in first
+
+10
+00:00:56,318 --> 00:00:59,056
+Back on the same search, now signed in as guest1: Book creates the booking (R-06, POST /api/bookings)
+
+11
+00:00:59,056 --> 00:01:03,057
+R-21 /booking/:id (R-07): status, room, dates and total; the page listens for live updates (B-13)
+
+12
+00:01:03,057 --> 00:01:07,744
+R-08 change the dates (PUT /api/bookings/{id}): one more night, priced again and checked against other bookings
+
+13
+00:01:07,744 --> 00:01:14,594
+B-13 real time: the front desk (staff, another session) moves the stay one day later; this page updates by itself
+
+14
+00:01:14,594 --> 00:01:22,109
+B-07 notification service and B-23 message queue: every change is an event on RabbitMQ, e-mailed in English and Hebrew
+
+15
+00:01:22,109 --> 00:01:34,577
+B-06 dynamic pricing (pricing microservice): July is summer season, +25 % per night, so a room is $125
+
+16
+00:01:34,577 --> 00:01:38,863
+R-22 /guest/:id: the guest dashboard with the booking history in Upcoming, Past and Cancelled tabs (R-10)
+
+17
+00:01:38,863 --> 00:01:50,777
+R-09 cancel (DELETE /api/bookings/{id}): with a confirmation, then read-only
+
+18
+00:01:50,777 --> 00:02:02,933
+R-23 mobile-first: the same pages at a 390 px phone width
+
+19
+00:02:02,933 --> 00:02:11,849
+B-08 guest preferences: room type, floor and bed, and dietary restrictions kept only with explicit consent
+
+20
+00:02:11,849 --> 00:02:17,901
+B-09 loyalty program (loyalty-api): 10 points per $1, pending until check-out; tiers Silver, Gold, Platinum with discounts
+
+21
+00:02:17,901 --> 00:02:26,916
+B-17 GDPR: a guest downloads everything held about them as JSON, and can erase their personal data
+
+22
+00:02:26,916 --> 00:02:34,493
+B-17: the export (an excerpt): profile, bookings, preferences and the activity on the account
+
+23
+00:02:34,493 --> 00:02:40,985
+B-11 English and Hebrew: one button switches the whole app, right to left in Hebrew
+
+24
+00:02:40,985 --> 00:02:52,252
+B-14 PWA with offline capability: the connection drops, and the bookings the guest opened stay readable
+
+25
+00:02:52,252 --> 00:03:01,959
+Signing out ends the in-memory session and removes the bookings saved on this device
+
+26
+00:03:01,959 --> 00:03:11,956
+B-15 analytics dashboard (analytics-api): occupancy, bookings and cancellations, revenue by room type; Staff and Admin only
+
+27
+00:03:11,956 --> 00:03:22,204
+B-10 multi-property: a second hotel, the Red Sea Resort in Eilat; hotel 1 stays the default for every client
+
+28
+00:03:22,204 --> 00:03:38,804
+B-16 role-based access: each role and hotel sees only what it may; ownership is checked on every booking
+
+29
+00:03:38,804 --> 00:03:46,711
+R-31 / S-05 API documentation: Swagger UI over the approved OpenAPI contract, which CI checks against the routes
+
+30
+00:03:46,711 --> 00:04:03,605
+R-01..R-03: proper status codes and RFC 9457 Problem Details with a stable code for every error
+
+31
+00:04:03,605 --> 00:04:22,490
+R-14 audit log and B-21 event sourcing: every change is an event in an append-only store; the audit log is projected from it
+
+32
+00:04:22,490 --> 00:04:37,331
+B-03 Redis cache for availability (60 s, refreshed on every booking) and B-05 structured JSON logs with a correlation ID
+
+33
+00:04:37,331 --> 00:04:49,641
+B-18 rate limiting: availability search allows 30 requests a minute per client, then 429 with Retry-After
+
+34
+00:04:49,641 --> 00:04:56,612
+B-06 the pricing microservice on its own: a per-night quote with the rules that applied
+
+35
+00:04:56,612 --> 00:05:03,960
+B-23 message queue: RabbitMQ with a transactional outbox; one queue per subscriber, retries and a dead-letter queue
+
+36
+00:05:03,960 --> 00:05:22,866
+B-25 monitoring: OpenTelemetry traces, metrics and logs from every service; one trace follows a booking end to end
+
+37
+00:05:22,866 --> 00:05:29,393
+B-19 tests: unit, integration (Testcontainers), gateway and Playwright end-to-end suites, mapped to endpoints and journeys
+
+38
+00:05:29,393 --> 00:05:36,905
+B-20 / S-09 load test (k6): every scenario within budget; 50 concurrent bookings of one room give 1 x 201 and 49 x 409
+
+39
+00:05:36,905 --> 00:05:45,954
+B-24 CI/CD: GitHub Actions on every pull request (one required check), signed multi-arch releases to GHCR, local Kubernetes
+
+40
+00:05:45,954 --> 00:05:52,965
+Planned and run with AI-DLC: features with estimates and actual hours, one issue, branch and PR per feature

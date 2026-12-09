@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Demo</title>
+<link rel="stylesheet" href="/vendor/github-markdown-light.css">
+<style>
+  :root { --navy: #0b1f3a; --gold: #c9a227; --ink: #1d2433; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: Inter, "DejaVu Sans", sans-serif; }
+  body { background: var(--navy); color: #fff; overflow: hidden; }
+  .view { display: none; height: 100%; }
+  .view.on { display: flex; }
+
+  /* Title and chapter cards */
+  #card { flex-direction: column; justify-content: center; padding: 0 9vw; }
+  #card .kicker { color: var(--gold); font-size: 22px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 18px; }
+  #card h1 { font-size: 64px; margin: 0 0 22px; line-height: 1.1; }
+  #card .sub { font-size: 26px; color: #c8d3e6; max-width: 1150px; line-height: 1.45; }
+  #card ul { margin: 28px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 60px; max-width: 1250px; }
+  #card li { font-size: 21px; color: #dfe7f3; padding: 6px 0 6px 28px; position: relative; break-inside: avoid; }
+  #card li::before { content: ""; position: absolute; left: 0; top: 15px; width: 12px; height: 12px; border-radius: 3px; background: var(--gold); }
+  #card .tags { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px; }
+  #card .tag { border: 1px solid #3c5a85; border-radius: 999px; padding: 6px 16px; font-size: 18px; color: #c8d3e6; }
+
+  /* Terminal */
+  #term { flex-direction: column; background: #0d1117; padding: 26px 34px; }
+  #term .bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  #term .dot { width: 13px; height: 13px; border-radius: 50%; }
+  #term .title { margin-left: 14px; color: #8b949e; font: 16px "DejaVu Sans Mono", monospace; }
+  #term pre { margin: 0; flex: 1; min-height: 0; font: 17px/1.45 "DejaVu Sans Mono", monospace; color: #e6edf3; white-space: pre-wrap; word-break: break-all; overflow-y: auto; scrollbar-width: none; }
+  #term .prompt { color: #3fb950; }
+  #term .cmd { color: #f0f6fc; font-weight: bold; }
+  #term .note { color: #d29922; }
+  #term .ok { color: #3fb950; }
+  #term .err { color: #ff7b72; }
+
+  /* Documents (rendered Markdown, diagrams, tables) */
+  #doc { background: #f6f8fa; color: var(--ink); justify-content: center; overflow: hidden; }
+  #doc .page { width: 1280px; margin: 26px 0; max-height: calc(100% - 52px); background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 30px 44px; overflow-y: auto; scrollbar-width: none; }
+  #doc .crumb { font: 15px "DejaVu Sans Mono", monospace; color: #57606a; margin-bottom: 12px; }
+  #doc .markdown-body { font-size: 17px; }
+  #doc .markdown-body table { font-size: 15px; }
+  #doc .mermaid { display: flex; justify-content: center; }
+  #doc .mermaid svg { max-height: 760px; }
+  .hl { background: #fff8c5 !important; }
+</style>
+</head>
+<body>
+<section id="card" class="view on"></section>
+<section id="term" class="view">
+  <div class="bar"><span class="dot" style="background:#ff5f56"></span><span class="dot" style="background:#ffbd2e"></span><span class="dot" style="background:#27c93f"></span><span class="title" id="term-title">bash</span></div>
+  <pre id="out"></pre>
+</section>
+<section id="doc" class="view"><div class="page"><div class="crumb" id="crumb"></div><article class="markdown-body" id="md"></article></div></section>
+
+<script src="/vendor/marked.umd.js"></script>
+<script src="/vendor/mermaid.min.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  function show(id) { document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === id)); }
+
+  // A title or chapter card: { kicker, title, sub, bullets[], tags[] }
+  window.card = ({ kicker = '', title = '', sub = '', bullets = [], tags = [] }) => {
+    $('card').innerHTML =
+      (kicker ? `<div class="kicker">${esc(kicker)}</div>` : '') +
+      `<h1>${esc(title)}</h1>` +
+      (sub ? `<div class="sub">${esc(sub)}</div>` : '') +
+      (bullets.length ? `<ul>${bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : '') +
+      (tags.length ? `<div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : '');
+    show('card');
+  };
+
+  // A terminal: steps = [{ cmd, out, note }]; the command is typed, then the real output is printed.
+  window.term = async ({ title = 'bash', steps, keep = false }) => {
+    show('term');
+    $('term-title').textContent = title;
+    const out = $('out');
+    if (!keep) out.innerHTML = '';
+    for (const step of steps) {
+      if (step.note) out.insertAdjacentHTML('beforeend', `<span class="note"># ${esc(step.note)}</span>\n`);
+      if (step.cmd) {
+        out.insertAdjacentHTML('beforeend', '<span class="prompt">$ </span><span class="cmd"></span>');
+        const cmd = out.lastElementChild;
+        for (const ch of step.cmd) { cmd.textContent += ch; await sleep(14); }
+        out.insertAdjacentHTML('beforeend', '\n');
+        await sleep(350);
+      }
+      if (step.out) {
+        for (const line of step.out.replace(/\s+$/, '').split('\n')) {
+          const cls = /\b(HTTP\/\S+ (2\d\d)|healthy|Healthy|PASS|201|204)\b/.test(line) ? 'ok' : /\b(409|429|400|401|422|403|ERROR|Unhealthy)\b/.test(line) ? 'err' : '';
+          out.insertAdjacentHTML('beforeend', cls ? `<span class="${cls}">${esc(line)}</span>\n` : `${esc(line)}\n`);
+          out.scrollTop = out.scrollHeight;
+          await sleep(18);
+        }
+      }
+      out.insertAdjacentHTML('beforeend', '\n');
+      await sleep(250);
+    }
+  };
+
+  // A Markdown document (or part of one) from the repository, rendered GitHub-style; ```mermaid blocks are drawn.
+  window.doc = async ({ crumb, markdown, highlight = [], scrollMs = 0 }) => {
+    $('crumb').textContent = crumb;
+    const md = $('md');
+    md.innerHTML = marked.parse(markdown);
+    md.querySelectorAll('code.language-mermaid').forEach((code) => {
+      const div = document.createElement('div');
+      div.className = 'mermaid';
+      div.textContent = code.textContent;
+      code.parentElement.replaceWith(div);
+    });
+    show('doc');
+    if (md.querySelector('.mermaid')) {
+      mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' });
+      await mermaid.run({ nodes: md.querySelectorAll('.mermaid') });
+    }
+    for (const text of highlight) {
+      md.querySelectorAll('tr, li, p').forEach((el) => { if (el.textContent.includes(text)) el.classList.add('hl'); });
+    }
+    // Long documents scroll slowly to the end while they are on screen.
+    const page = md.parentElement;
+    page.scrollTop = 0;
+    const max = page.scrollHeight - page.clientHeight;
+    if (max > 0 && scrollMs > 0) {
+      setTimeout(() => {
+        const start = performance.now();
+        const step = (now) => {
+          const t = Math.min(1, (now - start) / scrollMs);
+          page.scrollTop = max * (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+          if (t < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }, 1500);
+    }
+  };
+</script>
+</body>
+</html>
