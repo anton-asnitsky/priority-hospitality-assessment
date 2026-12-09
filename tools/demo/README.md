@@ -23,7 +23,7 @@ DEV=1 node record.cjs    # headless dry run with short pauses: a screenshot per 
 ```
 
 On Linux, set `OTELCOL_USER="$(id -u):$(id -g)"` before step 1 so the collector can write `observability/data`.
-`COMPOSE` (default `docker compose --env-file tools/demo/demo.env --env-file deploy/full.env`), `APP_URL` (gateway,
+`DEMO_ENV_FILE` (the stack's compose settings, default `tools/demo/demo.env`), `APP_URL` (gateway,
 `http://localhost:8080`) and `API_URL` (booking-api, `http://localhost:5080`) override the targets.
 
 Then copy `out/demo.mp4` to `docs/demo/demo.mp4` and `out/captions.srt` to `docs/demo/demo.srt`, and update the

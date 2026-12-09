@@ -7,7 +7,7 @@
 'use strict';
 
 const { chromium } = require('playwright');
-const { execSync, spawn } = require('node:child_process');
+const { execFileSync, execSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -22,15 +22,25 @@ const W = 1920;
 const H = 1080;
 const BAND = 120; // caption band under the browser window
 const SCALE = 1.25; // browser zoom, so the UI reads well in a 1080p video
-const COMPOSE = process.env.COMPOSE ?? 'docker compose --env-file tools/demo/demo.env --env-file deploy/full.env';
+// Every command the video runs is a fixed script; the values it needs (URLs, ids, dates, tokens) reach it as
+// environment variables, never by building the command line from them.
+const vars = {
+  APP,
+  API,
+  DEMO_ENV_FILE: process.env.DEMO_ENV_FILE ?? 'tools/demo/demo.env', // compose settings of the recorded stack
+};
 
 fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
 
 // ---------------------------------------------------------------------------------------------- helpers
 
-const sh = (cmd) => {
+// `dc` is docker compose for the recorded stack; scripts use it as they would the real command.
+const PRELUDE = 'dc() { docker compose --env-file "$DEMO_ENV_FILE" --env-file deploy/full.env "$@"; }\n';
+const sh = (script) => {
   try {
-    return execSync(cmd, { cwd: ROOT, encoding: 'utf8', shell: '/bin/bash', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('bash', ['-c', PRELUDE + script], {
+      cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...vars }, stdio: ['ignore', 'pipe', 'pipe'],
+    });
   } catch (error) {
     return `${error.stdout ?? ''}${error.stderr ?? ''}`;
   }
@@ -179,11 +189,12 @@ function writeCaptions() {
 function encode() {
   if (DEV) return;
   // Burn the captions in, then a web-friendly H.264 file (fast start) that GitHub and browsers play inline.
-  execSync(
-    `ffmpeg -y -loglevel error -i raw.mp4 -vf "drawbox=x=0:y=${H - BAND}:w=${W}:h=${BAND}:color=0x0b1f3a:t=fill,ass=captions.ass" -c:v libx264 -preset slow -crf 24 -tune stillimage ` +
-      `-pix_fmt yuv420p -movflags +faststart demo.mp4`,
-    { cwd: OUT, stdio: 'inherit' },
-  );
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-i', 'raw.mp4',
+    '-vf', `drawbox=x=0:y=${H - BAND}:w=${W}:h=${BAND}:color=0x0b1f3a:t=fill,ass=captions.ass`,
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-tune', 'stillimage',
+    '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'demo.mp4',
+  ], { cwd: OUT, stdio: 'inherit' });
 }
 
 // ----------------------------------------------------------------------------------------------- scenes
@@ -200,7 +211,7 @@ async function card(deckPage, arg, ms = 3500) {
 }
 /** Runs each command for real, then types it and prints its output in the terminal view. */
 async function terminal(deckPage, title, steps, ms = 4000) {
-  const shown = steps.map((s) => ({ note: s.note, cmd: s.show ?? s.cmd, out: s.out ?? ((s.run ?? s.cmd) ? sh(s.run ?? s.cmd) : '') }));
+  const shown = steps.map((s) => ({ note: s.note, cmd: s.show ?? s.cmd, out: s.out ?? (s.run ? sh(s.run) : '') }));
   for (const s of shown) if (s.out.split('\n').length > 18) s.out = `${s.out.split('\n').slice(0, 18).join('\n')}\n...`;
   await deckView(deckPage, 'term', { title, steps: shown });
   await shot(deckPage);
@@ -290,6 +301,10 @@ async function top(page) {
   const march = nextDate(3, 10);
   const july = nextDate(7, 14);
   const guest1 = '0193f1c2-8d4e-7b3a-9f10-2c4d6e8fa1b3';
+  Object.assign(vars, {
+    MARCH: march, MARCH1: plusDays(march, 1), MARCH2: plusDays(march, 2), MARCH3: plusDays(march, 3),
+    JULY: july, JULY2: plusDays(july, 2), GUEST1_ID: guest1,
+  });
 
   const tokens = {};
   for (const user of ['staff', 'staff2', 'guest2', 'admin']) tokens[user] = await token(user);
@@ -331,14 +346,14 @@ async function top(page) {
     { note: 'One command (Docker only): docker compose --env-file deploy/full.env up -d --build --wait' },
     {
       cmd: 'docker compose ps --format "table {{.Service}}\\t{{.Status}}"',
-      run: `${COMPOSE} ps --format "table {{.Service}}\\t{{.Status}}"`,
+      run: 'dc ps --format "table {{.Service}}\\t{{.Status}}"',
     },
   ], 6500);
   say('Health checks (B-04): liveness, and readiness that checks the database (Degraded when Redis or RabbitMQ is down)');
   await terminal(deckPage, 'health checks', [
     { cmd: `curl -s ${API}/health/ready | jq -c '{status, entries: (.entries | map_values(.status))}'`,
-      run: `curl -s ${API}/health/ready | jq -c '{status, entries: ((.entries // .checks // {}) | map_values(.status? // .))}' 2>/dev/null || curl -s ${API}/health/ready` },
-    { cmd: `curl -s -o /dev/null -w "%{http_code}\\n" ${API}/health/live` },
+      run: `curl -s "$API/health/ready" | jq -c '{status, entries: ((.entries // .checks // {}) | map_values(.status? // .))}' 2>/dev/null || curl -s "$API/health/ready"` },
+    { cmd: `curl -s -o /dev/null -w "%{http_code}\\n" ${API}/health/live`, run: 'curl -s -o /dev/null -w "%{http_code}\\n" "$API/health/live"' },
   ], 4500);
 
   // ------------------------------------------------------------------------------------------ 2. architecture
@@ -399,6 +414,7 @@ async function top(page) {
   await shot(app);
   const marchId = new URL(app.url()).pathname.split('/').at(-1);
   const guest1Token = tokens.ui;
+  Object.assign(vars, { MARCH_ID: marchId, GUEST1: guest1Token, GUEST2: tokens.guest2, ADMIN: tokens.admin });
 
   say('R-08 change the dates (PUT /api/bookings/{id}): one more night, priced again and checked against other bookings');
   const edit = app.getByRole('region', { name: 'Edit dates' });
@@ -447,6 +463,7 @@ async function top(page) {
   await sleep(2500);
   const julyId = new URL(app.url()).pathname.split('/').at(-1);
   const julyRoom = (await api('GET', `/api/bookings/${julyId}`, { token: staffToken })).json.roomId;
+  vars.JULY_ROOM = String(julyRoom);
 
   say('R-22 /guest/:id: the guest dashboard with the booking history in Upcoming, Past and Cancelled tabs (R-10)');
   await click(app, app.getByRole('link', { name: 'My bookings', exact: true }));
@@ -519,6 +536,7 @@ async function top(page) {
   await click(app, app.getByRole('button', { name: 'Download my data' }));
   const download = await downloading;
   const exportFile = path.join(OUT, 'guest-export.json');
+  vars.EXPORT_FILE = exportFile;
   await download.saveAs(exportFile);
   await sleep(1500);
   await click(app, app.getByRole('button', { name: 'Erase my data' }));
@@ -529,7 +547,7 @@ async function top(page) {
   say('B-17: the export (an excerpt): profile, bookings, preferences and the activity on the account');
   await terminal(deckPage, 'guest-export.json', [
     { cmd: `jq -c '.guest, .preferences, .loyalty, .bookings[], .activity[]' ${path.basename(exportFile)}`,
-      run: `jq -c '(.guest | {firstName, lastName, email, phone, erasedAt}), (.preferences | {roomType, floor, bedType, dietaryRestrictions}), .loyalty, (.bookings[] | {roomNumber, checkIn, checkOut, status, totalAmount}), (.activity[] | {action, timestamp, actorRole})' "${exportFile}" | cut -c1-150` },
+      run: `jq -c '(.guest | {firstName, lastName, email, phone, erasedAt}), (.preferences | {roomType, floor, bedType, dietaryRestrictions}), .loyalty, (.bookings[] | {roomNumber, checkIn, checkOut, status, totalAmount}), (.activity[] | {action, timestamp, actorRole})' "$EXPORT_FILE" | cut -c1-150` },
   ], 5000);
   await app.bringToFront();
   await top(app);
@@ -620,55 +638,58 @@ async function top(page) {
   say('R-01..R-03: proper status codes and RFC 9457 Problem Details with a stable code for every error');
   await terminal(deckPage, 'REST API (R-01..R-10)', [
     { note: 'Validation: check-out before check-in' },
-    { cmd: `curl -s "${APP}/api/rooms/availability?checkin=${plusDays(march, 3)}&checkout=${march}" | jq -c '{status, code, errors}'` },
+    { cmd: `curl -s "${APP}/api/rooms/availability?checkin=${plusDays(march, 3)}&checkout=${march}" | jq -c '{status, code, errors}'`,
+      run: `curl -s "$APP/api/rooms/availability?checkin=$MARCH3&checkout=$MARCH" | jq -c '{status, code, errors}'` },
     { note: "A-04 double booking: guest2 tries guest1's July room and dates; a PostgreSQL exclusion constraint decides" },
     {
       show: `curl -s -X POST ${APP}/api/bookings -H "Authorization: Bearer $GUEST2" -d '{"roomId":${julyRoom},"checkIn":"${july}","checkOut":"${plusDays(july, 2)}"}' | jq -c '{status, code, title}'`,
-      run: `curl -s -X POST ${APP}/api/bookings -H "Authorization: Bearer ${guest2Token}" -H 'Content-Type: application/json' -d '{"roomId":${julyRoom},"checkIn":"${july}","checkOut":"${plusDays(july, 2)}"}' | jq -c '{status, code, title}'`,
+      run: `jq -nc --argjson roomId "$JULY_ROOM" '{roomId: $roomId, checkIn: env.JULY, checkOut: env.JULY2}' | curl -s -X POST "$APP/api/bookings" -H "Authorization: Bearer $GUEST2" -H 'Content-Type: application/json' -d @- | jq -c '{status, code, title}'`,
     },
     { note: 'R-10 a guest\'s bookings, newest check-in first' },
     {
       show: `curl -s ${APP}/api/guests/${guest1}/bookings -H "Authorization: Bearer $GUEST1" | jq -c '.items[] | {roomNumber, checkIn, checkOut, status, totalAmount}'`,
-      run: `curl -s ${APP}/api/guests/${guest1}/bookings -H "Authorization: Bearer ${guest1Token}" | jq -c '(.items // .bookings // .)[] | {roomNumber, checkIn, checkOut, status, totalAmount}'`,
+      run: `curl -s "$APP/api/guests/$GUEST1_ID/bookings" -H "Authorization: Bearer $GUEST1" | jq -c '(.items // .bookings // .)[] | {roomNumber, checkIn, checkOut, status, totalAmount}'`,
     },
   ], 7000);
 
   say('R-14 audit log and B-21 event sourcing: every change is an event in an append-only store; the audit log is projected from it');
-  const psql = `${COMPOSE} exec -T db psql -U postgres -d booking -P pager=off`;
+  const psql = 'dc exec -T db psql -U postgres -d booking -P pager=off -v id="$MARCH_ID" -v guest="$GUEST1_ID"';
   await terminal(deckPage, 'event store, audit log, CQRS (B-21, B-22, R-14)', [
     {
       show: `curl -s "${APP}/api/audit-log?entityId=${marchId.slice(0, 8)}…" -H "Authorization: Bearer $ADMIN" | jq -c '.items[] | {action, entityType, userId, timestamp}'`,
-      run: `curl -s "${APP}/api/audit-log?entityType=Booking&entityId=${marchId}" -H "Authorization: Bearer ${adminToken}" | jq -c '(.items // .entries // .)[] | {action, entityType, userId, timestamp}'`,
+      run: `curl -s "$APP/api/audit-log?entityType=Booking&entityId=$MARCH_ID" -H "Authorization: Bearer $ADMIN" | jq -c '(.items // .entries // .)[] | {action, entityType, userId, timestamp}'`,
     },
     { cmd: `psql -c 'SELECT "StreamVersion", "EventType", "OccurredAt" FROM "BookingEvents" WHERE "StreamId" LIKE ...'`,
-      run: `${psql} -c "SELECT \\"StreamVersion\\" AS v, \\"EventType\\", \\"OccurredAt\\" FROM \\"BookingEvents\\" WHERE \\"StreamId\\" LIKE '%${marchId}%' ORDER BY 1"` },
+      run: `${psql} <<'SQL'\nSELECT "StreamVersion" AS v, "EventType", "OccurredAt" FROM "BookingEvents" WHERE "StreamId" LIKE '%' || :'id' || '%' ORDER BY 1;\nSQL` },
     { note: 'The store refuses UPDATE and DELETE, even for the table owner' },
     { cmd: `psql -c 'DELETE FROM "BookingEvents"'`, run: `${psql} -c 'DELETE FROM "BookingEvents"' 2>&1 | head -2` },
     { note: 'B-22 CQRS: availability and history read from separate read models, updated in the same transaction' },
     { cmd: `psql -c 'SELECT "RoomNumber", "CheckIn", "CheckOut", "Status" FROM read."GuestBookingHistory" WHERE "GuestId" = <guest1>'`,
-      run: `${psql} -c "SELECT \\"RoomNumber\\", \\"CheckIn\\", \\"CheckOut\\", \\"Status\\" FROM read.\\"GuestBookingHistory\\" WHERE \\"GuestId\\" = '${guest1}' ORDER BY \\"CheckIn\\""` },
+      run: `${psql} <<'SQL'\nSELECT "RoomNumber", "CheckIn", "CheckOut", "Status" FROM read."GuestBookingHistory" WHERE "GuestId" = :'guest' ORDER BY "CheckIn";\nSQL` },
   ], 9000);
 
   say('B-03 Redis cache for availability (60 s, refreshed on every booking) and B-05 structured JSON logs with a correlation ID');
   await terminal(deckPage, 'cache and logs (B-03, B-05)', [
-    { cmd: `curl -s -o /dev/null "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 2)}" -H "X-Correlation-ID: demo-video-0042"` },
-    { cmd: 'redis-cli --scan --pattern "avail:v1:*"', run: `${COMPOSE} exec -T redis redis-cli --user booking --no-auth-warning --scan --pattern 'avail:v1:*' | head -4` },
+    { cmd: `curl -s -o /dev/null "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 2)}" -H "X-Correlation-ID: demo-video-0042"`,
+      run: 'curl -s -o /dev/null "$APP/api/rooms/availability?checkin=$MARCH&checkout=$MARCH2" -H "X-Correlation-ID: demo-video-0042"' },
+    { cmd: 'redis-cli --scan --pattern "avail:v1:*"', run: "dc exec -T redis redis-cli --user booking --no-auth-warning --scan --pattern 'avail:v1:*' | head -4" },
     { cmd: 'docker compose logs booking-api | grep demo-video-0042 | jq -c \'{"@t", "service.name", "correlation.id", RequestPath, StatusCode, "@tr"}\'',
-      run: `sleep 1; ${COMPOSE} logs --no-log-prefix booking-api 2>/dev/null | grep demo-video-0042 | tail -2 | jq -c '{"@t", "service.name", "correlation.id", RequestPath, StatusCode, "@tr"}' | cut -c1-200` },
+      run: `sleep 1; dc logs --no-log-prefix booking-api 2>/dev/null | grep demo-video-0042 | tail -2 | jq -c '{"@t", "service.name", "correlation.id", RequestPath, StatusCode, "@tr"}' | cut -c1-200` },
   ], 7000);
 
   say('B-18 rate limiting: availability search allows 30 requests a minute per client, then 429 with Retry-After');
   await terminal(deckPage, 'rate limiting (B-18)', [
     { note: 'The searches this walkthrough made in the last minute count too' },
-    { cmd: `for i in $(seq 1 35); do curl -s -o /dev/null -w "%{http_code}\\n" "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 1)}"; done | sort | uniq -c` },
+    { cmd: `for i in $(seq 1 35); do curl -s -o /dev/null -w "%{http_code}\\n" "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 1)}"; done | sort | uniq -c`,
+      run: 'for i in $(seq 1 35); do curl -s -o /dev/null -w "%{http_code}\\n" "$APP/api/rooms/availability?checkin=$MARCH&checkout=$MARCH1"; done | sort | uniq -c' },
     { cmd: `curl -si "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 1)}" | grep -iE "^HTTP|retry-after|\\"code\\""`,
-      run: `curl -si "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 1)}" | tr -d '\\r' | grep -iE '^HTTP|^retry-after' ; curl -s "${APP}/api/rooms/availability?checkin=${march}&checkout=${plusDays(march, 1)}" | jq -c '{status, code, detail}'` },
+      run: `curl -si "$APP/api/rooms/availability?checkin=$MARCH&checkout=$MARCH1" | tr -d '\\r' | grep -iE '^HTTP|^retry-after' ; curl -s "$APP/api/rooms/availability?checkin=$MARCH&checkout=$MARCH1" | jq -c '{status, code, detail}'` },
   ], 6000);
 
   say('B-06 the pricing microservice on its own: a per-night quote with the rules that applied');
   await terminal(deckPage, 'pricing-api (B-06)', [
     { cmd: `curl -s "${APP}/api/prices/quote?roomType=Suite&checkin=${july}&checkout=${plusDays(july, 2)}" | jq -c '.nights[]? // .'`,
-      run: `curl -s "${APP}/api/prices/quote?roomType=Suite&checkin=${july}&checkout=${plusDays(july, 2)}" | jq -c '(.nights // .breakdown)[]? // .' | head -4` },
+      run: `curl -s "$APP/api/prices/quote?roomType=Suite&checkin=$JULY&checkout=$JULY2" | jq -c '(.nights // .breakdown)[]? // .' | head -4` },
   ], 4500);
 
   say('B-23 message queue: RabbitMQ with a transactional outbox; one queue per subscriber, retries and a dead-letter queue');
@@ -688,7 +709,8 @@ async function top(page) {
   const viewerUp = (await fetch('http://127.0.0.1:18888/').catch(() => ({ ok: false }))).ok;
   if (viewerUp) {
     // The trace of guest1's July booking, found through the correlation ID the API echoed to the browser.
-    const traceId = sh(`${COMPOSE} logs --no-log-prefix booking-api 2>/dev/null | grep '"RequestPath":"/api/bookings"' | grep '${tokens.bookingCorrelation ?? '"StatusCode":201'}' | tail -1 | jq -r '."@tr"'`).trim();
+    vars.BOOKING_CORRELATION = tokens.bookingCorrelation ?? '"StatusCode":201';
+    const traceId = sh(`dc logs --no-log-prefix booking-api 2>/dev/null | grep '"RequestPath":"/api/bookings"' | grep -F "$BOOKING_CORRELATION" | tail -1 | jq -r '."@tr"'`).trim();
     await viewer.goto('http://127.0.0.1:18888/traces');
     await sleep(3500);
     await shot(viewer);
@@ -770,9 +792,11 @@ async function seed(tokens) {
 /** The latest workflow runs on main and the jobs of the last CI run, from the GitHub API (needs gh signed in). */
 function ciMarkdown() {
   const repo = 'anton-asnitsky/priority-hospitality-assessment';
-  const runs = JSON.parse(sh(`gh api "repos/${repo}/actions/runs?branch=main&per_page=30" --jq '[.workflow_runs[] | select(.name == "CI" or .name == "Release" or .name == "k8s" or .name == "Load test") | {name, title: .display_title, conclusion, created_at, id}]'`) || '[]');
+  vars.REPO = repo;
+  const runs = JSON.parse(sh(`gh api "repos/$REPO/actions/runs?branch=main&per_page=30" --jq '[.workflow_runs[] | select(.name == "CI" or .name == "Release" or .name == "k8s" or .name == "Load test") | {name, title: .display_title, conclusion, created_at, id}]'`) || '[]');
   const ci = runs.find((r) => r.name === 'CI');
-  const jobs = ci ? JSON.parse(sh(`gh api "repos/${repo}/actions/runs/${ci.id}/jobs?per_page=50" --jq '[.jobs[] | {name, conclusion, started_at, completed_at}]'`) || '[]') : [];
+  vars.RUN_ID = String(ci?.id ?? '');
+  const jobs = ci ? JSON.parse(sh(`gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=50" --jq '[.jobs[] | {name, conclusion, started_at, completed_at}]'`) || '[]') : [];
   const mins = (a, b) => `${Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000 / 60))} min`;
   const icon = (c) => (c === 'success' ? '✅' : c === 'skipped' ? '⏭️' : c ? '❌' : '⏳');
   return [
