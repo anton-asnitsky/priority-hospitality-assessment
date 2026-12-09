@@ -1,0 +1,14 @@
+{
+  "name": "grand-hotel-demo-video",
+  "private": true,
+  "description": "F-65: records the reviewer demo video from a running full-mode stack (see README.md)",
+  "scripts": {
+    "record": "node record.cjs",
+    "shots": "DEV=1 node record.cjs"
+  },
+  "dependencies": {
+    "github-markdown-css": "5.9.0",
+    "marked": "18.4.1",
+    "mermaid": "12.4.1"
+  }
+}

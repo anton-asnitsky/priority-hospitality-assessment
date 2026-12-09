@@ -33,6 +33,7 @@
 !deploy/full.env
 # Non-secret compose mode switch (F-64)
 !deploy/observability.env
+!tools/demo/demo.env
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
@@ -599,3 +600,6 @@ aidlc/diagnostics/
 
 # F-63: k6 results (scripts/load-test.sh); the recorded run is summarised in docs/quality/performance.md
 /tests/load/results/
+
+# F-65 demo recording output (the published video is docs/demo/)
+tools/demo/out/
