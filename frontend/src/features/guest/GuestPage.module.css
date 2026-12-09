@@ -68,6 +68,7 @@ a.item:hover {
   gap: 4px 12px;
 }
 
+.itemHotel,
 .itemBody {
   color: var(--ant-color-text-secondary);
 }

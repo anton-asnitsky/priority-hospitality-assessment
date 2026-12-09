@@ -8,6 +8,7 @@ export function demoBooking(id: string) {
   return {
     id,
     guestId: GUEST1_ID,
+    hotelId: 1,
     roomId: 6,
     roomNumber: '204',
     roomType: 'Deluxe',
@@ -36,7 +37,13 @@ export function emptyPreferences(guestId: string) {
 }
 
 /** Demo users as the Booking API knows them (F-11); the password is `<user>-demo`. */
+export const HOTELS = [
+  { id: 1, name: 'Grand Hotel', city: 'Tel Aviv', timeZone: 'Asia/Jerusalem' },
+  { id: 2, name: 'Red Sea Resort', city: 'Eilat', timeZone: 'Asia/Jerusalem' },
+];
+
 export const handlers = [
+  http.get('*/api/hotels', () => HttpResponse.json({ hotels: HOTELS })),
   http.get('*/api/guests/:id/preferences', ({ params, request }) =>
     request.headers.get('Authorization')?.startsWith('Bearer ')
       ? HttpResponse.json(emptyPreferences(String(params.id)))

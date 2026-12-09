@@ -15,7 +15,7 @@ export type BookAccess = 'signIn' | 'book' | 'notGuest';
  * primes `['booking', id]`, refreshes availability and the guest's history, then opens `/booking/:id`.
  * A 409 `room_unavailable` (someone was faster) refreshes the list so the taken room disappears.
  */
-export function useBookRoom(stay: StayDates) {
+export function useBookRoom(stay: StayDates, hotelId: number) {
   const { session } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -47,7 +47,7 @@ export function useBookRoom(stay: StayDates) {
     }
     if (access !== 'book' || create.isPending) return;
     setFailedRoom(room);
-    create.mutate({ data: { roomId: room.roomId, checkIn: stay.checkIn, checkOut: stay.checkOut } });
+    create.mutate({ data: { roomId: room.roomId, checkIn: stay.checkIn, checkOut: stay.checkOut, hotelId } });
   };
 
   return {

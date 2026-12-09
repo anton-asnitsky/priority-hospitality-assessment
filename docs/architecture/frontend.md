@@ -108,6 +108,15 @@ retried automatically (create is not idempotent before M5's `Idempotency-Key`);
   that "today" and dates beyond 18 months; the 30-night rule is enforced by Zod and shown as a hint.
   Typed input is allowed (keyboard and screen readers). Until the frontend container renders the
   `<meta name="hotel-time-zone">` flag (F-40), `VITE_HOTEL_TIME_ZONE` or the default `Asia/Jerusalem` applies.
+- **Hotels (F-72 part 3):** `GET /api/hotels` (`features/hotels/useHotels`, 5-minute `staleTime`, silent on error)
+  feeds a native `<select>` on `/search` that is a lazy chunk (`HotelSelect`) behind a same-size placeholder, so the
+  `/search` initial bundle stays inside the 260 kB budget. The hotel lives in the URL as `?hotelId=` (written only
+  for hotels other than 1); a malformed id falls back to 1 at once, an id missing from the list once it loads, with a
+  `role="status"` notice when a named hotel could not be used. Availability, the booking body and "today" use the
+  selected hotel (`hotelId`, its `timeZone`); the results summary names the hotel, so the live region announces a
+  switch. `/booking/:id` and `/guest/:id` show the hotel name ("Hotel {id}" when the list is unavailable), and the
+  booking page uses the booking's hotel zone. Limitation: `/guest/:id` splits upcoming and past with one default-zone
+  "today", which matters only once hotels are in different zones (RR-40).
 - **Server errors are merged into the form:** `ValidationProblemDetails.errorCodes`
   -> `setError(field, { message: t('errors.' + code) })`; `409 room_unavailable`
   -> inline message on the form + refresh availability; `409 concurrency_conflict`

@@ -4,9 +4,9 @@
   "submit": "חיפוש חדרים פנויים",
   "results": {
     "heading": "חדרים פנויים",
-    "summary_one": "חדר אחד פנוי {{forNights}}",
-    "summary_two": "שני חדרים פנויים {{forNights}}",
-    "summary_other": "{{count}} חדרים פנויים {{forNights}}",
+    "summary_one": "חדר אחד פנוי ב{{hotel}} {{forNights}}",
+    "summary_two": "שני חדרים פנויים ב{{hotel}} {{forNights}}",
+    "summary_other": "{{count}} חדרים פנויים ב{{hotel}} {{forNights}}",
     "forNights_one": "ללילה אחד",
     "forNights_two": "לשני לילות",
     "forNights_other": "ל-{{count}} לילות",
@@ -47,5 +47,10 @@
     "signInToBookLabel": "כניסה כדי להזמין את חדר {{number}}"
   },
   "bookingFailed": "לא הצלחנו להזמין את החדר.",
-  "roomTaken": "חדר {{number}} הוזמן זה עתה על ידי מישהו אחר. הרשימה רועננה."
+  "roomTaken": "חדר {{number}} הוזמן זה עתה על ידי מישהו אחר. הרשימה רועננה.",
+  "hotel": {
+    "label": "מלון",
+    "option": "⁨{{name}}⁩, ⁨{{city}}⁩",
+    "fallbackNotice": "לא הצלחנו לטעון את רשימת המלונות, לכן מוצג Grand Hotel."
+  }
 }

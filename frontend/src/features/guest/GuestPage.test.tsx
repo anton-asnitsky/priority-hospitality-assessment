@@ -156,4 +156,15 @@ describe('/guest/:id', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('tab', { name: 'Upcoming (2)' })).toBeInTheDocument();
   });
+
+  it('names the hotel of each booking, with "Hotel {id}" for one the list lacks', async () => {
+    serveHistory([
+      { ...booking(1, addDays(today, 30), 2), hotelId: 2 },
+      { ...booking(2, addDays(today, 5), 3), hotelId: 9 },
+    ]);
+    await openAs('guest1');
+
+    expect(await screen.findByText('Red Sea Resort', { selector: 'bdi' })).toBeInTheDocument();
+    expect(screen.getByText('Hotel 9', { selector: 'bdi' })).toBeInTheDocument();
+  });
 });

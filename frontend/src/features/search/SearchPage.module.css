@@ -85,3 +85,25 @@
     grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   }
 }
+
+/* F-72: the hotel selector sits in a panel like the stay form (one column at 360 px). */
+.hotel {
+  padding: 16px;
+  background: var(--ant-color-bg-container);
+  border-radius: var(--ant-border-radius-lg);
+}
+
+@media (min-width: 768px) {
+  .hotel {
+    max-inline-size: 360px;
+  }
+}
+
+/* F-72: why the page shows hotel 1 when the link asked for another. */
+.fallbackNotice {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--ant-color-info-bg);
+  border: 1px solid var(--ant-color-info-border);
+  border-radius: var(--ant-border-radius);
+}

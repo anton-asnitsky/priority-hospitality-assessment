@@ -199,4 +199,24 @@ describe('/booking/:id', () => {
       expect(screen.getByRole('heading', { level: 1, name: 'Booking for room 204' })).toBeInTheDocument();
     });
   });
+
+  it('shows the name of the booking’s hotel, or "Hotel {id}" when the list does not know it', async () => {
+    serveBooking(booking({ hotelId: 2 }));
+    await openAsGuest();
+    expect(await screen.findByText('Red Sea Resort')).toBeInTheDocument();
+  });
+
+  it('lists the hotel first in the details', async () => {
+    serveBooking(booking({ hotelId: 2 }));
+    await openAsGuest();
+    const first = (await screen.findByText('Red Sea Resort')).closest('dl')?.querySelector('dt');
+    expect(first).toHaveTextContent('Hotel');
+  });
+
+  it('falls back to "Hotel {id}" when the hotels request fails', async () => {
+    server.use(http.get('*/api/hotels', () => problem(500, 'server_error')));
+    serveBooking(booking({ hotelId: 7 }));
+    await openAsGuest();
+    expect(await screen.findByText('Hotel 7')).toBeInTheDocument();
+  });
 });

@@ -75,5 +75,8 @@
     "updateAvailable": "A new version of the site is available.",
     "reload": "Reload to update",
     "bookUnavailableLabel": "Book room {{number}}, unavailable offline"
+  },
+  "hotel": {
+    "fallback": "Hotel {{id}}"
   }
 }

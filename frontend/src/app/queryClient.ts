@@ -19,7 +19,12 @@ const MAX_RETRIES = 2;
 /** TanStack Query defaults from frontend.md section 3. */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
-    queryCache: new QueryCache({ onError: reportTransient }),
+    // A query with `meta.silent` (F-72 hotel list) degrades quietly: its page has a fallback, so no global notice.
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (query.meta?.silent !== true) reportTransient(error);
+      },
+    }),
     mutationCache: new MutationCache({ onError: reportTransient }),
     defaultOptions: {
       queries: {

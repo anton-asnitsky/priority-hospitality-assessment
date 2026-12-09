@@ -1,5 +1,7 @@
 declare const styles: {
   readonly page: string;
+  readonly hotel: string;
+  readonly fallbackNotice: string;
   readonly title: string;
   readonly intro: string;
   readonly results: string;
