@@ -10,6 +10,6 @@
   },
   "devDependencies": {
     "@asyncapi/cli": "6.3.1",
-    "@redocly/cli": "2.87.0"
+    "@redocly/cli": "2.91.0"
   }
 }
